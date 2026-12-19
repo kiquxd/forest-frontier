@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "adventure.hpp"
+#include "exchange.hpp"
 #include "freight.hpp"
 #include "geometry.hpp"
 #include "nation.hpp"
@@ -223,6 +224,9 @@ Action ApplyWorkKit(Save& save, const std::vector<int>& residents, int city,
 }
 Action DismissResident(Save& save, int npc) {
   const auto* actor = GetCitizen(save, npc);
+  if (actor && FieldWorker(save, actor->city, npc)) {
+    return {false, "Recall the field worker first"};
+  }
   if (!save.nation || !actor || actor->state != "active" ||
       !OwnsCity(save, actor->city) || npc == save.controlled_npc ||
       actor->underwater ||

@@ -26,6 +26,7 @@ struct Settings {
   float effects_volume{.65f};
   Bindings bindings{DefaultBindings()};
   std::string last_save;
+  std::string language = "en";
 };
 Settings LoadSettings(const std::filesystem::path& path);
 void WriteSettings(const std::filesystem::path& path, const Settings& settings);

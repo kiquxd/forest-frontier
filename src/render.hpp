@@ -19,6 +19,7 @@
 
 namespace frontier {
 struct SaveSlot;
+enum class Skyline { kCastle, kMill, kHarbor, kNightWatch };
 struct SummaryView {
   int tab{};
   int selected_node{-1};
@@ -55,6 +56,10 @@ struct Ui {
   int strategy_explored_npc{-1};
   bool strategy_goals{};
   bool shortcuts_open{};
+  bool manual_open{};
+  bool book_cover{};
+  int chapter{};
+  int book_page{};
   bool shortcuts_used{};
   double shortcut_start{};
   bool realm_open{};
@@ -233,6 +238,7 @@ struct Ui {
   int map_layer_override{-1};
 };
 void RequestEndTurn(World& world, Save& save, Ui& ui);
+void PlanCapitalRoad(const Save& save, Ui& ui, int town);
 class Renderer {
  public:
   Renderer();
@@ -244,7 +250,13 @@ class Renderer {
                   const Camera2D& camera) const;
   static Rectangle MenuBounds(int rows);
   static Rectangle ConversationBounds();
-  void DrawNpcChat(const World& world, Ui& ui);
+  void DrawNpcChat(const World& world, const Save& save, Ui& ui);
+  static void PanelFrame(Rectangle box);
+  static void LandscapePanel(Rectangle box, Skyline scene);
+  static void ResidentPortrait(int npc, Vector2 center, float radius);
+  void Stationery(Rectangle box) const;
+  void Badge(const std::string& id, Vector2 center, float radius,
+             Color tint = WHITE, const std::string& fallback = "book") const;
   static Rectangle PauseBounds();
   static Rectangle PauseButton(int choice);
   void DrawPause(const Save& save, const Ui& ui);
@@ -269,6 +281,8 @@ class Renderer {
   static constexpr float kMenuFooterHeight = 155;
   static float TextSize(float size);
   void DrawUi(World& world, Save& save, Ui& ui, const Camera2D& camera);
+  void DrawManual(Ui& ui);
+  void CloseManual();
   bool AudioReady() const {
     return audio_.Ready();
   }
@@ -321,16 +335,35 @@ class Renderer {
   void Wrapped(const std::string& s, float x, float y, float width, float size,
                Color color, int max_lines = 8) const;
   float Measure(const std::string& s, float size) const;
+  void LedgerText(const std::string& text, Rectangle box, float size,
+                  Color color, bool centered = true) const;
 
  private:
+  float book_width_{};
+  float book_leading_{};
+  int book_rows_{};
+  std::string book_title_;
+  std::vector<std::string> book_lines_;
+  RenderTexture2D spread_{};
+  RenderTexture2D previous_spread_{};
+  int shown_chapter_ = -1;
+  int shown_page_ = 0;
+  double turn_started_ = 0;
+  bool turn_forward_ = false;
   int biome_sprite_start_{};
   GroundMesh ground_;
   Texture2D atlas_{};
+  Texture2D mines_{};
   Texture2D icons_{};
+  Texture2D knowledge_{};
+  Texture2D parchment_{};
+  std::unordered_map<std::string, int> seal_ids_;
+  void DrawSeal(const ProgressCard& card, Vector2 center, float radius,
+                Color tint) const;
+  void KnowledgeFrame(const Save& save);
+  void KnowledgeScene(Rectangle area, const ProgressCard& card);
   std::unordered_map<std::string, int> icon_ids_;
   void Icon(const std::string& id, Rectangle box, Color tint = WHITE) const;
-  void LedgerText(const std::string& text, Rectangle box, float size,
-                  Color color, bool centered = true) const;
   struct SizedFont {
     int size;
     Font font;
@@ -348,6 +381,7 @@ class Renderer {
     int worker{-1};
     int freight{-1};
     const Building* building{};
+    int claim{-1};
   };
   std::vector<Item> items_;
   struct GroundDetail {

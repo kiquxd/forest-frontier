@@ -18,6 +18,7 @@
 #include "construction.hpp"
 #include "input.hpp"
 #include "json.hpp"
+#include "mine_art.hpp"
 #include "nation.hpp"
 #include "progress.hpp"
 #include "sea_trade.hpp"
@@ -641,6 +642,7 @@ Renderer::Renderer() {
     }
   }
   atlas_ = LoadTextureFromImage(atlas);
+  mines_ = MineAtlas();
   UnloadImage(atlas);
   SetTextureFilter(atlas_, TEXTURE_FILTER_POINT);
   const std::string candidates[] = {
@@ -657,9 +659,11 @@ Renderer::Renderer() {
   }
   points.push_back(0x2014);
   points.push_back(0x2026);
-  points.push_back(0x00b7);
+  for (int c = 0xa1; c <= 0xff; ++c) {
+    points.push_back(c);
+  }
   for (int point :
-       {0x00d7, 0x2013, 0x2019, 0x2190, 0x2191, 0x2192, 0x2193, 0x2212}) {
+       {0x152, 0x153, 0x2013, 0x2019, 0x2190, 0x2191, 0x2192, 0x2193, 0x2212}) {
     points.push_back(point);
   }
   std::string font_path;
@@ -698,6 +702,15 @@ Renderer::Renderer() {
   for (int i = 0; i < static_cast<int>(ids.size()); i++) {
     icon_ids_[ids[i]] = i;
   }
+  std::ifstream seals(icon_root + "knowledge.json");
+  auto keys = nlohmann::json::parse(seals).get<std::vector<std::string>>();
+  for (int i = 0; i < static_cast<int>(keys.size()); ++i) {
+    seal_ids_[keys[i]] = i;
+  }
+  knowledge_ = LoadTexture((icon_root + "knowledge.png").c_str());
+  parchment_ = LoadTexture((icon_root + "parchment.png").c_str());
+  SetTextureFilter(knowledge_, TEXTURE_FILTER_BILINEAR);
+  SetTextureFilter(parchment_, TEXTURE_FILTER_BILINEAR);
   items_.reserve(4096);
   ground_details_.reserve(4096);
 }
@@ -713,7 +726,11 @@ Renderer::~Renderer() {
     }
   }
   UnloadTexture(icons_);
+  UnloadTexture(knowledge_);
+  UnloadTexture(parchment_);
+  CloseManual();
   UnloadTexture(atlas_);
+  UnloadTexture(mines_);
 }
 const Font& Renderer::GetFont(float size) const {
   const float scale =
@@ -815,6 +832,23 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
   ground_.Begin(camera);
   std::vector<Vec> mist;
   std::vector<Vec> polar_towns;
+  std::vector<Vec> visible_claims;
+  if (!save.submerged) {
+    for (int city = 0; city < static_cast<int>(save.exchange.accounts.size());
+         ++city) {
+      const auto& field = save.exchange.accounts[city].deposit;
+      for (int i = 0; i < 3; ++i) {
+        const auto& site = field.sites[i];
+        Vec pos{site.x, site.y};
+        if (site.serviced >= 0 && world.chunks.contains(ChunkAt(pos)) &&
+            ExploredAt(save.explored, pos) && Visible(Project(pos), camera)) {
+          visible_claims.push_back(Project(pos));
+          items_.push_back(
+              {Project(pos), -1, WHITE, false, -1, -1, nullptr, city * 3 + i});
+        }
+      }
+    }
+  }
   if (save.strategy_mode) {
     for (int i = 0; i < static_cast<int>(Settlements().size()); ++i) {
       const Vec town = Settlements()[i].pos;
@@ -937,6 +971,13 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
         image = 59;
       }
       if (!save.submerged && resource.kind == ResourceKind::kTree) {
+        for (Vec claim : visible_claims) {
+          const auto delta = position - claim;
+          if (std::abs(delta.x) < 66 && delta.y >= 0 && delta.y < 103) {
+            resource_tint.a = 42;
+            break;
+          }
+        }
         const int biome = static_cast<int>(BiomeAt(resource.pos, save.seed));
         if (biome < 6) {
           image = biome_sprite_start_ + 18 + biome * 3 + resource.variant % 3;
@@ -1348,16 +1389,25 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
   }
   DrawEllipse(static_cast<int>(player.x), static_cast<int>(player.y), 17, 8,
               {237, 202, 123, 60});
+  const bool behind_mine =
+      std::any_of(visible_claims.begin(), visible_claims.end(), [&](Vec claim) {
+        return std::abs(player.x - claim.x) < 48 && player.y < claim.y &&
+               player.y > claim.y - 64;
+      });
   std::sort(items_.begin(), items_.end(), [&](const auto& a, const auto& b) {
     // Keep the command subject legible even behind a roof or a canopy.
     const bool selected_a = a.worker >= 0 && a.worker == save.controlled_npc;
     const bool selected_b = b.worker >= 0 && b.worker == save.controlled_npc;
-    if (selected_a != selected_b) {
+    if (!behind_mine && selected_a != selected_b) {
       return selected_b;
     }
     return a.pos.y < b.pos.y;
   });
   for (auto& item : items_) {
+    if (item.claim >= 0) {
+      DrawMine(mines_, item.pos, save, item.claim);
+      continue;
+    }
     if (item.building) {
       const auto& b = *item.building;
       const auto* site = ProjectAt(save, b.pos);
@@ -1404,6 +1454,11 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
       continue;
     }
     if (item.worker >= 0 && save.strategy_mode) {
+      for (const auto& a : save.exchange.accounts) {
+        if (a.deposit.worker == item.worker && a.deposit.load) {
+          DrawOreCart(item.pos + Vec{23, 4}, a.deposit.target);
+        }
+      }
       const auto* c = GetCitizen(save, item.worker);
       if (c && OwnsVessel(*c, c->vehicle) && OpenWater(save, c->position)) {
         const bool sailing = c->order.phase == "sail" && save.turn_steps > 0;
@@ -1435,6 +1490,9 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
       Sprite(item.sprite, item.pos, item.tint, item.flip);
     }
     if (item.worker >= 0) {
+      if (DrawMiningTool(item.pos, save, item.worker)) {
+        continue;
+      }
       auto resident = GetCitizen(save, item.worker);
       if (resident && resident->order.kind == "gather" &&
           resident->order.good == 4 && resident->order.phase == "work" &&
@@ -2131,7 +2189,10 @@ Rectangle Renderer::MenuBounds(int rows) {
 }
 void Renderer::DrawUi(World& world, Save& save, Ui& ui,
                       const Camera2D& camera) {
-  if (ui.paused && !ui.settings_open) {
+  if (ui.settings_open) {
+    return;
+  }
+  if (ui.paused) {
     DrawPause(save, ui);
     return;
   }
@@ -2140,6 +2201,10 @@ void Renderer::DrawUi(World& world, Save& save, Ui& ui,
   }
   if (save.strategy_mode && !ui.Blocked()) {
     DrawStrategyHud(world, save, ui, camera);
+    return;
+  }
+  if (ui.npc >= 0 && ui.npc_chat) {
+    DrawNpcChat(world, save, ui);
     return;
   }
   float w = static_cast<float>(GetScreenWidth()),
@@ -2361,7 +2426,7 @@ void Renderer::DrawUi(World& world, Save& save, Ui& ui,
              " tiles",
          w - 282, y + 61, 16, kMuted);
   }
-  if (ui.npc >= 0) {
+  if (ui.npc >= 0 && !ui.npc_chat) {
     const auto conversation_box = ConversationBounds();
     const float pw = conversation_box.width, ph = conversation_box.height,
                 px = conversation_box.x, py = conversation_box.y;
@@ -2390,9 +2455,7 @@ void Renderer::DrawUi(World& world, Save& save, Ui& ui,
     Text(npc.name + " · " + npc.role, px + 24, py + 20, 24, kGold);
     Text("ESC: close", px + pw - 125, py + 25, 16, kMuted);
     Text(Settlements()[npc.settlement].name, px + 24, py + 53, 16, kMuted);
-    if (ui.npc_chat) {
-      DrawNpcChat(world, ui);
-    } else {
+    {
       Wrapped(NpcIntroduction(save, npc), px + 24, py + 79, pw - 48, 17, kInk,
               3);
       Wrapped(save.nation
@@ -2780,22 +2843,17 @@ void Renderer::DrawUi(World& world, Save& save, Ui& ui,
     DrawMapJournal(world, save, ui);
   }
   if (ui.progression) {
-    DrawRectangle(0, 0, static_cast<int>(w), static_cast<int>(h),
-                  {0, 0, 0, 190});
-    DrawRectangleRounded({24, 24, w - 48, h - 48}, .04f, 12, {20, 35, 28, 255});
-    Text("Progress · paused", 44, 40, 24, kGold);
-    auto close = ProgressCloseButton();
-    DrawRectangleRounded(close, .5f, 10, {51, 76, 51, 255});
-    Text("Close · Esc", close.x + 10, close.y + 8, 16, kInk);
+    KnowledgeFrame(save);
     DrawSummary(save, ui.summary, ProgressSummaryBounds(), true, &world.npcs);
-    Wrapped(
+    LedgerText(
         ActionKey(InputAction::kProgress) +
-            (save.nation
-                 ? " / Esc: close · arrows: select · Enter: learn · Tab: focus "
-                   "buttons"
-                 : " / Esc: close · arrows: tabs · up/down: tree or towns · "
-                   "Enter: action"),
-        44, h - 53, w - 88, 16, kMuted, 1);
+            Tr(save.nation
+                   ? " / Esc: close · arrows: select · Enter: learn · Tab: "
+                     "focus "
+                     "buttons"
+                   : " / Esc: close · arrows: tabs · up/down: tree or towns · "
+                     "Enter: action"),
+        {44, h - 56, w - 88, 28}, 16, kMuted);
   }
 }
 void Renderer::DrawDiscovery(const World& world, const Save& save,

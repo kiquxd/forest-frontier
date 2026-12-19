@@ -144,7 +144,9 @@ const std::vector<Skill>& Skills() {
       {"engineering",
        "Engineering",
        "Complete a town order",
-       {"construction", "trading"}}};
+       {"construction", "trading"}},
+      {"geology", "Geology", "Teach Geologists at a school", {"gathering"}},
+      {"mining", "Mining", "Teach Miners at a school", {"geology", "tools"}}};
   return kList;
 }
 std::string SkillName(const std::string& id) {

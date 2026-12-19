@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -237,40 +238,40 @@ std::string ShortOrder(const Citizen& resident) {
     return resident.state;
   }
   const auto& order = resident.order;
-  if (order.retry > 0) {
+  if (order.retry > 0 && order.kind != "idle") {
     return order.kind == "gather"
-               ? std::string(GoodName(order.good)) + " · Waiting"
-               : "Waiting";
+               ? Tr(GoodName(order.good)) + " · " + Tr("Waiting")
+               : Tr("Waiting");
   }
   if (order.kind == "gather" || order.kind == "plant") {
-    const std::string good = GoodName(order.good);
+    const std::string good = Tr(GoodName(order.good));
     if (order.phase == "deliver") {
-      return "Haul " + good;
+      return Tr("Haul") + ": " + good;
     }
-    return (order.kind == "plant" ? "Plant " : "Gather ") + good;
+    return Tr(order.kind == "plant" ? "Plant" : "Gather") + ": " + good;
   }
   if (order.kind == "attack") {
-    return "Attack";
+    return Tr("Attack");
   }
   if (order.kind == "idle" && resident.job == "guard" && resident.trained) {
-    return "On guard";
+    return Tr("On guard");
   }
   if (order.kind == "route") {
     if (order.phase == "patrol") {
-      return "On patrol";
+      return Tr("On patrol");
     }
     if (order.phase == "sail") {
-      return "Sail · " + Vessel(static_cast<int>(order.target)).name;
+      return Tr("Sail") + " · " + Vessel(static_cast<int>(order.target)).name;
     }
     if (order.phase == "survey") {
-      return "Sonar survey";
+      return Tr("Sonar survey");
     }
-    return "Travel";
+    return Tr("Travel");
   }
   if (order.kind == "unload") {
-    return "Unload";
+    return Tr("Unload");
   }
-  return order.status;
+  return Tr(order.status);
 }
 
 std::array<int, 3> SupplySnapshot(const Save& save, int city) {
@@ -317,6 +318,7 @@ std::string TurnReport(const Save& save, const Ui& ui) {
   return risk + Settlements()[ui.report_city].name + "   ·   Wood " +
          change(0) + "   Stone " + change(1) + "   Food " + change(2);
 }
+}  // namespace
 void PlanCapitalRoad(const Save& save, Ui& ui, int town) {
   const auto start = Settlements()[save.home_city].pos;
   const auto finish = Settlements()[town].pos;
@@ -331,6 +333,7 @@ void PlanCapitalRoad(const Save& save, Ui& ui, int town) {
   ui.map_center = (start + finish) * .5f;
   ui.map_range = std::clamp(Length(finish - start) * .9f, 900.f, 18000.f);
 }
+namespace {
 bool OnStrategyMap(Vector2 point, const Ui& ui) {
   return std::none_of(ui.header_bounds.begin(), ui.header_bounds.end(),
                       [&](Rectangle box) {
@@ -777,6 +780,486 @@ void Renderer::DrawStrategyOverlay(const World& world, const Save& save,
     DrawLineEx({p.x, p.y - 6}, {p.x, p.y + 6}, 1.5f, kTeal);
   }
 }
+namespace {
+constexpr Color kLeather{86, 39, 29, 255};
+constexpr Color kGilt{222, 177, 98, 255};
+constexpr Color kSepia{100, 54, 30, 255};
+
+void Binding(Rectangle cover) {
+  const auto [x, y, w, h] = cover;
+  DrawRectangleRounded({x + 6, y + 11, w, h}, .046f, 10, {4, 7, 9, 175});
+  DrawRectangleRounded(cover, .046f, 10, kLeather);
+  DrawRectangleRoundedLinesEx(cover, .046f, 10, 3, {46, 22, 18, 255});
+  DrawRectangleRoundedLinesEx({x + 6, y + 6, w - 12, h - 12}, .032f, 10, 1.5f,
+                              kGilt);
+  for (float i = 18; i < w - 18; i += 9) {
+    for (float edge : {y + 11, y + h - 11}) {
+      DrawLine(i + x, edge, i + x + 5, edge, {171, 106, 65, 215});
+    }
+  }
+  for (float edge : {x + 11, x + w - 11}) {
+    for (float i = 18; i < h - 18; i += 9) {
+      DrawLine(edge, i + y, edge, i + y + 5, {171, 106, 65, 215});
+    }
+    for (float end : {y + 11, y + h - 11}) {
+      DrawPoly({edge, end}, 4, 9, 0, kGilt);
+      DrawCircleV({edge, end}, 3, kLeather);
+    }
+  }
+}
+
+void PageStack(Rectangle page, bool left, int leaves) {
+  auto [x, y, w, h] = page;
+  const float dir = left ? -1 : 1;
+  for (int i = leaves; i > 0; --i) {
+    Rectangle sheet{x + dir * i * 2, y + i * 2, w, h};
+    DrawRectangleRec(sheet, {238, 207, 151, 255});
+    DrawRectangleLinesEx(sheet, 1, {119, 81, 49, 255});
+  }
+}
+void Paper(Rectangle page, bool left) {
+  auto [x, y, w, h] = page;
+  const Color ivory{253, 241, 207, 255}, edge{226, 199, 151, 255};
+  DrawRectangleGradientH(x, y, w, h, left ? edge : ivory, left ? ivory : edge);
+  DrawRectangleGradientV(x, y, w, h * .16f, {139, 86, 42, 38}, BLANK);
+  DrawRectangleGradientV(x, y + h * .83f, w, h * .17f, BLANK,
+                         {139, 86, 42, 38});
+  const float fold = std::min(w * .17f, 78.f);
+  const float seam = left ? x + w : x;
+  auto shade = [&](float start, float end, Color inner, Color outer) {
+    DrawRectangleGradientH(left ? seam - end : seam + start, y, end - start, h,
+                           left ? outer : inner, left ? inner : outer);
+  };
+  shade(0, fold, {86, 46, 16, 88}, {86, 46, 16, 0});
+  shade(0, fold * .36f, {49, 23, 10, 152}, {49, 23, 10, 0});
+  shade(fold * .38f, fold * .76f, {255, 249, 210, 0}, {255, 249, 210, 80});
+  shade(fold * .76f, fold * 1.35f, {255, 249, 210, 80}, {255, 249, 210, 0});
+  DrawRectangleLinesEx(page, 1, {139, 96, 59, 190});
+  for (int i = 1; i <= 480; ++i) {
+    const auto seed = Hash(i + (left ? 500 : 0));
+    DrawCircleV({x + std::fmod(static_cast<float>(seed % 65536), w),
+                 y + std::fmod(static_cast<float>((seed >> 16) % 65536), h)},
+                i % 7 == 0 ? 1.5f : .65f, {119, 80, 40, 22});
+  }
+}
+// The front of a turning sheet belongs to the old spread, its back to the
+// new one. Project narrow strips so the printed text follows the paper.
+void DrawLeaf(Texture2D texture, float spine, float top, float half,
+              float height, bool left, float extent, float lift) {
+  const float sign = left ? -1.f : 1.f;
+  const float source_width = texture.width * .5f;
+  const int strips = lift > 0 ? 112 : 1;
+  for (int i = 0; i < strips; ++i) {
+    const float u = float(i) / strips;
+    const float v = float(i + 1) / strips;
+    const float bend = std::sin(PI * (u + v) * .5f);
+    auto project = [&](float distance) {
+      return spine + sign * half * extent *
+                         (distance + .12f * lift * std::sin(PI * distance));
+    };
+    const float a = project(u), b = project(v);
+    const float rise = lift * (bend * 25 + u * 12);
+    const float light = 1 - lift * (.29f - .26f * bend);
+    DrawTexturePro(
+        texture,
+        {source_width * (left ? 1 - v : 1 + u), 0, source_width / strips,
+         -float(texture.height)},
+        {std::min(a, b), top - rise, std::abs(a - b), height + rise * 1.45f},
+        {0, 0}, 0, ColorBrightness(WHITE, light - 1));
+  }
+}
+void DrawGutter(float spine, float top, float bottom, float half) {
+  const float width = std::min(half * .19f, 88.f);
+  // The head and tail of the block dip where the paper meets the sewing.
+  for (float sign : {-1.f, 1.f}) {
+    for (int i = 0; i < width; ++i) {
+      const float x = spine + sign * i;
+      const float t = 1 - i / width;
+      const float drop = 11 * t * t * t;
+      DrawLineEx({x, top - 1}, {x, top + drop}, 1.5f, kLeather);
+      DrawLineEx({x, bottom + 1}, {x, bottom - drop}, 1.5f,
+                 {162, 119, 76, 255});
+      DrawPixel(x, top + drop, kBrass);
+      DrawPixel(x, bottom - drop, kBrass);
+    }
+  }
+  DrawLineEx({spine, top + 10}, {spine, bottom - 10}, 2, {65, 33, 16, 215});
+}
+// A two-ink landscape in the empty lower margin of short chapters.
+void Bookplate(Vector2 center, float size, bool mine) {
+  const Color ink{99, 66, 41, 210};
+  const Color wash{155, 109, 61, 110};
+  auto point = [&](float x, float y) {
+    return Vector2{center.x + x * size, center.y + y * size};
+  };
+  auto stroke = [&](float x, float y, float end_x, float end_y,
+                    float weight = 1.5f) {
+    DrawLineEx(point(x, y), point(end_x, end_y), weight, ink);
+  };
+  DrawCircleV(point(.33f, -.21f), size * .145f, wash);
+  for (int i = 0; i < 7; ++i) {
+    float x = -.72f + i * .21f;
+    float peak = -.16f - (i % 3) * .10f;
+    DrawTriangle(point(x, peak), point(x - .23f, .09f), point(x + .33f, .09f),
+                 wash);
+    for (int j = 0; j < 7; ++j) {
+      stroke(x + j * .02f, peak + j * .02f, x - .18f + j * .018f, .09f, 1);
+    }
+  }
+  for (int i = 0; i < 17; ++i) {
+    const float x = -.88f + i * .11f;
+    if (mine && std::abs(x) < .31f) {
+      continue;
+    }
+    const float tree = .12f + .042f * ((i * 7) % 6);
+    for (int j = 0; j < 3; ++j) {
+      const float y = .17f - tree + j * tree * .23f;
+      const float width = tree * (.15f + j * .04f);
+      DrawTriangle(point(x, y), point(x - width, y + tree * .49f),
+                   point(x + width, y + tree * .49f), ink);
+    }
+    stroke(x, .10f, x, .20f);
+  }
+  if (mine) {
+    for (float side : {-1.f, 1.f}) {
+      stroke(side * .2f, .19f, side * .09f, -.32f, 5);
+      stroke(side * .17f, .08f, -side * .12f, -.22f, 3);
+    }
+    stroke(-.15f, -.32f, .15f, -.32f, 6);
+    stroke(-.15f, -.23f, .15f, -.23f, 4);
+    stroke(0, -.28f, 0, .03f);
+    DrawRectangleRec({center.x - .06f * size, center.y + .03f * size,
+                      .12f * size, .08f * size},
+                     ink);
+  }
+  for (int i = 0; i < 8; ++i) {
+    const float x = .95f - i * .095f;
+    stroke(-x, .2f + i * .016f, x, .2f + i * .016f, i % 3 + 1);
+  }
+}
+}  // namespace
+void Renderer::ResidentPortrait(int npc, Vector2 center, float radius) {
+  Portrait(npc, center, radius, true);
+}
+void Renderer::CloseManual() {
+  for (auto* target : {&spread_, &previous_spread_}) {
+    if (target->id) {
+      UnloadRenderTexture(*target);
+      *target = {};
+    }
+  }
+  shown_chapter_ = -1;
+}
+void Renderer::DrawManual(Ui& ui) {
+  struct Chapter {
+    std::string title;
+    std::string body;
+  };
+  static const auto chapters = [] {
+    std::ifstream file(FRONTIER_ROOT "/content/manual.md");
+    std::vector<Chapter> book;
+    for (std::string line; std::getline(file, line);) {
+      if (line.starts_with("### ")) {
+        book.push_back({line.substr(4), {}});
+      } else if (!book.empty() && !line.starts_with("|---")) {
+        if (line.empty() && book.back().body.empty()) {
+          continue;
+        }
+        std::erase(line, '*');
+        std::erase(line, '`');
+        book.back().body += line + "\n";
+      }
+    }
+    if (book.empty()) {
+      book.push_back({"Manual", "Could not read content/manual.md."});
+    }
+    return book;
+  }();
+  const int count = static_cast<int>(chapters.size());
+  const float w = GetScreenWidth(), h = GetScreenHeight();
+  const float tab_width = std::clamp(w * .105f, 102.f, 175.f);
+  const float half = std::floor(std::min(680.f, w / 2 - tab_width - 53));
+  const float spine = std::floor(w / 2);
+  const float left = spine - half, right = spine + half;
+  const float top = 46, bottom = h - 106, height = bottom - top;
+  const float pad = w < 1100 ? 20 : 32;
+  const float width = half - 2 * pad;
+  ClearBackground(kInk);
+  DrawRectangleGradientV(0, 0, w, h, {32, 59, 55, 255}, kInk);
+  auto button = [&](Rectangle box, const std::string& name) {
+    DrawRectangleRounded(box, .2f, 8,
+                         CheckCollisionPointRec(GetMousePosition(), box)
+                             ? kBrass
+                             : Color{35, 70, 68, 255});
+    LedgerText(Tr(name), {box.x + 5, box.y, box.width - 10, box.height}, 16,
+               kPaper);
+    return UiActivate(box, true, "book:" + name);
+  };
+  if (button({w - 140, h - 58, 124, 39}, "Close · Esc")) {
+    ui.manual_open = false;
+  }
+  if (ui.book_cover) {
+    CloseManual();
+    const float mid = w / 2;
+    Binding({mid - half / 2, top - 18, half, height + 46});
+    DrawRectangleGradientH(mid - half / 2 + 12, top, 27, height, kLeather,
+                           {48, 22, 14, 226});
+    DrawRectangleLinesEx(
+        {mid - half / 2 + 47, top + 15, half - 76, height - 26}, 2, kGilt);
+    LedgerText("FOREST FRONTIER",
+               {mid - half / 2 + 62, top + height * .14f, half - 104, 55}, 34,
+               kGilt);
+    const Vector2 crest{mid + 9, top + height * .46f};
+    DrawRing(crest, 80, 82, 0, 360, 80, kGilt);
+    DrawRing(crest, 88, 89, 0, 360, 80, kGilt);
+    Emblem(Mark::kPine, crest, 115, kGilt);
+    LedgerText(Tr("Field manual"),
+               {mid - half / 2 + 62, top + height * .72f, half - 104, 46}, 26,
+               kGilt);
+    if (button({mid - 116, h - 58, 232, 39}, "Open book") || MenuConfirm() ||
+        MenuRight()) {
+      ui.book_cover = false;
+    }
+    return;
+  }
+  Binding({left - 34, top - 24, 2 * half + 68, height + 62});
+  auto select = [&](int index) {
+    ui.chapter = (index + count) % count;
+    ui.book_page = 0;
+  };
+  if (MenuDown()) {
+    select(ui.chapter + 1);
+  }
+  if (MenuUp()) {
+    select(ui.chapter - 1);
+  }
+  if (button({16, h - 58, 124, 39}, "Cover")) {
+    ui.book_cover = true;
+  }
+  const bool translated = ActiveSettings().language != "en";
+  const float leading = TextSize(16) + 6;
+  const int rows = std::max(1, static_cast<int>((height - 128) / leading));
+  auto layout = [&] {
+    const auto& chapter = chapters[ui.chapter];
+    const std::string key = chapter.title + ActiveSettings().language;
+    if (book_width_ == width && book_leading_ == leading &&
+        book_title_ == key && book_rows_ == rows) {
+      return;
+    }
+    book_rows_ = rows;
+    book_width_ = width;
+    book_leading_ = leading;
+    book_title_ = key;
+    const auto guide = "Guide: " + chapter.title;
+    const auto body = translated ? Tr(guide) : guide;
+    const auto split = body.find('~');
+    if (split == std::string::npos) {
+      book_lines_ = WrapLines(chapter.body, width, 16);
+    } else {
+      book_lines_ = WrapLines(body.substr(0, split), width, 16);
+      const auto facing = WrapLines(body.substr(split + 1), width, 16);
+      if (static_cast<int>(book_lines_.size()) <= rows &&
+          static_cast<int>(facing.size()) <= rows) {
+        book_lines_.resize(rows);
+      } else {
+        book_lines_.push_back("");
+      }
+      book_lines_.insert(book_lines_.end(), facing.begin(), facing.end());
+    }
+    while (!book_lines_.empty() && book_lines_.back().empty()) {
+      book_lines_.pop_back();
+    }
+  };
+  layout();
+  auto spreads = [&] {
+    return std::max(
+        1, (static_cast<int>(book_lines_.size()) + 2 * rows - 1) / (2 * rows));
+  };
+  ui.book_page = std::clamp(ui.book_page, 0, spreads() - 1);
+  const float wheel = GetMouseWheelMove();
+  const bool prev =
+      UiActivate({left + pad, bottom - 41, 126, 31}, true, "book:previous");
+  const bool next =
+      UiActivate({right - pad - 126, bottom - 41, 126, 31}, true, "book:next");
+  if (prev || wheel > 0 || MenuLeft() || IsKeyPressed(KEY_PAGE_UP)) {
+    if (ui.book_page > 0) {
+      --ui.book_page;
+    } else if (ui.chapter > 0) {
+      select(ui.chapter - 1);
+      layout();
+      ui.book_page = spreads() - 1;
+    } else {
+      ui.book_cover = true;
+    }
+  }
+  if (next || wheel < 0 || MenuRight() || IsKeyPressed(KEY_PAGE_DOWN)) {
+    if (ui.book_page + 1 < spreads()) {
+      ++ui.book_page;
+    } else if (ui.chapter + 1 < count) {
+      select(ui.chapter + 1);
+      layout();
+    }
+  }
+  const float progress =
+      ui.chapter + static_cast<float>(ui.book_page) / spreads();
+  const float layers = 13.f / count;
+  PageStack({left, top, half, height}, true, 1 + std::round(progress * layers));
+  PageStack({spine, top, half, height}, false,
+            1 + std::round((count - progress) * layers));
+  // Keep the ribbon root on the sheet containing the chapter opening.
+  // Its tail follows that sheet across the binding when it is turned.
+  const float row = (height - 25) / count;
+  constexpr std::array<Color, 5> ribbons = {Color{43, 95, 85, 255},
+                                            {116, 61, 46, 255},
+                                            {46, 75, 97, 255},
+                                            {108, 77, 39, 255},
+                                            {86, 66, 85, 255}};
+  int chosen = -1;
+  for (int i = 0; i < count; ++i) {
+    const bool past = i < ui.chapter;
+    const bool active = i == ui.chapter;
+    const float direction = past ? -1 : 1;
+    const float depth =
+        active ? 0 : 2 * std::round(std::abs(i - progress) * layers);
+    const float root = (past ? left : right) + direction * depth;
+    const float y = top + 5 + i * row + depth;
+    const float length = tab_width + 8 + (active ? 25.f : float((i * 11) % 17));
+    const float thickness = std::min(42.f, row - 6);
+    Rectangle strip{past ? root - length : root, y, length, thickness};
+    const bool lit = active || UiFocused(strip) ||
+                     CheckCollisionPointRec(GetMousePosition(), strip);
+    const auto color = lit ? kGilt : ribbons[i % ribbons.size()];
+    const float end = root + direction * length;
+    DrawRectangleRec({strip.x, y + 4, length, thickness}, {0, 0, 0, 110});
+    DrawRectangleGradientV(strip.x, y, length, thickness,
+                           ColorBrightness(color, .1f),
+                           ColorBrightness(color, -.18f));
+    for (float edge : {y, y + thickness}) {
+      DrawLineEx({root, edge}, {end, edge}, 1, kGilt);
+      const Vector2 tip{end + direction * 10, edge}, corner{end, edge},
+          notch{end, y + thickness / 2};
+      if ((edge == y) != past) {
+        DrawTriangle(corner, notch, tip, color);
+      } else {
+        DrawTriangle(notch, corner, tip, color);
+      }
+    }
+    DrawRectangleGradientH(past ? root - 16 : root, y, 16, thickness,
+                           past ? BLANK : Color{30, 12, 8, 186},
+                           past ? Color{30, 12, 8, 186} : BLANK);
+    DrawPoly({root + direction * 10, y + thickness / 2}, 4, 3, 0, kGilt);
+    LedgerText(Tr(chapters[i].title),
+               {strip.x + (past ? 4.f : 17.f), y, length - 21, thickness}, 16,
+               lit ? kInk : kPaper);
+    if (UiActivate(strip, true, "book:" + chapters[i].title)) {
+      chosen = i;
+    }
+  }
+  const float scale = std::min(float(GetRenderWidth()) / w, 2.f);
+  const int pixels = std::round(half * 2 * scale);
+  const int lines_high = std::round(height * scale);
+  if (spread_.texture.width != pixels || spread_.texture.height != lines_high) {
+    CloseManual();
+  }
+  if (shown_chapter_ != ui.chapter || shown_page_ != ui.book_page) {
+    turn_forward_ = ui.chapter == shown_chapter_ ? ui.book_page > shown_page_
+                                                 : ui.chapter > shown_chapter_;
+    std::swap(previous_spread_, spread_);
+    if (!spread_.id) {
+      spread_ = LoadRenderTexture(pixels, lines_high);
+      SetTextureFilter(spread_.texture, TEXTURE_FILTER_BILINEAR);
+    }
+    shown_chapter_ = ui.chapter;
+    shown_page_ = ui.book_page;
+    turn_started_ = GetTime();
+    BeginTextureMode(spread_);
+    ClearBackground(kPaper);
+    BeginMode2D({{0, 0}, {left, top}, 0, scale});
+    Paper({left, top, half, height}, true);
+    Paper({spine, top, half, height}, false);
+    for (int side = 0; side < 2; ++side) {
+      const float x = (side ? spine : left) + pad;
+      const auto& title = chapters[ui.chapter].title;
+      LedgerText(side ? Tr(title) : Tr("Field manual"),
+                 {x, top + 13, width, 36}, 23, kSepia);
+      DrawLine(x, top + 55, x + width, top + 55, kBrass);
+      DrawPoly({x + width / 2, top + 55}, 4, 5, 0, kSepia);
+      const int page = 2 * ui.book_page + side;
+      const int first = page * rows;
+      int lines =
+          std::clamp(static_cast<int>(book_lines_.size()) - first, 0, rows);
+      while (lines && book_lines_[first + lines - 1].empty()) {
+        --lines;
+      }
+      for (int i = 0; i < lines; ++i) {
+        Text(book_lines_[first + i], x, top + 71 + i * leading, 16, kInk);
+      }
+      const float room = height - 128 - lines * leading;
+      if (room > 104) {
+        const Vector2 center{x + width / 2, bottom - 55 - room * .5f};
+        if (side) {
+          Bookplate(center, std::min(width * .44f, room), title == "Mining");
+        } else {
+          const float radius = std::min(66.f, room * .33f);
+          DrawRing(center, radius - 2, radius, 0, 360, 72, kBrass);
+          DrawRing(center, radius + 5, radius + 6, 0, 360, 72, kBrass);
+          if (title == "Mining") {
+            DrawLineEx({center.x - radius * .48f, center.y + radius * .55f},
+                       {center.x + radius * .36f, center.y - radius * .40f},
+                       radius * .13f, kSepia);
+            DrawRing({center.x - radius * .26f, center.y + radius * .27f},
+                     radius * .81f, radius * 1.04f, -87, -6, 32, kSepia);
+          } else {
+            Emblem(Mark::kBook, center, radius * 1.35f, kSepia);
+          }
+        }
+      }
+      DrawLine(x, bottom - 49, x + width, bottom - 49, kBrass);
+      LedgerText(
+          std::to_string(ui.chapter + 1) + "  ·  " + std::to_string(page + 1),
+          {side ? x : x + width - 100, bottom - 41, 100, 31}, 16, kSepia);
+      LedgerText(Tr(side ? "Next" : "Previous"),
+                 {side ? x + width - 126 : x, bottom - 41, 126, 31}, 17,
+                 kSepia);
+    }
+    EndMode2D();
+    EndTextureMode();
+  }
+  constexpr double kTurnSeconds = .36;
+  const float phase =
+      previous_spread_.id
+          ? std::clamp((GetTime() - turn_started_) / kTurnSeconds, 0., 1.)
+          : 1.;
+  for (bool is_left : {true, false}) {
+    // Keep the landing page underneath until the moving leaf covers it.
+    const bool waiting = phase < 1.f && is_left == turn_forward_;
+    DrawLeaf(waiting ? previous_spread_.texture : spread_.texture, spine, top,
+             half, height, is_left, 1, 0);
+  }
+  DrawGutter(spine, top, bottom, half);
+  if (phase < 1) {
+    const float angle = PI * phase * phase * (3 - 2 * phase);
+    const bool front = phase < .5f;
+    const bool is_left = front != turn_forward_;
+    const float extent = std::abs(std::cos(angle));
+    const float lift = std::sin(angle);
+    const float shadow_width = std::min(half, half * extent + lift * 65);
+    const Color shadow{45, 22, 10, static_cast<unsigned char>(lift * 119)};
+    DrawRectangleGradientH(is_left ? spine - shadow_width : spine, top,
+                           shadow_width, height, is_left ? BLANK : shadow,
+                           is_left ? shadow : BLANK);
+    DrawLeaf(front ? previous_spread_.texture : spread_.texture, spine, top,
+             half, height, is_left, extent, lift);
+  }
+  DrawRectangle(spine + 12, top - 13, 17, 59, {144, 47, 38, 255});
+  DrawLine(spine + 15, top - 13, spine + 15, top + 46, kGilt);
+  DrawLine(spine + 25, top - 13, spine + 25, top + 46, kGilt);
+  LedgerText(Tr("↑ ↓ Chapters   ·   ← → Pages   ·   Tab + Enter"),
+             {150.f, h - 58, w - 300, 39}, 16, kPaper);
+  if (chosen >= 0) {
+    select(chosen);
+  }
+}
 void Renderer::DrawShortcuts(Save& save, Ui& ui,
                              const ShortcutAnchors& layout) {
   using enum ShortcutAnchors::Destination;
@@ -846,7 +1329,7 @@ void Renderer::DrawShortcuts(Save& save, Ui& ui,
                            lit ? Color{36, 87, 78, 255} : kSlate);
       DrawRectangleRoundedLinesEx(visual, .48f, 8, 1, lit ? kAccent : kBrass);
       cap = {visual.x + 5, visual.y + 5, key_width, 26};
-      LedgerText(name,
+      LedgerText(Tr(name),
                  {cap.x + key_width + 8, visual.y,
                   visual.width - key_width - 19, visual.height},
                  17, enabled ? kPaper : kSoft, false);
@@ -863,7 +1346,7 @@ void Renderer::DrawShortcuts(Save& save, Ui& ui,
             : key;
     LedgerText(display, cap, 18, kInk);
     if (lit) {
-      ui.strategy_hint = key + "   ·   " + name;
+      ui.strategy_hint = key + "   ·   " + Tr(name);
     }
     const bool clicked =
         enabled && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
@@ -1000,7 +1483,7 @@ void Renderer::DrawShortcuts(Save& save, Ui& ui,
     ui.input.clear();
     ui.chat_scroll = 0;
   }
-  LedgerText(ui.strategy_hint, {12, h - 27, w - 24, 25}, 16, kPaper);
+  LedgerText(Tr(ui.strategy_hint), {12, h - 27, w - 24, 25}, 16, kPaper);
 }
 void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
                                const Camera2D& camera) {
@@ -1048,7 +1531,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
     if (hover && enabled) {
       DrawRectangleRoundedLinesEx(box, .42f, 8, 1.3f, kAccent);
     }
-    label(title, box.x + 4, box.y + box.height / 2, box.width - 8, 16,
+    label(Tr(title), box.x + 4, box.y + box.height / 2, box.width - 8, 16,
           enabled ? (primary ? kSlate : kPaper) : Color{144, 159, 145, 255},
           true);
     return !ui.shortcuts_open && UiActivate(box, enabled, "strategy:" + id);
@@ -1121,9 +1604,9 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
     const auto& stock = save.stocks[city];
     label(Settlements()[city].name, 74, 27, city_width - 76, 19, kAccent);
     const int food = stock[2] + stock[4], people = CityPopulation(save, city);
-    LedgerText("Turn " + std::to_string(save.turn + 1) + "   ·   " +
+    LedgerText(Tr("Turn") + " " + std::to_string(save.turn + 1) + "   ·   " +
                    std::to_string(people) + "/" +
-                   std::to_string(save.housing[city]) + " housed",
+                   std::to_string(save.housing[city]) + " " + Tr("housed"),
                {74, 38, city_width - 84, 19}, 15, kSoft, false);
     const float slot = (resource_width - 16) / 5;
     auto stat = [&](int index, const std::string& icon,
@@ -1153,7 +1636,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
         LedgerText(number, {x + 2, 38, slot - 4, 19}, 17, color);
       } else {
         Icon(icon, {x + inset, 37 - diameter / 2, diameter, diameter});
-        LedgerText(title, {text_x, 17, width, 16}, 15, kSoft, false);
+        LedgerText(Tr(title), {text_x, 17, width, 16}, 15, kSoft, false);
         LedgerText(number, {text_x, 33, width - (show_change ? 28 : 0), 23}, 21,
                    color, false);
       }
@@ -1163,29 +1646,30 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
                    change > 0 ? kTeal : Color{255, 153, 119, 255});
       }
       if (hover) {
-        ui.strategy_hint = title + "  " + std::to_string(value);
+        ui.strategy_hint = Tr(title) + "  " + std::to_string(value);
         if (reported) {
-          ui.strategy_hint += "   ·   Last turn " +
+          ui.strategy_hint += "   ·   " + Tr("Last turn") + " " +
                               std::string(change > 0 ? "+" : "") +
                               std::to_string(change);
         }
         if (index == 2) {
-          ui.strategy_hint += "   ·   " + std::to_string(stock[2]) +
-                              " berries + " + std::to_string(stock[4]) +
-                              " fish";
+          ui.strategy_hint += "   ·   " + Tr("Berries") + ": " +
+                              std::to_string(stock[2]) + " + " + Tr("Fish") +
+                              ": " + std::to_string(stock[4]);
           ui.strategy_hint +=
-              "   ·   " + std::to_string(people) + " consumed each turn";
+              "   ·   -" + std::to_string(people) + " " + Tr("per turn");
           if (people > 0) {
-            ui.strategy_hint += "   ·   " + std::to_string(food / people) +
-                                " full turns in reserve";
+            ui.strategy_hint += "   ·   " + Tr("Turns left") + ": " +
+                                std::to_string(food / people);
           }
         } else if (index == 3) {
-          ui.strategy_hint += "   ·   Below 30, gathering takes 50% longer";
+          ui.strategy_hint +=
+              "   ·   " + Tr("Below 30, gathering takes 50% longer");
         } else if (index == 4) {
-          ui.strategy_hint += "   ·   State treasury   /   Town " +
+          ui.strategy_hint += "   ·   " + Tr("Town coins") + ": " +
                               std::to_string(save.treasury[city]);
         } else {
-          ui.strategy_hint += "   ·   Warehouse   /   Carried " +
+          ui.strategy_hint += "   ·   " + Tr("Carried") + ": " +
                               std::to_string(GoodCount(save.inventory, index));
         }
       }
@@ -1218,7 +1702,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
     }
     const float middle = box.x + unit * .5f;
     Emblem(mark, {middle, 28}, 19, planning ? kAccent : kSoft);
-    label(title, box.x, 48, unit, 16, planning ? kPaper : kSoft, true);
+    LedgerText(Tr(title), {box.x, 37, unit, 22}, 16, planning ? kPaper : kSoft);
     return !ui.shortcuts_open && UiActivate(box, planning, "strategy:" + id);
   };
   if (nav(0, Mark::kCrown, "Realm", "realm",
@@ -1286,9 +1770,9 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
       } else {
         anchors[kResidents] = {edge - 96, 80, 72, 26};
       }
-      label(ui.realm_open       ? "REALM"
-            : ui.strategy_goals ? "GOALS"
-                                : "PEOPLE",
+      label(Tr(ui.realm_open       ? "REALM"
+               : ui.strategy_goals ? "GOALS"
+                                   : "PEOPLE"),
             22, 93, ui.shortcuts_open && list ? 51.f : 76.f, 15, kAccent);
       if (button(ui.realm_open || ui.strategy_goals ? "People" : "Goals",
                  {ui.shortcuts_open && list ? 108.f : edge - 96, 78, 65, 30},
@@ -1601,9 +2085,9 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
     if (ui.work_picker && beginner) {
       ui.order_bounds = {right, h - 243, side, 125};
       panel(ui.order_bounds);
-      label("FIRST LESSON", right + 14, h - 219, side - 28, 16, kAccent);
-      label("Unlock gathering and planting", right + 14, h - 191, side - 28, 15,
-            kPaper);
+      label(Tr("FIRST LESSON"), right + 14, h - 219, side - 28, 16, kAccent);
+      label(Tr("Unlock gathering and planting"), right + 14, h - 191, side - 28,
+            15, kPaper);
       if (button("Learn Gathering   ·   Free",
                  {right + 12, h - 167, side - 24, 36}, "learn-gathering",
                  planning, true)) {
@@ -1849,8 +2333,8 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
                            save.health < 30 ? Color{244, 114, 89, 255} : kTeal);
     }
   }
-  label(resident ? ShortOrder(*resident) : "Choose a resident", 90, middle + 18,
-        text_width, 16,
+  label(resident ? ShortOrder(*resident) : Tr("Choose a resident"), 90,
+        middle + 18, text_width, 16,
         resident && resident->order.retry > 0 ? kAccent : kSoft);
   if (resident && CheckCollisionPointRec(mouse, ui.subject_bounds)) {
     ui.strategy_hint = ResidentOrderLabel(*resident);
@@ -1881,7 +2365,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
            lit       ? kInk
            : enabled ? kPaper
                      : Color{127, 149, 139, 255});
-    label(title, box.x, middle + 21, step, 17,
+    label(Tr(title), box.x, middle + 21, step, 17,
           lit       ? kAccent
           : enabled ? kPaper
                     : kSoft,
@@ -1930,9 +2414,9 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
   const float reserve = std::min(159.f, left - 133);
   ui.turn_bounds = {sun.x - reserve - 42, middle - 49, reserve + 91, 98};
   Panel({ui.turn_bounds.x, middle - 34, reserve + 42, 68}, 15);
-  LedgerText(
-      "Food  -" + std::to_string(people) + (reserve < 120 ? "" : " / turn"),
-      {ui.turn_bounds.x + 8, middle - 26, reserve - 22, 21}, 16, kPaper);
+  LedgerText(Tr("Food") + "  -" + std::to_string(people) +
+                 (reserve < 120 ? "" : " " + Tr("per turn")),
+             {ui.turn_bounds.x + 8, middle - 26, reserve - 22, 21}, 16, kPaper);
   if (people > 0 && reserve > 45) {
     const float unit = (reserve - 32) / 6;
     for (int i = 0; i < 6; ++i) {
@@ -1947,9 +2431,8 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
       }
     }
   }
-  LedgerText(people ? std::to_string(food / people) +
-                          (food / people == 1 ? " turn" : " turns")
-                    : "No demand",
+  LedgerText(people ? Tr("Turns left") + ": " + std::to_string(food / people)
+                    : Tr("No demand"),
              {ui.turn_bounds.x + 8, middle + 4, reserve - 22, 22}, 17,
              food < people * 2 ? kAccent : kTeal);
   Rectangle end_box{sun.x - 48, sun.y - 48, 96, 96};
@@ -1962,8 +2445,8 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
             kAccent);
   DrawRing(sun, 39, 40, 0, 360, 60, {108, 68, 31, 190});
   Emblem(Mark::kSun, {sun.x, middle - 13}, 24, planning ? kInk : kAccent);
-  label(planning ? "End turn" : "Resolving", sun.x - 41, middle + 11, 82, 16,
-        planning ? kInk : kPaper, true);
+  LedgerText(Tr(planning ? "End turn" : "Resolving"),
+             {sun.x - 41, middle + 1, 82, 20}, 16, planning ? kInk : kPaper);
   if (end_hover) {
     ui.strategy_hint =
         "Space   ·   Resolve 30 seconds of orders, freight and production";
@@ -2030,8 +2513,10 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
                        kStrategyTurnSteps,
              64, kAccent);
   }
-  LedgerText("Alt: keys", {10, h - 26, 83, 24}, 15, kAccent);
-  label(ui.strategy_hint, 100, h - 14, w - 200, 15, kPaper, true);
+  LedgerText(Tr("Alt: keys"), {10, h - 26, 83, 24}, 15, kAccent);
+  label(Tr(ui.strategy_hint), 100, h - 14, w - 235, 15, kPaper, true);
+  LedgerText(ActionKey(InputAction::kManual) + ": " + Tr("manual"),
+             {w - 133, h - 26, 123, 24}, 15, kAccent);
   const std::string message =
       !ui.notice.empty() ? ui.notice : ui.strategy_status;
   ui.report_bounds = {};

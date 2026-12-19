@@ -87,6 +87,7 @@ if __name__ == "__main__":
                 assert process.poll() is None,"Escape closed the main menu"
                 for _ in range(3): key(process,"Down")
                 key(process,"Return") # Settings.
+                key(process,"Next") # Video.
                 for _ in range(2): key(process,"Down")
                 key(process,"Right") # Change the frame limit.
                 apply_settings(process) # Apply button.

@@ -8,6 +8,7 @@
 
 #include "gameplay.hpp"
 #include "json.hpp"
+#include "localization.hpp"
 #include "save_slots.hpp"
 
 namespace {
@@ -77,12 +78,34 @@ int main() {
     settings.zoom = 1.35f;
     settings.high_contrast = true;
     settings.port = 8090;
+    settings.language = "fr";
     settings.last_save = first.string();
     frontier::WriteSettings(root / "settings.json", settings);
     auto loaded = frontier::LoadSettings(root / "settings.json");
     Check(loaded.fps == 144 && loaded.zoom == 1.35f && loaded.high_contrast &&
-              loaded.port == 8090 && loaded.last_save == first.string(),
+              loaded.port == 8090 && loaded.last_save == first.string() &&
+              loaded.language == "fr",
           "Settings and last played slot persist");
+    settings.language = "unknown";
+    frontier::WriteSettings(root / "settings.json", settings);
+    loaded = frontier::LoadSettings(root / "settings.json");
+    Check(loaded.language == "en" && loaded.port == 8090,
+          "Unknown locale keeps other preferences");
+    for (int i = 1; i < static_cast<int>(frontier::kLanguages.size()); ++i) {
+      Check(frontier::LanguageIndex(frontier::kLanguages[i].code) == i &&
+                frontier::Translate("Settings", i) != "Settings" &&
+                frontier::Translate("unlisted", i) == "unlisted",
+            "Localized labels and English fallback");
+      std::ifstream manual(FRONTIER_ROOT "/content/manual.md");
+      Check(manual.good(), "Readable field manual");
+      for (std::string line; std::getline(manual, line);) {
+        if (line.starts_with("### ")) {
+          auto guide = frontier::Translate("Guide: " + line.substr(4), i);
+          Check(guide.find('~') != std::string::npos,
+                "Every chapter needs both guide pages");
+        }
+      }
+    }
     {
       std::ofstream out(root / "settings.json");
       out << "{\"port\":0}";

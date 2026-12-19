@@ -6,6 +6,7 @@
 
 #include "adventure.hpp"
 #include "conditions.hpp"
+#include "exchange.hpp"
 #include "geometry.hpp"
 #include "nation.hpp"
 #include "progress.hpp"
@@ -87,7 +88,8 @@ bool ValidProjectSite(const Save& save, const BuildingProject& project) {
   // The sprite anchor is the front doorstep, not the footprint centre.
   const Vec center = point + Unproject({0, -21});
   const float distance = Length(center - Settlements()[city].pos);
-  if (distance + 55 > CityRadius(save, city) ||
+  if (MineOccupied(save, center, 92) ||
+      distance + 55 > CityRadius(save, city) ||
       Length(center - (Settlements()[city].pos + Vec{55, 55})) < 74 ||
       (distance > 275 && distance < 420)) {
     return false;

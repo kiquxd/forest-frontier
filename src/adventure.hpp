@@ -42,7 +42,8 @@ struct ProgressNode {
   std::string second_prerequisite{};
 };
 const std::vector<ProgressNode>& ResearchNodes();
-std::string ResearchRequirements(const Save& save, const ProgressNode& node);
+std::string ResearchRequirements(const Save& save, const ProgressNode& node,
+                                 int language = 0);
 bool ResearchReady(const Save& save, const ProgressNode& node);
 bool ResearchBranchKnown(const Save& save, const std::string& id);
 Action Research(Save& save, int index);

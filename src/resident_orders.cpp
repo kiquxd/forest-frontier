@@ -9,6 +9,7 @@
 
 #include "adventure.hpp"
 #include "conditions.hpp"
+#include "exchange.hpp"
 #include "nation.hpp"
 #include "progress.hpp"
 #include "settlement_system.hpp"
@@ -565,6 +566,9 @@ const std::vector<WorkOrderDef>& WorkOrders() {
 namespace {
 Action CheckResidentOrder(const Save& save, const Citizen* resident,
                           const std::string& kind, int good) {
+  if (resident && FieldWorker(save, resident->city, resident->npc)) {
+    return {false, "Recall the field worker first"};
+  }
   if (!save.nation || save.turn_steps > 0 || !resident ||
       resident->state != "active" || !OwnsCity(save, resident->city) ||
       resident->underwater ||
@@ -640,6 +644,9 @@ Action CancelResidentOrders(Save& save, const std::vector<int>& residents) {
   std::set<int> ordered;
   for (int npc : residents) {
     const auto* resident = GetCitizen(save, npc);
+    if (resident && FieldWorker(save, resident->city, npc)) {
+      return {false, "Recall field workers individually first"};
+    }
     if (!ordered.insert(npc).second || !resident ||
         resident->state != "active" || !OwnsCity(save, resident->city)) {
       return {false,
@@ -658,6 +665,9 @@ Action OrderResidentRoute(const World& world, Save& save, int npc,
                           const std::vector<Vec>& waypoints) {
   StoreControlled(save);
   auto* resident = GetCitizen(save, npc);
+  if (resident && FieldWorker(save, resident->city, npc)) {
+    return {false, "Recall the field worker first"};
+  }
   if (!save.nation || save.turn_steps > 0 || !resident ||
       resident->state != "active" || !OwnsCity(save, resident->city) ||
       resident->underwater ||
@@ -697,6 +707,9 @@ Action CancelResidentOrder(Save& save, int npc) {
   auto* c = GetCitizen(save, npc);
   if (!save.nation || save.turn_steps > 0 || !c || !OwnsCity(save, c->city)) {
     return {false, "Resident is unavailable"};
+  }
+  if (FieldWorker(save, c->city, npc)) {
+    return ExchangeOrder(save, c->city, "stop");
   }
   c->order = {};
   MarkTownOrder(save, c->city);
@@ -970,6 +983,9 @@ Action BuildPointOrder(const World& world, const Save& save, int npc,
                        const std::string& command, Vec position,
                        uint64_t target, bool planted, Citizen& candidate) {
   const auto* resident = GetCitizen(save, npc);
+  if (resident && FieldWorker(save, resident->city, npc)) {
+    return {false, "Recall the field worker first"};
+  }
   const bool voyage =
       save.strategy_mode && (command == "sail" || command == "survey");
   const bool group = command == "volley" || command == "siege";

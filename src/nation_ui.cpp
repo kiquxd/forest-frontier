@@ -393,6 +393,9 @@ std::string Duration(double seconds) {
 }
 
 std::string ProductIcon(const std::string& product) {
+  if (ScrapGood(product) >= 0) {
+    return "good_" + std::to_string(ScrapGood(product));
+  }
   if (product.starts_with("outfit:")) {
     return "outfit_" + product.substr(7);
   }
@@ -424,6 +427,9 @@ NationRow WorkshopReport(const Save& save, const LocalCraft& craft) {
   return row;
 }
 std::string ProductName(const std::string& product) {
+  if (ScrapGood(product) >= 0) {
+    return std::string(GoodName(ScrapGood(product))) + " scrap";
+  }
   if (product.starts_with("weapon:")) {
     return Weapon(product.substr(7)).name;
   }
@@ -457,8 +463,6 @@ void StateRule(float start, float end, float top) {
   DrawPoly({start, top}, 4, 3, 0, kGold);
   DrawPoly({end, top}, 4, 3, 0, kGold);
 }
-
-enum class Skyline { kCastle, kMill, kHarbor, kNightWatch };
 
 // Draw in a fixed illustration space so the skyline scales with the panel.
 void CouncilSkyline(Rectangle area, bool foreign, double time,
@@ -614,6 +618,47 @@ void CouncilSkyline(Rectangle area, bool foreign, double time,
 }
 }  // namespace
 
+void Renderer::PanelFrame(Rectangle box) {
+  StateFrame(box);
+}
+void Renderer::LandscapePanel(Rectangle box, Skyline scene) {
+  CouncilSkyline(box, false, GetTime(), scene);
+}
+void Renderer::KnowledgeFrame(const Save& save) {
+  const float w = GetScreenWidth(), h = GetScreenHeight();
+  StateFrame({22, 19, w - 44, h - 38});
+  Icon("book", {46, 38, 43, 43});
+  LedgerText(Tr("State knowledge"), {100, 33, w - 485, 48}, 31, kParchment,
+             false);
+  const auto studied = std::count_if(
+      Skills().begin(), Skills().end(),
+      [&](const auto& skill) { return save.skills.contains(skill.id); });
+  LedgerText(Tr("Skills") + "   " + std::to_string(studied) + " / " +
+                 std::to_string(Skills().size()),
+             {w - 384, 36, 185, 43}, 19, kGold);
+  StateRule(43, w - 43, 87);
+  auto close = ProgressCloseButton();
+  DrawRectangleRounded(close, .18f, 8,
+                       CheckCollisionPointRec(GetMousePosition(), close)
+                           ? Color{67, 104, 96, 255}
+                           : Color{32, 66, 66, 255});
+  DrawRectangleRoundedLinesEx(close, .18f, 8, 1, kFiligree);
+  LedgerText(Tr("Close · Esc"), close, 17, kParchment);
+}
+void Renderer::KnowledgeScene(Rectangle area, const ProgressCard& card) {
+  const auto& id = card.id;
+  const auto scene = id == "sailing" || id == "fishing" || id == "catch_fish" ||
+                             id == "shipbuilding" || id == "submarine" ||
+                             id == "diving" || id == "navigation_school"
+                         ? Skyline::kHarbor
+                     : id == "combat" || id == "militia" ||
+                             id == "fortification" || id == "ancient"
+                         ? Skyline::kNightWatch
+                     : card.column < 2 || id == "geology" || id == "mining"
+                         ? Skyline::kMill
+                         : Skyline::kCastle;
+  CouncilSkyline(area, false, 0, scene);
+}
 void Renderer::DrawPause(const Save& save, const Ui& ui) {
   const auto box = PauseBounds();
   const auto [x, y, width, h] = box;
@@ -626,7 +671,7 @@ void Renderer::DrawPause(const Save& save, const Ui& ui) {
                  Skyline::kNightWatch);
   DrawLineEx({x + side, y + 6}, {x + side, bottom - 6}, 1, kFiligree);
   const int town = save.home_city;
-  LedgerText("CAPITAL", {x + 18, bottom - 201, side - 36, 22}, 15, kGold);
+  LedgerText(Tr("CAPITAL"), {x + 18, bottom - 201, side - 36, 22}, 15, kGold);
   LedgerText(town >= 0 && town < static_cast<int>(Settlements().size())
                  ? Settlements()[town].name
                  : "Frontier",
@@ -636,7 +681,7 @@ void Renderer::DrawPause(const Save& save, const Ui& ui) {
                   int value) {
     const float top = bottom - 116 + i * 33;
     Icon(icon, {x + 24, top + 2, 24, 24});
-    LedgerText(label, {x + 57, top, side - 165, 30}, 17, kMist, false);
+    LedgerText(Tr(label), {x + 57, top, side - 165, 30}, 17, kMist, false);
     LedgerText(std::to_string(value), {x + side - 105, top, 84, 30}, 19,
                kParchment);
   };
@@ -644,9 +689,11 @@ void Renderer::DrawPause(const Save& save, const Ui& ui) {
        std::count(save.owners.begin(), save.owners.end(), 0));
   stat(1, "person", "Residents", ActiveResidents(save));
   stat(2, "coins", "State coins", save.coins);
-  LedgerText("FOREST FRONTIER     /     TURN " + std::to_string(save.turn),
+  LedgerText("FOREST FRONTIER     /     " + Tr("TURN") + " " +
+                 std::to_string(save.turn),
              {left, y + 26, span, 24}, 16, kGold, false);
-  LedgerText("World paused", {left, y + 54, span, 49}, 39, kParchment, false);
+  LedgerText(Tr("World paused"), {left, y + 54, span, 49}, 39, kParchment,
+             false);
   StateRule(left, left + span, y + 115);
   constexpr std::array marks{MenuMark::kPlay, MenuMark::kSave,
                              MenuMark::kReturn, MenuMark::kSettings};
@@ -662,13 +709,13 @@ void Renderer::DrawPause(const Save& save, const Ui& ui) {
   if (!ui.pause_error.empty()) {
     Wrapped(ui.pause_error, left, bottom - 111, span, 16, kGold, 3);
   } else {
-    LedgerText(ui.temporary_session
-                   ? "Temporary world  ·  Saving disabled"
-                   : "Save & return writes the world before leaving.",
+    LedgerText(Tr(ui.temporary_session
+                      ? "Temporary world  ·  Saving disabled"
+                      : "Save & return writes the world before leaving."),
                {left, bottom - 103, span, 35}, 17, kMist, false);
   }
   LedgerText(
-      "Arrows / Tab   Navigate    ·    Enter   Select    ·    Esc   Resume",
+      Tr("Arrows / Tab   Navigate    ·    Enter   Select    ·    Esc   Resume"),
       {left, bottom - 43, span, 26}, 15, kGold);
 }
 
@@ -985,7 +1032,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
     DrawRectangleRoundedLinesEx(r, .22f, 8, hover && enabled ? 2 : 1,
                                 hover && enabled ? Color{255, 218, 141, 255}
                                                  : Color{116, 155, 138, 88});
-    LedgerText(title, {r.x + 5, r.y, r.width - 10, r.height}, 17,
+    LedgerText(Tr(title), {r.x + 5, r.y, r.width - 10, r.height}, 17,
                !enabled   ? Color{128, 146, 127, 255}
                : selected ? Color{33, 37, 32, 255}
                           : Color{232, 236, 215, 255});
@@ -1008,7 +1055,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                  ui.time, scenes[ui.gov_tab]);
   LedgerText(Settlements()[city].name, {x + 15, nav_top - 90, rail - 30, 34},
              26, kParchment);
-  LedgerText(owned ? "Your state" : TreatyName(save.relations[city].treaty),
+  LedgerText(owned ? Tr("Your state") : TreatyName(save.relations[city].treaty),
              {x + 44, nav_top - 53, rail - 88, 28}, 16, kGold);
   if (!ui.town_hall && cities.size() > 1) {
     const bool prev = button({x + 14, nav_top - 55, 30, 30}, "<", true, false,
@@ -1052,7 +1099,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
     }
     const float center = tab.y + tab.height / 2;
     Icon(symbols[i], {tab.x + 9, center - 14, 28, 28});
-    LedgerText(tabs[i], {tab.x + 43, tab.y, tab.width - 56, tab.height}, 19,
+    LedgerText(Tr(tabs[i]), {tab.x + 43, tab.y, tab.width - 56, tab.height}, 19,
                active ? kGold : kParchment, false);
     if (active) {
       DrawPoly({tab.x + tab.width - 9, center}, 4, 4, 0, kGold);
@@ -1066,17 +1113,17 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
     }
   }
   const float header = top + (compact ? 11 : 18);
-  LedgerText(std::string(ui.town_hall ? "TOWN HALL" : "STATE") +
-                 "   /   TURN " + std::to_string(save.turn),
+  LedgerText(Tr(ui.town_hall ? "TOWN HALL" : "STATE") + "   /   " + Tr("TURN") +
+                 " " + std::to_string(save.turn),
              {left, header, span - 260, 21}, 15, kGold, false);
-  LedgerText(tabs[ui.gov_tab], {left, header + 21, span - 260, 38}, 32,
+  LedgerText(Tr(tabs[ui.gov_tab]), {left, header + 21, span - 260, 38}, 32,
              kParchment, false);
   if (button({end - 112, header + 10, 112, 36}, "Close · Esc")) {
     ui.government = false;
     return;
   }
   if (button({end - 250, header + 10, 126, 36},
-             "Batch: " + std::to_string(ui.gov_amount), true, false,
+             Tr("Batch") + ": " + std::to_string(ui.gov_amount), true, false,
              "transfer-batch")) {
     ui.gov_amount = ui.gov_amount == 1    ? 5
                     : ui.gov_amount == 5  ? 10
@@ -1094,7 +1141,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                  {78, 107, 105, 255});
     }
     Icon(icon, {start + 9, metrics + 13, 30, 30});
-    LedgerText(title, {start + 45, metrics + 6, column - 52, 18}, 14, kMist,
+    LedgerText(Tr(title), {start + 45, metrics + 6, column - 52, 18}, 14, kMist,
                false);
     LedgerText(value, {start + 45, metrics + 23, column - 52, 26}, 19,
                i < 2 ? kGold : kParchment, false);
@@ -1128,8 +1175,8 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
     if (article < kRegional) {
       ui.state_search_focus = false;
     }
-    LedgerText(article < 0 ? "Select a headline to view terms and trade"
-                           : "Select the headline again to collapse",
+    LedgerText(Tr(article < 0 ? "Select a headline to view terms and trade"
+                              : "Select the headline again to collapse"),
                {left, body.y, span - 165, 32}, 17, kMist, false);
     if (article >= 0 && button({end - 155, body.y, 155, 32}, "Collapse", true,
                                false, "trade-collapse")) {
@@ -1198,22 +1245,22 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                                 ui.state_search_focus || UiFocused(search)
                                     ? kGold
                                     : Color{73, 104, 101, 255});
-    LedgerText(kit_name          ? "Kit name"
-               : ui.gov_tab == 0 ? "Find residents"
-               : ui.gov_tab == 7 ? "Find events"
-               : regional        ? "Find goods"
-               : ui.gov_tab >= 3 ? "Find tasks"
-                                 : "Search items",
+    LedgerText(Tr(kit_name          ? "Kit name"
+                  : ui.gov_tab == 0 ? "Find residents"
+                  : ui.gov_tab == 7 ? "Find events"
+                  : regional        ? "Find goods"
+                  : ui.gov_tab >= 3 ? "Find tasks"
+                                    : "Search items"),
                {left, body.y, 120, 38}, 16, kMist, false);
     BeginScissorMode(
         static_cast<int>(search.x + 10), static_cast<int>(search.y),
         static_cast<int>(search.width - 20), static_cast<int>(search.height));
     Text(search_text.empty() && !ui.state_search_focus
-             ? (ui.gov_tab == 0   ? "Name, town, job, state..."
-                : ui.gov_tab == 7 ? "Event, town, description..."
-                : regional        ? "Product name..."
-                : ui.gov_tab >= 3 ? "Town, goods, reward..."
-                                  : "Item name...")
+             ? Tr(ui.gov_tab == 0   ? "Name, town, job, state..."
+                  : ui.gov_tab == 7 ? "Event, town, description..."
+                  : regional        ? "Product name..."
+                  : ui.gov_tab >= 3 ? "Town, goods, reward..."
+                                    : "Item name...")
              : search_text + (ui.state_search_focus &&
                                       static_cast<int>(GetTime() * 2) % 2 == 0
                                   ? "|"
@@ -1799,7 +1846,9 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
     std::set<std::string> products;
     for (const auto& [id, count] : save.city_products[city]) {
       if (count > 0) {
-        products.insert(id.starts_with("exhibit:") ? id.substr(8) : id);
+        products.insert(id.starts_with("exhibit:") ? id.substr(8)
+                        : id.starts_with("issue:") ? id.substr(6)
+                                                   : id);
       }
     }
     if (const auto* c = GetCitizen(save, save.controlled_npc)) {
@@ -1843,21 +1892,51 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
       int stock = save.city_products[city].contains(id)
                       ? save.city_products[city].at(id)
                       : 0;
+      if (ScrapGood(id) >= 0) {
+        rows.push_back(
+            {ProductName(id) + " · " + std::to_string(stock),
+             "Recycle in Trade → Credit and exploration or ship by wagon.",
+             ProductIcon(id)});
+        rows.back().id = "warehouse-product:" + id;
+        continue;
+      }
       if (const auto* item = Specialty(id)) {
         const auto& store = save.city_products[city];
         const bool shown =
             store.contains("exhibit:" + id) && store.at("exhibit:" + id) > 0;
+        const bool reserved =
+            store.contains("issue:" + id) && store.at("issue:" + id) > 0;
+        const bool can_issue = owned && save.strategy_mode;
+        std::string use;
+        if (can_issue) {
+          const int population = CityPopulation(save, city);
+          const int period = HouseholdPeriod(population);
+          use = population
+                    ? "\nHouseholds: " +
+                          std::string(reserved ? "1 reserved" : "issue 1") +
+                          " on turn " +
+                          std::to_string(save.turn + period -
+                                         save.turn % period) +
+                          " if fed · +" +
+                          std::to_string(HouseholdMorale(*item)) + " morale"
+                    : "\nHouseholds: no residents";
+        }
         rows.push_back(
             {item->name + " · " + RarityName(RecipeRarity(*item)),
              std::to_string(stock) + " for trade · " +
                  GetContent().towns[TownType(item->origin)].name +
                  (shown ? " · One on public display"
-                        : " · Sell in Trade or reserve one for display."),
+                        : " · Sell in Trade or reserve one for display.") +
+                 use,
              RecipeIcon(*item), owned ? (shown ? "Take down" : "Exhibit") : "",
              [&, city, id, shown] {
                act(ExhibitSpecialty(save, city, id, !shown));
+             },
+             can_issue ? (reserved ? "Cancel issue" : "Issue one") : "",
+             [&, city, id, reserved] {
+               act(ReserveHouseholdPiece(save, city, id, !reserved));
              }});
-        rows.back().detail_lines = 2;
+        rows.back().detail_lines = can_issue ? 3 : 2;
         rows.back().id = "warehouse-product:" + id;
         continue;
       }
@@ -1933,8 +2012,9 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
       const auto id = site.id;
       const int npc = save.controlled_npc;
       if (const auto* c = GetCitizen(save, npc)) {
-        const auto level = Proficiency(*c, site.kind);
         const bool learning = c->lessons && c->workplace == id;
+        const auto& subject = learning ? c->studying : site.kind;
+        const auto level = Proficiency(*c, subject);
         std::string detail =
             learning
                 ? "Training · " + std::to_string(c->lessons) + " turns left"
@@ -1949,14 +2029,32 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                                               : "Study to qualify.");
         }
         rows.push_back(
-            {ResidentName(save, npc) + " · " + Profession(site.kind) + " " +
+            {ResidentName(save, npc) + " · " + Tr(Profession(subject)) + " " +
                  std::to_string(level),
              detail, "person", "Report",
              [&, npc, id] { act(ReportToWork(world, save, npc, id)); },
              learning ? "End study" : "Study",
-             [&, npc, id] { act(Study(save, npc, id)); }});
+             [&, npc, id,
+              course = learning && FieldCourse(c->studying)
+                           ? c->studying
+                           : ""] { act(Study(save, npc, id, course)); }});
         rows.back().id =
             "workplace:" + std::to_string(id) + ":" + std::to_string(npc);
+        if (site.kind == "school" && !learning) {
+          for (std::string course : {"geology", "mining"}) {
+            rows.push_back(
+                {Tr(Profession(course)) + " · " + Tr("Level") + " " +
+                     std::to_string(Proficiency(*c, course)),
+                 Tr(course == "geology" ? "Survey and prospect for seams."
+                                        : "Build shafts and haul ore.") +
+                     " " + Tr("Requires") + ": " + Tr(SkillName(course)) +
+                     " · " + Tr("Report"),
+                 course == "geology" ? "good_8" : "pickaxe", "Study",
+                 [&, npc, id, course] { act(Study(save, npc, id, course)); }});
+            rows.back().id = "study:" + course + ":" + std::to_string(id) +
+                             ":" + std::to_string(npc);
+          }
+        }
       }
     }
     for (const auto& job : save.production) {
@@ -2150,8 +2248,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
       };
       add_desk(Desk::kTender);
       add_heading(kRegional, "Regional goods",
-                  "Buy and sell local specialties by road · Compare prices and "
-                  "available stock",
+                  "Road market · Food, materials and local specialties",
                   "chest");
       const auto orders = FindCityTasks(
           save, true, (ui.town_hall || ui.board_local) ? city : -1,
@@ -2173,6 +2270,25 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
             continue;
           }
           NationRow row{line.title, line.detail, icons[article]};
+          std::string action_id = line.action;
+          if (line.action.starts_with("import") ||
+              line.action == "withdraw-import") {
+            const bool pending = line.action == "withdraw-import";
+            if (pending) {
+              action_id =
+                  "import" +
+                  std::to_string(save.exchange.accounts[city].import_request);
+            }
+            const auto summary = (pending ? "Requested · " : "") +
+                                 line.detail.substr(0, line.detail.find('\n'));
+            if (!offer_open(
+                    "offer:port:" + std::to_string(city) + ":" + action_id,
+                    line.title, summary, icons[article])) {
+              continue;
+            }
+            row.title = "Port order · " +
+                        std::string(pending ? "Request filed" : "Terms");
+          }
           if (!line.first.empty()) {
             row.first = line.first;
             row.primary = [&, city, key = line.action] {
@@ -2185,10 +2301,25 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
               act(ExchangeOrder(save, city, key));
             };
           }
+          const auto& field = save.exchange.accounts[city].deposit;
+          const int claim = line.claim;
+          if (claim >= 0 && claim < 3 && field.sites[claim].serviced >= 0) {
+            action_id = "claim:" + std::to_string(claim);
+            const auto& site = field.sites[claim];
+            row.second = "Locate";
+            row.secondary = [&, point = Vec{site.x, site.y}] {
+              if (Length(save.player - point) > 1800) {
+                act({false, "Select a resident near the mine first"});
+                return;
+              }
+              ui.strategy_camera = point;
+              ui.government = false;
+              ClearUiFocus();
+            };
+          }
           rows.push_back(std::move(row));
           rows.back().detail_lines = 10;
-          rows.back().id =
-              "exchange:" + std::to_string(city) + ":" + line.action;
+          rows.back().id = "exchange:" + std::to_string(city) + ":" + action_id;
         }
       }
     }
@@ -2210,14 +2341,67 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
             "specialty:" + std::to_string(city) + ":" + std::to_string(market);
         rows.push_back(
             {"Regional goods · " + Settlements()[market].name,
-             "Trading and an explored road required. Buy with state funds; "
-             "sales pay your town on arrival. One piece per wagon.",
+             "Trading and an explored road required. Staple buyers pay freight "
+             "on dispatch. "
+             "State funds cover imports; sales pay your town on arrival.",
              "town", "Next market", [&] {
                ++ui.specialty_market;
                ui.gov_page = 0;
              }});
         rows.back().id = prefix;
         rows.back().detail_lines = 3;
+        if (regional) {
+          int matches = 0;
+          for (bool buying : {true, false}) {
+            for (const auto& lot : RoadMarket(save, buying ? market : city,
+                                              buying ? city : market)) {
+              const std::string label = lot.product.empty()
+                                            ? GoodName(lot.good)
+                                            : ProductName(lot.product);
+              if (!MatchesSearch(label, ui.regional_search)) {
+                continue;
+              }
+              ++matches;
+              const std::string id = prefix + (buying ? ":in:" : ":out:") +
+                                     std::to_string(lot.good);
+              const auto price =
+                  std::to_string(lot.payment + (buying ? lot.freight : 0));
+              const std::string title = std::string(buying ? "Buy " : "Sell ") +
+                                        std::to_string(lot.quantity) + " " +
+                                        label;
+              if (!offer_open("offer:" + id, title,
+                              price + " coins · " + Settlements()[market].name,
+                              "good_" + std::to_string(lot.good))) {
+                continue;
+              }
+              rows.push_back({"Road quote · " + Settlements()[lot.from].name +
+                                  " to " + Settlements()[lot.to].name,
+                              "Uncovered need: " + std::to_string(lot.need) +
+                                  " after " + std::to_string(lot.inbound) +
+                                  " inbound\nSeller receives " +
+                                  std::to_string(lot.payment) +
+                                  " coins on delivery\nBuyer pays " +
+                                  std::to_string(lot.freight) +
+                                  " road fee now\nTotal cost: " +
+                                  std::to_string(lot.payment + lot.freight) +
+                                  " coins",
+                              "coins", (buying ? "Buy " : "Sell ") + price,
+                              [&, lot] { act(TradeLot(save, lot)); }});
+              rows.back().detail_lines = 8;
+              rows.back().id = id;
+            }
+          }
+          if (!matches && ui.regional_search.empty()) {
+            rows.push_back(
+                {"No staple or scrap lots",
+                 MerchantRouteOpen(save, city, market)
+                     ? "No matching surplus and funded shortage at current "
+                       "prices. Inbound supplies count toward demand."
+                     : "No open road. Connect and explore the route before "
+                       "trading.",
+                 "town"});
+          }
+        }
         for (const auto& item : Recipes()) {
           if (item.origin.empty() ||
               !MatchesSearch(item.name,
@@ -2617,6 +2801,12 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
            }});
       rows.back().id = prefix + "policy";
       rows.back().detail_lines = 3;
+      const auto advice = MineralAdvice(save, city);
+      if (!advice.empty()) {
+        rows.push_back({"Governor · Workshop reserves", advice, "good_6"});
+        rows.back().detail_lines = 8;
+        rows.back().id = prefix + "mineral-advice";
+      }
       rows.push_back(
           {"Regional market",
            "Surplus wood or reeds can be sold in pairs every fourth turn after "
@@ -2671,8 +2861,18 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
       const auto id = d.id;
       rows.push_back({Settlements()[d.city].name + " · " + d.kind +
                           " · until turn " + std::to_string(d.expires),
-                      DispatchTerms(save, d), "book", "Accept",
-                      [&, id] { act(AnswerDispatch(save, id, "accept")); },
+                      DispatchTerms(save, d), "book",
+                      d.kind == "road"    ? "Plan road"
+                      : d.kind == "grant" ? "Grant " + std::to_string(d.price)
+                                          : "Accept",
+                      [&, id, road = d.kind == "road", town = d.city] {
+                        const auto result = AnswerDispatch(save, id, "accept");
+                        act(result);
+                        if (road && result.ok) {
+                          ui.government = false;
+                          PlanCapitalRoad(save, ui, town);
+                        }
+                      },
                       "Decline",
                       [&, id] { act(AnswerDispatch(save, id, "decline")); }});
       rows.back().id = "mail:" + std::to_string(id);
@@ -2880,15 +3080,18 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
       const auto id = cart.id;
       rows.push_back(
           {"Cart " + std::to_string(id) +
-               (cart.quantity ? " · " +
-                                    (cart.product.empty()
-                                         ? std::string(GoodName(cart.good))
-                                         : ProductName(cart.product)) +
-                                    " ×" + std::to_string(cart.quantity)
-                              : " · ready in " + Settlements()[cart.city].name),
-           (cart.quantity ? Settlements()[cart.from].name + " to " +
-                                Settlements()[cart.to].name + " · "
-                          : "") +
+               (cart.passenger >= 0 ? " · " + ResidentName(save, cart.passenger)
+                : cart.quantity
+                    ? " · " +
+                          (cart.product.empty()
+                               ? std::string(GoodName(cart.good))
+                               : ProductName(cart.product)) +
+                          " ×" + std::to_string(cart.quantity)
+                    : " · ready in " + Settlements()[cart.city].name),
+           (cart.quantity || cart.passenger >= 0
+                ? Settlements()[cart.from].name + " to " +
+                      Settlements()[cart.to].name + " · "
+                : "") +
                (cart.payment
                     ? std::to_string(cart.payment) + " coins reserved · "
                     : "") +
@@ -3048,7 +3251,8 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
       const bool confirming = ui.remove_wall_candidate == key;
       rows.push_back(
           {"Wall segment · HP " + std::to_string(wall.hp),
-           "Dismantle without refund. Rebuilding fills this empty ring slot.",
+           wall.hp >= 200 ? "Dismantle to recover 4 wood and 1 stone."
+                          : "Below 200 HP · too damaged for salvage.",
            "town", confirming ? "Confirm" : "Dismantle",
            [&, key, confirming, a = wall.a, b = wall.b] {
              if (!confirming) {
@@ -3619,8 +3823,8 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
   LedgerText(std::to_string(ui.gov_page + 1) + " / " + std::to_string(pages),
              {left + 104, controls, 96, 34}, 17, kGold);
   LedgerText(ui.gov_status.empty()
-                 ? "Arrows   Sections    ·    Tab   Focus    ·    Enter   "
-                   "Select    ·    PgUp/PgDn   Pages    ·    Esc   Close"
+                 ? Tr("Arrows   Sections    ·    Tab   Focus    ·    Enter   "
+                      "Select    ·    PgUp/PgDn   Pages    ·    Esc   Close")
                  : ui.gov_status,
              {left, footer + 48, span, 27}, 15,
              ui.gov_status.empty() ? kMist : kGold, false);

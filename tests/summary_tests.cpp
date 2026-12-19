@@ -77,6 +77,21 @@ int main() {
             "Every craft item resolves to an actual PNG atlas entry");
     }
     auto cards = frontier::ProgressCards(save);
+    auto state = save;
+    state.nation = true;
+    std::ifstream seals(std::string(FRONTIER_ROOT) +
+                        "/assets/ui/knowledge.json");
+    const auto atlas = nlohmann::json::parse(seals);
+    const auto keys = atlas.get<std::set<std::string>>();
+    std::set<std::string> state_ids;
+    std::set<std::pair<int, int>> state_cells;
+    for (const auto& node : frontier::ProgressCards(state)) {
+      state_ids.insert(node.id);
+      Check(state_cells.emplace(node.column, node.row).second,
+            "State knowledge nodes must not overlap");
+    }
+    Check(keys == state_ids && keys.size() == atlas.size() && keys.size() <= 36,
+          "Each state node needs a distinct seal in the 6x6 atlas");
     const auto find_card = [&](const std::string& id) {
       return static_cast<int>(
           std::find_if(cards.begin(), cards.end(),

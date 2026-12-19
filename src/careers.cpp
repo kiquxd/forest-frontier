@@ -37,7 +37,16 @@ bool Teaching(const Save& save, int id) {
       });
 }
 }  // namespace
+bool FieldCourse(const std::string& kind) {
+  return kind == "geology" || kind == "mining";
+}
 std::string Profession(const std::string& kind) {
+  if (kind == "geology") {
+    return "Geologist";
+  }
+  if (kind == "mining") {
+    return "Miner";
+  }
   if (kind == "workbench") {
     return "Carpenter";
   }
@@ -67,15 +76,24 @@ int RequiredLevel(const Recipe& recipe) {
 }
 const Citizen* Artisan(const Save& save, const Facility& site,
                        const Recipe& recipe) {
-  if (site.mothballed) {
+  if (site.mothballed ||
+      (site.city >= 0 &&
+       site.city < static_cast<int>(save.exchange.accounts.size()) && site.id &&
+       save.exchange.accounts[site.city].deposit.furnace == site.id)) {
     return nullptr;
   }
   const Citizen* best = nullptr;
   const bool owned = OwnsCity(save, site.city);
-  if (!owned && (recipe.origin.empty() ||
-                 TownType(recipe.origin) != Settlements()[site.city].type ||
-                 recipe.workshop != site.kind)) {
-    return nullptr;
+  if (!owned) {
+    const auto type = Settlements()[site.city].type;
+    const bool native = !recipe.origin.empty() &&
+                        TownType(recipe.origin) == type &&
+                        recipe.workshop == site.kind;
+    const bool alloy = recipe.id == "steel" && site.kind == "forge" &&
+                       GetContent().towns[type].technology == recipe.technology;
+    if (!native && !alloy) {
+      return nullptr;
+    }
   }
   auto consider = [&](const Citizen& c) {
     if (FieldWorker(save, c.city, c.npc) || c.workplace != site.id ||
@@ -102,9 +120,9 @@ const Citizen* Artisan(const Save& save, const Facility& site,
 Action ReportToWork(const World& world, Save& save, int npc, uint64_t id) {
   const auto* site = Site(save, id);
   auto* c = GetCitizen(save, npc);
-  if (!site || site->mothballed || !c || !save.strategy_mode ||
-      save.turn_steps || c->city != site->city || !OwnsCity(save, c->city) ||
-      c->state != "active" || c->job == "guard" ||
+  if (!site || site->mothballed || !c || FieldWorker(save, c->city, npc) ||
+      !save.strategy_mode || save.turn_steps || c->city != site->city ||
+      !OwnsCity(save, c->city) || c->state != "active" || c->job == "guard" ||
       Profession(site->kind).empty() || Teaching(save, npc) ||
       (c->lessons && c->workplace != id)) {
     return {false, "Choose an available civilian from this town"};
@@ -132,7 +150,7 @@ Action ReportToWork(const World& world, Save& save, int npc, uint64_t id) {
   return {true,
           c->order.kind == "idle" ? "On site" : "Walking to the work site"};
 }
-Action Study(Save& save, int npc, uint64_t id) {
+Action Study(Save& save, int npc, uint64_t id, const std::string& course) {
   auto* c = GetCitizen(save, npc);
   const auto* site = Site(save, id);
   if (!c || !site || site->mothballed || FieldWorker(save, c->city, npc) ||
@@ -141,25 +159,33 @@ Action Study(Save& save, int npc, uint64_t id) {
       Teaching(save, npc)) {
     return {false, "Report to this site first and finish the journey"};
   }
+  if (!course.empty() && (!FieldCourse(course) || site->kind != "school")) {
+    return {false, "Field courses require a school"};
+  }
+  const auto& subject = course.empty() ? site->kind : course;
   if (c->lessons) {
+    if (subject != c->studying) {
+      return {false, "End the current course first"};
+    }
     c->lessons = 0;
     c->teacher = -1;
     c->studying.clear();
     return {true, "Course cancelled"};
   }
-  const int level = Proficiency(*c, site->kind);
+  const int level = Proficiency(*c, subject);
   if (level >= 3) {
     return {false, "Already a master"};
   }
-  if (!HasSkill(save, "crafting") ||
-      !MissingSkillPrerequisites(save, "crafting").empty()) {
-    return {false, "Learn the Craftsmanship branch first"};
+  const std::string branch = course.empty() ? "crafting" : course;
+  if (!HasSkill(save, branch) ||
+      !MissingSkillPrerequisites(save, branch).empty()) {
+    return {false, "Learn the " + SkillName(branch) + " branch first"};
   }
   int teacher = -1;
   for (const auto& tutor : save.citizens) {
     if (!FieldWorker(save, tutor.city, tutor.npc) && tutor.npc != npc &&
         tutor.workplace == id && !tutor.lessons && OnSite(save, tutor, *site) &&
-        Proficiency(tutor, site->kind) > level && !Teaching(save, tutor.npc)) {
+        Proficiency(tutor, subject) > level && !Teaching(save, tutor.npc)) {
       teacher = tutor.npc;
       break;
     }
@@ -171,14 +197,14 @@ Action Study(Save& save, int npc, uint64_t id) {
     return {false,
             "Advanced study needs a local school or a senior tutor on site"};
   }
-  c->studying = site->kind;
+  c->studying = subject;
   MarkTownOrder(save, c->city);
   c->teacher = teacher;
   c->lessons = (teacher >= 0 ? 1 : 2) + level;
-  RecordHistory(save, "education",
-                ResidentName(save, npc) + " began " + Profession(site->kind) +
-                    " training",
-                c->city, npc);
+  RecordHistory(
+      save, "education",
+      ResidentName(save, npc) + " began " + Profession(subject) + " training",
+      c->city, npc);
   return {true, "Study started · " + std::to_string(c->lessons) + " turns"};
 }
 const Citizen* AttendingScholar(const Save& save) {
@@ -234,7 +260,12 @@ void FinishLessons(Save& save) {
       continue;
     }
     const auto* site = Site(save, c.workplace);
-    if (!site || site->kind != c.studying || !OnSite(save, c, *site)) {
+    const bool field = FieldCourse(c.studying);
+    if (!site || site->mothballed ||
+        site->kind != (field ? "school" : c.studying) ||
+        !OnSite(save, c, *site) ||
+        (field && (!HasSkill(save, c.studying) ||
+                   !MissingSkillPrerequisites(save, c.studying).empty()))) {
       continue;
     }
     if (c.teacher >= 0) {
@@ -293,8 +324,8 @@ std::string Biography(const Save& save, int npc) {
   if (c->origin >= 0) {
     text += " · From " + Settlements()[c->origin].name;
   }
-  for (const char* type :
-       {"workbench", "forge", "tailor", "alchemy", "shipyard", "school"}) {
+  for (const char* type : {"workbench", "forge", "tailor", "alchemy",
+                           "shipyard", "school", "geology", "mining"}) {
     if (const int level = Proficiency(*c, type)) {
       text += " · " + Profession(type) + " " + std::to_string(level);
     }

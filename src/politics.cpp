@@ -8,6 +8,7 @@
 
 #include "adventure.hpp"
 #include "careers.hpp"
+#include "conditions.hpp"
 #include "freight.hpp"
 #include "nation.hpp"
 #include "progress.hpp"
@@ -55,6 +56,18 @@ bool CanSupplyCapital(const Save& save, int city) {
                       cart.product.empty();
              });
 }
+int FundingGap(const Save& save, int city) {
+  return std::max(0, BuildingCost(save, city) - save.treasury[city]);
+}
+bool NeedsRoad(const Save& save, int city) {
+  return FundingGap(save, city) > 0 &&
+         !MerchantRouteOpen(save, save.home_city, city) &&
+         std::none_of(
+             save.roads.begin(), save.roads.end(), [&](const auto& road) {
+               return (road.from == save.home_city && road.to == city) ||
+                      (road.to == save.home_city && road.from == city);
+             });
+}
 void Contact(Save& save, int city, const std::string& kind,
              const CityTask* task = nullptr) {
   auto& cabinet = save.cabinets[city];
@@ -67,6 +80,20 @@ void Contact(Save& save, int city, const std::string& kind,
       save.next_entity++,    city,          kind,
       task ? task->id : 0,   save.turn + 4, task ? task->quantity : 0,
       task ? task->price : 0};
+  if (kind == "grant") {
+    letter.price = FundingGap(save, city);
+    // The bill supersedes this quote. Leave the following day available
+    // for a road request or a named resettlement application.
+    letter.expires = save.turn + 3;
+  }
+  if (kind == "migration") {
+    const int npc = MigrationCandidate(save, city);
+    if (npc < 0) {
+      return;
+    }
+    letter.task = static_cast<uint64_t>(npc) + 1;
+    letter.price = 5;
+  }
   if (kind == "supplies") {
     letter.quantity = 8;
     letter.price = save.relations[city].treaty == Treaty::kAlliance ? 8 : 16;
@@ -79,7 +106,7 @@ void Contact(Save& save, int city, const std::string& kind,
     cabinet.forecast = Outlook(save, city);
     cabinet.review_turn = save.turn + 1;
   }
-  cabinet.next_contact = save.turn + 6;
+  cabinet.next_contact = kind == "grant" ? letter.expires : save.turn + 6;
   save.dispatches.push_back(letter);
 }
 bool Active(const Save& save, const Dispatch& d) {
@@ -107,6 +134,18 @@ bool Active(const Save& save, const Dispatch& d) {
   }
   if (relation.treaty == Treaty::kWar || relation.opinion < 0) {
     return false;
+  }
+  if (d.kind == "road") {
+    return NeedsRoad(save, d.city);
+  }
+  if (d.kind == "migration") {
+    return d.task && d.task == static_cast<uint64_t>(
+                                   MigrationCandidate(save, d.city) + 1);
+  }
+  if (d.kind == "grant") {
+    return d.price > 0 && d.price == FundingGap(save, d.city) &&
+           relation.opinion >= 20 &&
+           save.turn % kMaintenancePeriod >= kMaintenancePeriod - 3;
   }
   if (d.kind == "alliance") {
     return relation.treaty != Treaty::kAlliance && relation.opinion >= 30;
@@ -255,22 +294,9 @@ void ForeignPolicy(Save& save, int city) {
   if (!r.discovered) {
     return;
   }
-  if (r.treaty != Treaty::kWar && Food(save, city) < 12 && save.turn % 4 == 0) {
-    for (const auto& road : save.roads) {
-      int from = road.from == city ? road.to : road.to == city ? road.from : -1;
-      if (from < 0 || OwnsCity(save, from) || Food(save, from) < 30 ||
-          save.city_opinions[city][from] < 0) {
-        continue;
-      }
-      const int good = save.stocks[from][2] >= save.stocks[from][4] ? 2 : 4;
-      if (HireMerchant(save, from, city, good, 6, 12).ok) {
-        break;
-      }
-    }
-  }
   if (r.treaty == Treaty::kWar) {
     if (Food(save, city) < 12 || !RemainingTownGuards(save, city) ||
-        save.city_morale[city] < 35) {
+        (c.maintenance > c.paid) || save.city_morale[city] < 35) {
       Contact(save, city, "truce");
     }
     return;
@@ -289,6 +315,18 @@ void ForeignPolicy(Save& save, int city) {
   }
   if (r.opinion < 0) {
     return;
+  }
+  if (save.strategy_mode && save.turn >= kMaintenancePeriod) {
+    if (save.turn % kMaintenancePeriod == 1 &&
+        MigrationCandidate(save, city) >= 0) {
+      Contact(save, city, "migration");
+    }
+    if (c.maintenance > c.paid && NeedsRoad(save, city)) {
+      Contact(save, city, "road");
+    } else if (save.turn % kMaintenancePeriod == kMaintenancePeriod - 3 &&
+               r.opinion >= 20 && FundingGap(save, city)) {
+      Contact(save, city, "grant");
+    }
   }
   if (r.treaty == Treaty::kPeace && r.opinion >= 40 && c.fulfilled > c.broken) {
     Contact(save, city, "alliance");
@@ -590,6 +628,23 @@ void RememberDeal(Save& save, CityTask& task, const std::string& outcome) {
 }
 std::string DispatchTerms(const Save& save, const Dispatch& d) {
   const auto& office = save.cabinets.at(d.city);
+  if (d.kind == "migration") {
+    return ResidentName(save, static_cast<int>(d.task - 1)) +
+           " seeks a new home after two unpaid bills. Sponsor a wagon to " +
+           Settlements()[save.home_city].name +
+           " for 5 state coins. Arrival requires housing and 5 berries.";
+  }
+  if (d.kind == "road") {
+    return "We missed upkeep and have no open route to your capital. Review a "
+           "road to our market. You choose the route and approve construction "
+           "costs separately.";
+  }
+  if (d.kind == "grant") {
+    return "Treasury: " + std::to_string(save.treasury[d.city]) +
+           " coins. Upkeep: " + std::to_string(BuildingCost(save, d.city)) +
+           ". Request: " + std::to_string(d.price) +
+           " state coins as a grant. No repayment.";
+  }
   if (d.kind == "supplies") {
     return ResidentName(save, office.governor) + " offers 8 food for " +
            std::to_string(d.price) + " coins. Payment held until arrival at " +
@@ -647,7 +702,18 @@ Action AnswerDispatch(Save& save, uint64_t id, const std::string& answer) {
   }
   Action result{true, "Declined without payment"};
   if (answer == "accept") {
-    if (it->kind == "trade") {
+    if (it->kind == "migration") {
+      result = SponsorMigration(save, city, static_cast<int>(it->task - 1));
+    } else if (it->kind == "road") {
+      result = {true, "Review the proposed route; construction is optional"};
+    } else if (it->kind == "grant") {
+      if (save.coins < it->price) {
+        return {false, "Not enough state coins"};
+      }
+      save.coins -= it->price;
+      save.treasury[city] += it->price;
+      result = {true, "Granted " + std::to_string(it->price) + " state coins"};
+    } else if (it->kind == "trade") {
       auto& task =
           *std::find_if(save.city_tasks.begin(), save.city_tasks.end(),
                         [&](const auto& t) { return t.id == it->task; });
@@ -696,6 +762,7 @@ Action AnswerDispatch(Save& save, uint64_t id, const std::string& answer) {
 }
 void FinishPolitics(Save& save) {
   InitializeRealms(save);
+  ReceiveMigrants(save);
   for (auto& c : save.citizens) {
     if (c.commander < 0) {
       continue;
@@ -724,6 +791,7 @@ void FinishPolitics(Save& save) {
       ForeignPolicy(save, city);
     }
   }
+  MatchRoadMarket(save);
 }
 Action CommissionUnit(Save& save, int commander,
                       const std::vector<int>& members) {

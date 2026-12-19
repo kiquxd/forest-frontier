@@ -6,6 +6,7 @@
 #include "save_slots.hpp"
 namespace frontier {
 const Settings& ActiveSettings();
+std::string Tr(const std::string& source);
 void SetActiveSettings(const Settings& settings);
 bool ActionPressed(InputAction action);
 bool ActionDown(InputAction action);

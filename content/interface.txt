@@ -1,0 +1,407 @@
+# English|Русский|Français|Español|Italiano|Português
+PgUp / PgDn: read description|PgUp / PgDn: листать описание|PgUp / PgDn : parcourir la description|PgUp / PgDn: leer la descripción|PgUp / PgDn: scorri la descrizione|PgUp / PgDn: percorrer a descrição
+Video|Графика|Vidéo|Vídeo|Video|Vídeo
+Interface|Интерфейс|Interface|Interfaz|Interfaccia|Interface
+Audio|Звук|Son|Sonido|Audio|Áudio
+Camera & display|Камера и экран|Caméra et écran|Cámara y pantalla|Visuale e schermo|Câmera e tela
+Legacy controls|Старые команды|Anciennes commandes|Controles antiguos|Vecchi comandi|Controles antigos
+Kept for key conflicts. These commands are inactive in strategy play.|Сохранены для разрешения конфликтов клавиш. В стратегии эти команды не действуют.|Gardées pour résoudre les conflits de touches. Ces commandes sont inactives en mode stratégie.|Se conservan para resolver conflictos de teclas. No se usan en el modo de estrategia.|Servono a risolvere i conflitti tra tasti. Questi comandi non sono attivi in modalità strategica.|Mantidos para resolver conflitos de teclas. Estes comandos estão inativos no modo de estratégia.
+Primary|Основная|Principale|Principal|Principale|Principal
+Alternate|Запасная|Secondaire|Alternativa|Alternativa|Alternativa
+Unbound|Не задана|Non attribuée|Sin asignar|Non assegnato|Não atribuída
+Origin|Родом из|Origine|Origen|Origine|Origem
+Town opinion|Отношение города|Opinion de la ville|Opinión de la ciudad|Opinione della città|Opinião da cidade
+Conversation|Беседа|Conversation|Conversación|Conversazione|Conversa
+Forester|Лесничий|Garde forestier|Guardabosques|Guardaboschi|Guarda florestal
+Herbalist|Травник|Herboriste|Herbolario|Erborista|Herborista
+Wanderer|Странник|Voyageur|Viajero|Viandante|Viajante
+Carpenter|Плотник|Charpentier|Carpintero|Falegname|Carpinteiro
+Archivist|Архивариус|Archiviste|Archivero|Archivista|Arquivista
+Admiral|Адмирал|Amiral|Almirante|Ammiraglio|Almirante
+Alchemist|Алхимик|Alchimiste|Alquimista|Alchimista|Alquimista
+Navigator|Штурман|Navigateur|Navegante|Navigatore|Navegador
+Elder|Старейшина|Ancien|Anciano|Anziano|Ancião
+Diplomat|Дипломат|Diplomate|Diplomático|Diplomatico|Diplomata
+Blacksmith|Кузнец|Forgeron|Herrero|Fabbro|Ferreiro
+Smith|Кузнец|Forgeron|Herrero|Fabbro|Ferreiro
+Apothecary|Аптекарь|Apothicaire|Boticario|Speziale|Boticário
+Tailor|Портной|Tailleur|Sastre|Sarto|Alfaiate
+Scholar|Учёный|Érudit|Erudito|Studioso|Estudioso
+Shipwright|Корабел|Charpentier de marine|Carpintero naval|Maestro d’ascia|Carpinteiro naval
+Merchant|Купец|Marchand|Mercader|Mercante|Comerciante
+Pearl diver|Ловец жемчуга|Pêcheur de perles|Buscador de perlas|Pescatore di perle|Mergulhador de pérolas
+Hunter|Охотник|Chasseur|Cazador|Cacciatore|Caçador
+Mason|Каменщик|Maçon|Albañil|Muratore|Pedreiro
+Fisher|Рыбак|Pêcheur|Pescador|Pescatore|Pescador
+Engineer|Инженер|Ingénieur|Ingeniero|Ingegnere|Engenheiro
+Guard|Стражник|Garde|Guardia|Guardia|Guarda
+Ruler|Правитель|Souverain|Gobernante|Sovrano|Governante
+Send|Отправить|Envoyer|Enviar|Invia|Enviar
+Say something...|Напиши сообщение...|Écrivez un message…|Escribe un mensaje…|Scrivi un messaggio…|Escreva uma mensagem…
+You|Ты|Vous|Tú|Tu|Você
+Ask about life in town. Use the map or State to give orders.|Расспроси жителя о жизни в городе. Приказы отдавай на карте или в меню «Государство».|Posez des questions sur la vie en ville. Donnez vos ordres sur la carte ou dans le menu État.|Pregunta por la vida en la ciudad. Da órdenes en el mapa o en el menú Estado.|Chiedi della vita in città. Dai ordini dalla mappa o dal menu Stato.|Pergunte sobre a vida na cidade. Dê ordens no mapa ou no menu Estado.
+Replying...|Обдумывает ответ…|Réponse en cours…|Preparando una respuesta…|Sta rispondendo…|Preparando a resposta…
+Another resident is replying...|Другой житель готовит ответ…|Un autre habitant répond…|Otro habitante está respondiendo…|Un altro abitante sta rispondendo…|Outro morador está respondendo…
+Chat disabled (--no-llm).|Диалоги отключены (--no-llm).|Dialogue désactivé (--no-llm).|Chat desactivado (--no-llm).|Chat disattivata (--no-llm).|Conversa desativada (--no-llm).
+Local model offline. Start scripts/run.sh.|Локальная модель недоступна. Запусти scripts/run.sh.|Modèle local hors ligne. Lancez scripts/run.sh.|Modelo local desconectado. Ejecuta scripts/run.sh.|Modello locale non disponibile. Avvia scripts/run.sh.|Modelo local indisponível. Execute scripts/run.sh.
+Enter: send · Ctrl/Cmd+V: paste|Enter: отправить · Ctrl/Cmd+V: вставить|Entrée : envoyer · Ctrl/Cmd+V : coller|Intro: enviar · Ctrl/Cmd+V: pegar|Invio: invia · Ctrl/Cmd+V: incolla|Enter: enviar · Ctrl/Cmd+V: colar
+No reply received. Check the local model and retry your message.|Нет ответа. Проверь локальную модель и отправь сообщение ещё раз.|Pas de réponse. Vérifiez le modèle local puis renvoyez le message.|Sin respuesta. Comprueba el modelo local y vuelve a enviar el mensaje.|Nessuna risposta. Controlla il modello locale e rinvia il messaggio.|Sem resposta. Verifique o modelo local e reenvie a mensagem.
+Leads to|Следующие узлы|Étapes suivantes|Nodos siguientes|Nodi successivi|Próximos nós
+PEOPLE|ЖИТЕЛИ|PEUPLE|GENTE|PERSONE|PESSOAS
+GOALS|ЦЕЛИ|OBJECTIFS|METAS|OBIETTIVI|METAS
+REALM|ДЕРЖАВА|ROYAUME|REINO|REGNO|REINO
+Choose a resident|Выбери жителя|Choisissez un habitant|Elige un habitante|Scegli un abitante|Escolha um morador
+Idle|Свободен|Libre|Libre|Libero|Livre
+Waiting|Ожидание|En attente|En espera|In attesa|Aguardando
+On guard|На страже|De garde|De guardia|Di guardia|De guarda
+On patrol|В дозоре|Patrouille|Patrulla|Pattuglia|Patrulha
+Travel|В пути|En route|En ruta|In viaggio|A caminho
+Sail|Под парусом|Navigation|Navegando|In mare|Navegando
+Sonar survey|Поиск сонаром|Sondage sonar|Sondeo|Scansione sonar|Varredura
+Haul|Доставка|Transport|Transporte|Trasporto|Transporte
+Unload|Разгрузка|Déchargement|Descarga|Scarico|Descarga
+Plant|Посадка|Plantation|Siembra|Semina|Plantio
+Gather|Сбор|Récolte|Recolección|Raccolta|Coleta
+Wood|Древесина|Bois|Madera|Legna|Madeira
+Stone|Камень|Pierre|Piedra|Pietra|Pedra
+Food|Еда|Vivres|Comida|Cibo|Comida
+Berries|Ягоды|Baies|Bayas|Bacche|Frutas
+Reeds|Тростник|Roseaux|Juncos|Canne|Juncos
+Fish|Рыба|Poisson|Pescado|Pesce|Peixe
+Leather|Кожа|Cuir|Cuero|Cuoio|Couro
+Iron|Железо|Fer|Hierro|Ferro|Ferro
+Copper|Медь|Cuivre|Cobre|Rame|Cobre
+Crystal|Кристалл|Cristal|Cristal|Cristallo|Cristal
+Pearl|Жемчуг|Perle|Perla|Perla|Pérola
+Steel|Сталь|Acier|Acero|Acciaio|Aço
+Core|Ядро|Noyau|Núcleo|Nucleo|Núcleo
+Relic|Реликвия|Relique|Reliquia|Reliquia|Relíquia
+First order: learn Gathering for free, then choose Work or right-click a resource.|Сначала бесплатно изучи собирательство. Затем выбери «Работа» или щёлкни по ресурсу правой кнопкой.|Apprenez gratuitement la cueillette, puis choisissez Travail ou faites un clic droit sur une ressource.|Aprende recolección gratis y elige Trabajo o haz clic derecho en un recurso.|Impara la raccolta gratis, poi scegli Lavoro o fai clic destro su una risorsa.|Aprenda coleta grátis e escolha Trabalho ou clique com o botão direito num recurso.
+Click / Enter to inspect   ·   Right-click to order   ·   Tab to focus   ·   Space to end turn|Щелчок / Enter: осмотреть · Правая кнопка: приказ · Tab: фокус · Пробел: завершить ход|Clic / Entrée : examiner · Clic droit : ordonner · Tab : parcourir · Espace : fin du tour|Clic / Intro: examinar · Clic derecho: ordenar · Tab: recorrer · Espacio: fin de turno|Clic / Invio: esamina · Clic destro: ordina · Tab: scorri · Spazio: fine turno|Clique / Enter: examinar · Botão direito: ordenar · Tab: navegar · Espaço: fim do turno
+Towns & diplomacy|Города и дипломатия|Villes et diplomatie|Ciudades y diplomacia|Città e diplomazia|Cidades e diplomacia
+Resources & cargo|Ресурсы и груз|Ressources et cargaison|Recursos y carga|Risorse e carico|Recursos e carga
+Learn Gathering|Изучить собирательство|Apprendre la cueillette|Aprender recolección|Impara la raccolta|Aprender coleta
+Work orders|Рабочие наряды|Ordres de travail|Órdenes de trabajo|Ordini di lavoro|Ordens de trabalho
+Talk to resident|Поговорить с жителем|Parler à un habitant|Hablar con un habitante|Parla con un abitante|Falar com morador
+Press a key or click   ·   Tab / arrows + Enter   ·   Release Option / Alt to close|Клавиша или щелчок · Tab / стрелки + Enter · Отпусти Option / Alt, чтобы закрыть|Touche ou clic · Tab / flèches + Entrée · Relâchez Option / Alt pour fermer|Tecla o clic · Tab / flechas + Intro · Suelta Opción / Alt para cerrar|Tasto o clic · Tab / frecce + Invio · Rilascia Opzione / Alt per chiudere|Tecla ou clique · Tab / setas + Enter · Solte Option / Alt para fechar
+Clear|Очистить|Effacer|Borrar|Cancella|Limpar
+Collapse|Свернуть|Réduire|Contraer|Riduci|Recolher
+Select a headline to view terms and trade|Выбери заголовок, чтобы увидеть условия сделки|Choisissez un titre pour consulter les conditions|Elige un titular para ver las condiciones|Scegli un titolo per leggere le condizioni|Escolha um título para ver as condições
+Select the headline again to collapse|Нажми на заголовок ещё раз, чтобы свернуть|Cliquez de nouveau sur le titre pour réduire|Pulsa de nuevo el titular para contraer|Premi di nuovo il titolo per ridurre|Clique no título novamente para recolher
+Kit name|Название набора|Nom du lot|Nombre del equipo|Nome del kit|Nome do conjunto
+Find residents|Найти жителя|Habitants|Habitantes|Abitanti|Moradores
+Find events|Найти событие|Événements|Sucesos|Eventi|Eventos
+Find goods|Найти товар|Marchandises|Mercancías|Merci|Mercadorias
+Find tasks|Найти задание|Missions|Tareas|Incarichi|Tarefas
+Search items|Поиск предметов|Objets|Objetos|Oggetti|Itens
+Name, town, job, state...|Имя, город, занятие, состояние...|Nom, ville, métier, état...|Nombre, ciudad, oficio, estado...|Nome, città, lavoro, stato...|Nome, cidade, ocupação, estado...
+Event, town, description...|Событие, город, описание...|Événement, ville, description...|Suceso, ciudad, descripción...|Evento, città, descrizione...|Evento, cidade, descrição...
+Product name...|Название товара...|Nom du produit...|Nombre del producto...|Nome del prodotto...|Nome do produto...
+Town, goods, reward...|Город, товар, награда...|Ville, produits, récompense...|Ciudad, bienes, recompensa...|Città, merci, ricompensa...|Cidade, bens, recompensa...
+Item name...|Название предмета...|Nom de l’objet...|Nombre del objeto...|Nome dell’oggetto...|Nome do item...
+Arrows   Sections    ·    Tab   Focus    ·    Enter   Select    ·    PgUp/PgDn   Pages    ·    Esc   Close|Стрелки: разделы · Tab: фокус · Enter: выбор · PgUp/PgDn: страницы · Esc: закрыть|Flèches : sections · Tab : parcourir · Entrée : choisir · PgUp/PgDn : pages · Échap : fermer|Flechas: secciones · Tab: recorrer · Intro: elegir · PgUp/PgDn: páginas · Esc: cerrar|Frecce: sezioni · Tab: scorri · Invio: scegli · PgUp/PgDn: pagine · Esc: chiudi|Setas: seções · Tab: navegar · Enter: escolher · PgUp/PgDn: páginas · Esc: fechar
+Press a key. Esc cancels. Enter, Esc and paging keys are reserved for menus.|Нажми клавишу. Esc — отмена. Enter, Esc и клавиши листания зарезервированы для меню.|Appuyez sur une touche. Échap annule. Entrée, Échap et les touches de pagination sont réservées aux menus.|Pulsa una tecla. Esc cancela. Intro, Esc y las teclas de página se reservan para los menús.|Premi un tasto. Esc annulla. Invio, Esc e i tasti di pagina sono riservati ai menu.|Pressione uma tecla. Esc cancela. Enter, Esc e as teclas de página são reservadas aos menus.
+Up/Down: action · Left/Right: primary/alternate · Enter: rebind · Del: clear alternate|↑ ↓ Действие · ← → Основная или запасная клавиша · Enter: сменить · Del: убрать запасную|↑ ↓ Action · ← → Touche principale ou secondaire · Entrée : modifier · Suppr : retirer la seconde|↑ ↓ Acción · ← → Tecla principal o alternativa · Intro: cambiar · Supr: quitar alternativa|↑ ↓ Azione · ← → Tasto principale o alternativo · Invio: cambia · Canc: rimuovi alternativa|↑ ↓ Ação · ← → Tecla principal ou alternativa · Enter: trocar · Del: remover alternativa
+Swap the two bindings?|Поменять назначения местами?|Échanger les deux touches ?|¿Intercambiar las teclas?|Scambiare i due tasti?|Trocar as duas teclas?
+This key is reserved for menus.|Эта клавиша зарезервирована для меню.|Cette touche est réservée aux menus.|Esta tecla está reservada para los menús.|Questo tasto è riservato ai menu.|Esta tecla está reservada aos menus.
+Default controls restored; Apply to save.|Клавиши сброшены. Нажми «Применить».|Commandes réinitialisées. Cliquez sur « Appliquer ».|Controles restablecidos. Pulsa «Aplicar».|Comandi ripristinati. Premi «Applica».|Controles restaurados. Clique em «Aplicar».
+Cannot replace a required primary key with an unbound alternate.|Нельзя снять обязательную основную клавишу.|La touche principale est obligatoire.|La tecla principal es obligatoria.|Il tasto principale è obbligatorio.|A tecla principal é obrigatória.
+Survey and prospect for seams.|Поиск и разведка жил.|Prospection de filons.|Exploración de vetas.|Prospezione di filoni.|Prospecção de veios.
+Build shafts and haul ore.|Строительство шахт и доставка руды.|Creusement de puits et transport du minerai.|Excavación de pozos y transporte de mineral.|Scavo di pozzi e trasporto del minerale.|Abertura de poços e transporte de minério.
+Research|Исследование|Recherche|Investigación|Ricerca|Pesquisa
+Work left|Осталось работы|Travail restant|Trabajo pendiente|Lavoro rimanente|Trabalho restante
+Scholar present|Учёный на месте|Érudit sur place|Erudito presente|Studioso presente|Estudioso presente
+Report and study at a connected school|Отправь жителя в доступную школу и обучи его|Envoyez un habitant étudier dans une école accessible|Envía a un habitante a estudiar a una escuela accesible|Manda un abitante a studiare in una scuola raggiungibile|Envie um morador para estudar em uma escola acessível
+Coins|Монеты|Pièces|Monedas|Monete|Moedas
+Clothes|Одежда|Vêtements|Ropa|Abiti|Roupas
+Avg. foreign trust|Среднее доверие соседей|Confiance moyenne des voisins|Confianza media de los vecinos|Fiducia media dei vicini|Confiança média dos vizinhos
+Quests|Задания|Quêtes|Misiones|Missioni|Missões
+School|Школа|École|Escuela|Scuola|Escola
+Requires a local or road-connected school|Нужна школа в городе или в другом городе с дорогой|Il faut une école sur place ou reliée par la route|Necesitas una escuela local o conectada por carretera|Serve una scuola locale o collegata da una strada|É preciso ter uma escola local ou ligada por estrada
+Accept the town survey, discover two new towns and return.|Возьми задание на разведку, открой два новых города и вернись.|Acceptez la mission d’exploration, découvrez deux villes et revenez.|Acepta la misión de exploración, descubre dos ciudades y regresa.|Accetta l’incarico di esplorazione, scopri due città e torna.|Aceite a missão de exploração, descubra duas cidades e volte.
+Complete a medical supplies project.|Выполни городской проект по снабжению лекарствами.|Terminez un projet de fournitures médicales.|Completa un proyecto de suministros médicos.|Completa un progetto di forniture mediche.|Conclua um projeto de suprimentos médicos.
+Town master: peace, trust 20, Craftsmanship and 20 coins.|Обратись к городскому мастеру. Нужны мир, доверие 20, ремесло и 20 монет.|Maître de la ville : paix, confiance 20, artisanat et 20 pièces.|Maestro local: paz, confianza 20, artesanía y 20 monedas.|Maestro locale: pace, fiducia 20, artigianato e 20 monete.|Mestre local: paz, confiança 20, artesanato e 20 moedas.
+# Short guide: ~ separates the two facing pages.
+Guide: First turns|Выбери жителя и щёлкни по цели на карте. Приказ остаётся в силе, даже если ты выберешь другого жителя. Пока ты планируешь, время стоит.~Нажми пробел и проверь планы городов. Хватит ли еды? Кто пойдёт за деревом? Утверди решения и заверши ход. За один ход в мире пройдёт 30 секунд.|Choisissez un habitant, puis une cible sur la carte. Changer de personnage n’annule pas les ordres. Le temps reste suspendu pendant vos préparatifs.~Appuyez sur Espace et vérifiez les plans de chaque ville. Avez-vous assez de vivres ? Qui ira chercher du bois ? Validez vos décisions et terminez le tour. Il s’écoulera 30 secondes.|Elige un habitante y haz clic en un objetivo del mapa. Sus órdenes siguen vigentes aunque selecciones a otra persona. El tiempo se detiene mientras planificas.~Pulsa Espacio y revisa los planes de cada ciudad. ¿Hay comida suficiente? ¿Quién recogerá madera? Aprueba las decisiones y termina el turno. Pasarán 30 segundos.|Scegli un abitante e fai clic su un obiettivo sulla mappa. Se selezioni un’altra persona, gli ordini restano validi. Il tempo si ferma mentre pianifichi.~Premi Spazio e controlla i piani delle città. Bastano le scorte di cibo? Chi raccoglierà la legna? Approva le decisioni e termina il turno. Passeranno 30 secondi.|Escolha um morador e clique num alvo no mapa. A ordem continua valendo mesmo se você selecionar outra pessoa. O tempo para enquanto você planeja.~Pressione Espaço e confira os planos de cada cidade. Há comida suficiente? Quem vai buscar madeira? Aprove as decisões e encerre o turno. Passarão 30 segundos.
+Guide: Fleet|Выдай судно со склада и выбери его на суше. Для спуска на воду подойди к берегу на расстояние до 96 единиц. Укажи точку в открытой воде.~Курс идёт по прямой, не дальше 900 единиц. Острова и мосты преграждают путь. Для поиска подводных объектов используй сонар подлодки на поверхности.|Attribuez un navire de l’entrepôt et sélectionnez-le à terre. Approchez à moins de 96 unités du rivage, puis désignez un point en eau libre.~Le trajet se fait en ligne droite sur 900 unités au maximum. Les îles et les ponts bloquent le passage. Utilisez le sonar du sous-marin en surface pour repérer les objets immergés.|Asigna un barco del almacén y selecciónalo en tierra. Acércate a 96 unidades o menos de la costa y elige un punto en aguas abiertas.~El rumbo es recto y no puede superar las 900 unidades. Las islas y los puentes bloquean el paso. Usa el sonar del submarino en superficie para localizar objetos sumergidos.|Assegna un’imbarcazione dal magazzino e selezionala a terra. Portati entro 96 unità dalla costa e scegli un punto in mare aperto.~La rotta è rettilinea e non può superare 900 unità. Isole e ponti bloccano il passaggio. Usa il sonar del sommergibile in superficie per individuare oggetti sommersi.|Retire uma embarcação do armazém e selecione-a em terra. Aproxime-se a até 96 unidades da costa e escolha um ponto em águas abertas.~A rota segue em linha reta por até 900 unidades. Ilhas e pontes bloqueiam a passagem. Use o sonar do submarino na superfície para localizar objetos submersos.
+Guide: Trade|Открой раздел «Торговля» и выбери заголовок. Сравни цены, объём партии и стоимость перевозки. Для сухопутной торговли нужна дорога через дружественные или нейтральные города.~Покупатель сразу платит за перевозку. Деньги за товар остаются в резерве до разгрузки. Пока повозка в пути, груз нельзя использовать в мастерской.|Dans Commerce, ouvrez une rubrique. Comparez les prix, les quantités et le coût du transport. La route doit traverser des villes amies ou neutres.~L’acheteur paie le transport au départ. Le prix des marchandises reste bloqué jusqu’au déchargement. Les ateliers ne peuvent pas encore utiliser les biens en transit.|En Comercio, abre un titular. Compara los precios, el tamaño del lote y el coste del transporte. La ruta debe pasar por ciudades aliadas o neutrales.~El comprador paga el transporte al salir. El dinero de la mercancía queda reservado hasta la descarga. Los talleres no pueden usar bienes en tránsito.|Apri una voce in Commercio. Confronta prezzi, quantità e spese di trasporto. La strada deve attraversare città amiche o neutrali.~L’acquirente paga subito il trasporto. Il prezzo delle merci resta bloccato fino allo scarico. Le botteghe non possono usare merci in viaggio.|Abra uma seção de Comércio. Compare preços, tamanho do lote e frete. A estrada deve passar por cidades amigas ou neutras.~O comprador paga o frete na partida. O valor da mercadoria fica reservado até a descarga. As oficinas não podem usar bens em trânsito.
+Guide: Tenders & credit|Покупатель принимает заявки 12 ходов. Он сравнивает цену, запасы и опыт прошлых сделок. Проверь, хватит ли товара на три поставки с интервалом в 30 ходов.~Заём даёт городу 22 монеты под залог шести единиц древесины. Перед подписанием проверь проценты и даты выплат. Просрочка грозит потерей залога.|L’acheteur reçoit les offres pendant 12 tours. Il compare le prix, les stocks et les échanges passés. Prévoyez trois livraisons à 30 tours d’intervalle.~La ville peut emprunter 22 pièces en donnant six unités de bois en garantie. Vérifiez le taux et les échéances. En cas de défaut, le prêteur peut saisir le bois.|El comprador acepta ofertas durante 12 turnos. Compara precios, existencias y tratos anteriores. Prepara tres entregas separadas por 30 turnos.~La ciudad puede pedir 22 monedas a cambio de una garantía de seis unidades de madera. Revisa los intereses y los plazos. Si no pagas, puedes perder la garantía.|Il compratore accetta offerte per 12 turni. Confronta prezzo, scorte e rapporti precedenti. Prepara tre consegne a distanza di 30 turni.~La città può ottenere 22 monete dando in garanzia sei unità di legna. Controlla interessi e scadenze. Se non paghi rischi di perdere la garanzia.|O comprador recebe propostas por 12 turnos. Compara preços, estoques e negócios anteriores. Planeje três entregas com intervalo de 30 turnos.~A cidade pode pedir 22 moedas emprestadas e dar seis unidades de madeira como garantia. Confira os juros e os vencimentos. A falta de pagamento pode custar a garantia.
+Guide: Mining|Геолог ищет жилы, шахтёр укрепляет выработку и добывает руду. Первый мастер города умеет и то и другое. Чтобы обучить смену, изучи геологию и горное дело, а затем отправь жителя в школу. Разведка первой жилы требует двух единиц древесины и трёх смен.~На добычу у поверхности уйдут две единицы древесины и пять смен. Шахтёр привезёт до трёх единиц руды. Если склад полон, вагонетка будет ждать. Когда жила иссякнет, можно углубить шахту за 12 единиц древесины и 15 монет. Строительство займёт 12 смен.|Le géologue repère les filons. Le mineur consolide la galerie et extrait le minerai. Le premier artisan de la ville connaît les deux métiers. Pour former la relève, étudiez la géologie et l’exploitation minière, puis envoyez un habitant à l’école. La première prospection coûte deux unités de bois et trois périodes de travail.~En surface, deux unités de bois et cinq périodes de travail donnent jusqu’à trois unités de minerai. Si l’entrepôt est plein, le wagonnet attend. Une fois le filon épuisé, creuser un puits coûte 12 unités de bois, 15 pièces et 12 périodes de travail.|El geólogo busca vetas y el minero refuerza la galería y extrae el mineral. El primer artesano de la ciudad domina ambos oficios. Para formar relevos, aprende geología y minería y envía a un habitante a la escuela. La primera prospección requiere dos unidades de madera y tres jornadas.~En superficie, dos unidades de madera y cinco jornadas dan hasta tres unidades de mineral. Si el almacén está lleno, la vagoneta espera. Cuando se agote la veta, excavar un pozo costará 12 unidades de madera, 15 monedas y 12 jornadas.|Il geologo cerca i filoni. Il minatore rinforza la galleria ed estrae il minerale. Il primo artigiano della città conosce entrambi i mestieri. Per formare altri specialisti, studia geologia e arte mineraria, poi manda un abitante a scuola. La prima ricerca richiede due unità di legna e tre turni di lavoro.~In superficie bastano due unità di legna e cinque turni di lavoro per ottenere fino a tre unità di minerale. Se il magazzino è pieno, il carrello aspetta. Esaurito il filone, scavare un pozzo costa 12 unità di legna, 15 monete e 12 turni di lavoro.|O geólogo procura veios. O mineiro reforça a galeria e extrai o minério. O primeiro artesão da cidade conhece os dois ofícios. Para formar novos especialistas, estude geologia e mineração e mande um morador à escola. A primeira prospecção exige duas unidades de madeira e três jornadas.~Na superfície, duas unidades de madeira e cinco jornadas rendem até três unidades de minério. Se o armazém estiver cheio, o carrinho espera. Esgotado o veio, abrir um poço custa 12 unidades de madeira, 15 moedas e 12 jornadas.
+Guide: Seasons & upkeep|Сезон длится 90 ходов. Загляни в раздел «Города»: зимой еды меньше, в лесах проще добывать древесину, а на болотах — тростник.~Каждые 36 ходов город платит за содержание зданий. Оставь запас монет: неурожай, наводнение или поломка могут сорвать план.|Chaque saison dure 90 tours. Consultez Villes : l’hiver réduit les vivres, la forêt favorise le bois et les marais les roseaux.~Tous les 36 tours, la ville paie l’entretien des bâtiments. Gardez une réserve en cas de mauvaise récolte, de crue ou de panne.|Cada estación dura 90 turnos. Consulta Ciudades: en invierno hay menos comida, en los bosques abunda la madera y en los pantanos, los juncos.~Cada 36 turnos la ciudad paga el mantenimiento. Reserva monedas por si hay malas cosechas, inundaciones o averías.|Ogni stagione dura 90 turni. Consulta Città: d’inverno c’è meno cibo, i boschi favoriscono la legna e le paludi le canne.~Ogni 36 turni la città paga la manutenzione degli edifici. Tieni da parte qualche moneta per cattivi raccolti, alluvioni o guasti.|Cada estação dura 90 turnos. Consulte Cidades: no inverno há menos comida, nas florestas há mais madeira e nos pântanos, mais juncos.~A cada 36 turnos a cidade paga a manutenção dos edifícios. Reserve moedas para colheitas ruins, enchentes ou avarias.
+Guide: Town plans|Губернатор предлагает план до начала хода. Проверь состав бригады, расходы и запасы еды. При необходимости измени приоритет или бюджет.~Можно передать отдельные полномочия на срок до 20 ходов. Сравнивай прогноз с отчётом: губернатор не знает заранее, какая будет погода.|Le gouverneur propose un plan avant le tour. Vérifiez les équipes, les dépenses et les vivres. Ajustez la priorité ou le budget si nécessaire.~Vous pouvez déléguer certaines décisions pendant 20 tours au maximum. Comparez prévisions et bilan : le gouverneur ne connaît pas la météo à l’avance.|El gobernador propone un plan antes del turno. Revisa el personal, los gastos y la comida. Ajusta la prioridad o el presupuesto si hace falta.~Puedes delegar decisiones durante un máximo de 20 turnos. Compara la previsión con el informe: el gobernador no conoce el tiempo de antemano.|Il governatore propone un piano prima del turno. Verifica le squadre, le spese e le scorte. Se serve, cambia priorità o bilancio.~Puoi delegare alcune decisioni per un massimo di 20 turni. Confronta le previsioni con il resoconto: il governatore non conosce il meteo in anticipo.|O governador propõe um plano antes do turno. Confira a equipe, os gastos e a comida. Ajuste a prioridade ou o orçamento se necessário.~Você pode delegar certas decisões por até 20 turnos. Compare as previsões com o relatório: o governador não sabe como estará o tempo.
+Guide: Workshops|Выбери жителя, открой производство и укажи мастерскую. Отправь туда работника. Если ему не хватает квалификации, начни обучение после прибытия.~Для заказа нужны местные материалы и мастер на месте. Если работа встала, проверь, где мастер и не занят ли он другим делом.|Choisissez un habitant et un atelier dans Production. Envoyez-le sur place. S’il lui manque une qualification, lancez sa formation à l’arrivée.~La commande exige des matériaux locaux et la présence de l’artisan. Si elle reste en attente, vérifiez où il se trouve et ce qu’il fait.|Elige un habitante y un taller en Producción. Envíalo allí. Si le falta formación, inicia un curso cuando llegue.~El encargo requiere materiales locales y un artesano presente. Si se detiene, comprueba dónde está y si tiene otra tarea.|Scegli un abitante e una bottega in Produzione. Mandalo sul posto. Se non ha la qualifica, avvia un corso al suo arrivo.~Servono materiali locali e un artigiano presente. Se il lavoro si ferma, controlla dove si trova e se ha altri incarichi.|Escolha um morador e uma oficina em Produção. Envie o trabalhador até lá. Se faltar qualificação, inicie um curso quando ele chegar.~O pedido exige materiais locais e um artesão presente. Se o trabalho parar, confira onde o artesão está e se tem outra tarefa.
+Guide: Regional goods|Каждый город начинает с одного местного изделия. Новую вещь может изготовить только мастер в городе нужного типа. Для редких работ нужны время и опыт.~В разделе «Ресурсы» можно выставить изделие напоказ или выделить его жителям. Зарезервированный экземпляр нельзя одновременно продать.|Chaque ville commence avec une spécialité. Seul un artisan du bon type de ville peut en fabriquer une autre. Les pièces rares demandent du temps et de l’expérience.~Dans Ressources, exposez une pièce ou réservez-la aux habitants. Un objet réservé ne peut pas être vendu en même temps.|Cada ciudad empieza con una pieza típica. Solo un artesano de la clase de ciudad adecuada puede fabricar otra. Las piezas raras exigen tiempo y experiencia.~En Recursos puedes exhibir una pieza o reservarla para la población. No puedes venderla mientras esté reservada.|Ogni città inizia con un prodotto tipico. Solo un artigiano della giusta tipologia di città può crearne un altro. I pezzi rari richiedono tempo ed esperienza.~In Risorse puoi esporre un pezzo o riservarlo agli abitanti. Finché è riservato non puoi venderlo.|Cada cidade começa com uma peça típica. Só um artesão do tipo certo de cidade pode criar outra. Peças raras exigem tempo e experiência.~Em Recursos, exponha uma peça ou reserve-a para os moradores. Uma peça reservada não pode ser vendida ao mesmo tempo.
+Guide: People & history|Открой список жителей, чтобы узнать, кто чем занят, или назначить губернатора. Переселенцы сохраняют навыки и вещи.~В истории выбери город, государство или человека. События привязаны к тому, кому город принадлежал в момент записи.|Ouvrez la liste des habitants pour consulter leurs occupations ou nommer un gouverneur. Les migrants gardent leurs compétences et leurs biens.~Dans Histoire, choisissez une ville, un État ou une personne. Les événements indiquent qui possédait la ville à l’époque.|Abre la lista de habitantes para consultar sus tareas o nombrar un gobernador. Quienes se trasladan conservan sus habilidades y pertenencias.~En Historia, elige una ciudad, un Estado o una persona. Los sucesos muestran quién controlaba la ciudad en ese momento.|Apri l’elenco degli abitanti per controllare gli incarichi o nominare un governatore. Chi si trasferisce conserva abilità e beni.~In Storia scegli una città, uno Stato o una persona. Gli eventi indicano a chi apparteneva la città all’epoca.|Abra a lista de moradores para ver as tarefas ou nomear um governador. Quem se muda mantém suas habilidades e seus bens.~Em História, escolha uma cidade, um Estado ou uma pessoa. Os eventos mostram quem controlava a cidade na época.
+Guide: Building & roads|В разделе «Развитие» выбери здание и свободное место на разведанной земле. Для стройки нужны материалы и рабочие.~Проложи дорогу на карте. Backspace убирает последнюю точку. Проверь стоимость и подтверди маршрут. Обычные тропинки для перевозки грузов не подходят.|Dans Développement, choisissez un bâtiment et un terrain libre déjà exploré. Prévoyez des matériaux et des ouvriers.~Tracez la route sur la carte. Retour arrière supprime le dernier point. Vérifiez le coût et confirmez. Les sentiers ne suffisent pas au transport de marchandises.|En Desarrollo, elige un edificio y un terreno libre explorado. Necesitarás materiales y trabajadores.~Traza el camino en el mapa. Retroceso borra el último punto. Revisa el coste y confirma. Los senderos no sirven para el transporte de mercancías.|In Sviluppo scegli un edificio e un terreno libero già esplorato. Servono materiali e operai.~Traccia la strada sulla mappa. Cancella l’ultimo punto con Backspace. Controlla il costo e conferma. I sentieri non bastano per il trasporto merci.|Em Desenvolvimento, escolha um edifício e um terreno livre já explorado. Você vai precisar de materiais e trabalhadores.~Trace a estrada no mapa. Backspace remove o último ponto. Confira o custo e confirme. Trilhas não servem para o transporte de mercadorias.
+Guide: Controls|На карте удерживай Alt или Option, чтобы увидеть подсказки. По умолчанию N открывает города, U — жителей, Y — ресурсы, C — производство, K — знания, M — карту.~В книге стрелки вверх и вниз меняют главу, влево и вправо — разворот. Tab выбирает кнопку, Enter нажимает её. Esc возвращает к игре.|Sur la carte, maintenez Alt ou Option pour voir les raccourcis. Par défaut : N villes, U habitants, Y ressources, C production, K savoirs, M carte.~Dans le livre, haut et bas changent de chapitre, gauche et droite tournent les pages. Tab sélectionne un bouton, Entrée le valide. Échap revient au jeu.|En el mapa, mantén Alt u Opción para ver los atajos. Por defecto: N ciudades, U habitantes, Y recursos, C producción, K saberes, M mapa.~En el libro, arriba y abajo cambian de capítulo; izquierda y derecha pasan página. Tab selecciona un botón e Intro lo activa. Esc vuelve al juego.|Sulla mappa tieni premuto Alt o Opzione per vedere le scorciatoie. Comandi predefiniti: N città, U abitanti, Y risorse, C produzione, K saperi, M mappa.~Nel libro, su e giù cambiano capitolo, sinistra e destra sfogliano le pagine. Tab seleziona un pulsante, Invio lo attiva. Esc torna al gioco.|No mapa, segure Alt ou Option para ver os atalhos. Por padrão: N cidades, U moradores, Y recursos, C produção, K saberes, M mapa.~No livro, cima e baixo mudam de capítulo. Esquerda e direita viram as páginas. Tab seleciona um botão e Enter o ativa. Esc volta ao jogo.
+Guide: Council|Открой совет из списка городов. Спроси губернатора о нуждах города, а казначея — о доходах. Для беседы нужен запущенный локальный языковой модуль.~Перед одобрением проверь условия сделки. Советник может ошибаться. Даже после подписания договора товар ещё нужно доставить.|Ouvrez le conseil depuis la liste des villes. Interrogez le gouverneur sur les besoins locaux et le trésorier sur les revenus. Le modèle de langue local doit être lancé.~Lisez les conditions avant de donner votre accord. Un conseiller peut se tromper. Même après la signature, les marchandises restent à livrer.|Abre el consejo desde la lista de ciudades. Pregunta al gobernador por las necesidades y al tesorero por los ingresos. El modelo de lenguaje local debe estar activo.~Revisa las condiciones antes de aceptar. Un consejero puede equivocarse. Tras firmar, aún hay que entregar la mercancía.|Apri il consiglio dall’elenco delle città. Chiedi al governatore quali sono le necessità e al tesoriere quali sono le entrate. Avvia prima il modello linguistico locale.~Controlla le condizioni prima di accettare. Un consigliere può sbagliare. Dopo la firma, le merci devono ancora arrivare.|Abra o conselho pela lista de cidades. Pergunte ao governador sobre as necessidades e ao tesoureiro sobre as receitas. O modelo de linguagem local precisa estar ativo.~Leia as condições antes de aprovar. O conselheiro pode se enganar. Mesmo após a assinatura, ainda é preciso entregar a mercadoria.
+Guide: Saves|Нажми Esc и сохрани мир. Чтобы вернуться к нему, выбери «Продолжить» или открой список сохранённых миров в главном меню.~Старые форматы не поддерживаются. Если мир не открывается, создай новый в другом слоте. Установка и запуск не удаляют сохранения.|Appuyez sur Échap pour sauvegarder. Choisissez Continuer ou ouvrez la liste des mondes sauvegardés dans le menu principal.~Les anciens formats ne sont pas pris en charge. Créez un monde dans un autre emplacement si nécessaire. L’installation et le lancement ne suppriment aucune sauvegarde.|Pulsa Esc y guarda el mundo. Para retomarlo, elige Continuar o abre la lista de mundos guardados en el menú principal.~Los formatos antiguos no son compatibles. Si el mundo no se abre, crea otro en una ranura distinta. La instalación y el inicio no borran partidas.|Premi Esc e salva il mondo. Per riprenderlo, scegli Continua o apri l’elenco dei mondi salvati dal menu principale.~I vecchi formati non sono supportati. Se un mondo non si apre, creane un altro in uno spazio diverso. Installazione e avvio non eliminano i salvataggi.|Pressione Esc e salve o mundo. Para retomá-lo, escolha Continuar ou abra a lista de mundos salvos no menu principal.~Formatos antigos não são compatíveis. Se o mundo não abrir, crie outro em um espaço diferente. A instalação e a inicialização não apagam jogos salvos.
+Skills|Навыки|Compétences|Habilidades|Abilità|Habilidades
+Balance|Равновесие|Équilibre|Equilibrio|Equilibrio|Equilíbrio
+Exploration|Исследования|Exploration|Exploración|Esplorazione|Exploração
+Defense|Оборона|Défense|Defensa|Difesa|Defesa
+Craft|Мастерство|Artisanat|Artesanía|Artigianato|Artesanato
+Benefits|Преимущества|Avantages|Ventajas|Vantaggi|Vantagens
+Drawbacks|Недостатки|Inconvénients|Desventajas|Svantaggi|Desvantagens
+Applies to every resident in your state, including new arrivals.|Действует на всех жителей государства, в том числе на переселенцев.|S’applique à tous les habitants de votre État, y compris les nouveaux arrivants.|Se aplica a todos los habitantes de tu Estado, incluidos los recién llegados.|Vale per tutti gli abitanti dello Stato, compresi i nuovi arrivati.|Vale para todos os habitantes do seu Estado, inclusive os recém-chegados.
+Our state follows a balanced path without special bonuses or penalties.|Мы не отдаём предпочтения ни одному занятию.|Notre État ne privilégie aucun domaine.|Nuestro Estado no favorece ninguna actividad en particular.|Il nostro Stato non privilegia alcuna attività.|Nosso Estado não privilegia nenhuma atividade.
+No penalties; flexible build.|Нет штрафов. Можно менять стратегию по ходу игры.|Aucune pénalité. Vous restez libre de changer de stratégie.|Sin penalizaciones. Puedes cambiar de estrategia.|Nessuna penalità. Puoi cambiare strategia.|Sem penalidades. Você pode mudar de estratégia.
+No specialist bonus.|Нет бонуса за специализацию.|Aucun bonus de spécialisation.|Sin bonificación por especialización.|Nessun bonus di specializzazione.|Sem bônus de especialização.
+Our people travel quickly and accept the risks of the frontier.|Наши люди быстро ходят и не боятся опасностей пограничья.|Nos habitants voyagent vite et acceptent les risques de la frontière.|Nuestra gente viaja deprisa y acepta los peligros de la frontera.|La nostra gente viaggia veloce e accetta i rischi della frontiera.|Nosso povo viaja rápido e aceita os riscos da fronteira.
+12% faster on foot.|Пешком на 12% быстрее.|Déplacements à pied 12 % plus rapides.|Un 12 % más de velocidad a pie.|A piedi il 12% più veloci.|Deslocamento a pé 12% mais rápido.
+15% more incoming damage.|На 15% больше получаемого урона.|Dégâts subis augmentés de 15 %.|Recibes un 15 % más de daño.|Danni subiti aumentati del 15%.|Dano recebido 15% maior.
+Our people favor strong defenses and hard-hitting attacks over speed.|Мы предпочитаем крепкую оборону и мощные удары скорости.|Nos habitants préfèrent une défense solide et des coups puissants à la vitesse.|Nuestra gente prefiere una defensa firme y golpes potentes a la velocidad.|La nostra gente preferisce difese solide e colpi potenti alla velocità.|Nosso povo prefere defesas sólidas e golpes fortes à velocidade.
+Attack +20%; incoming damage -10%.|Сила атаки +20%, получаемый урон −10%.|Attaque +20 %, dégâts subis −10 %.|Ataque +20 %, daño recibido −10 %.|Attacco +20%, danni subiti −10%.|Ataque +20%, dano recebido −10%.
+10% slower; gather time +15%.|Скорость −10%, время сбора +15%.|Vitesse −10 %, temps de récolte +15 %.|Velocidad −10 %, tiempo de recolección +15 %.|Velocità −10%, tempo di raccolta +15%.|Velocidade −10%, tempo de coleta +15%.
+Our state favors commerce and begins with a larger treasury.|Мы делаем ставку на торговлю. В начале игры в казне больше денег.|Notre État mise sur le commerce et dispose d’un trésor initial plus important.|Nuestro Estado apuesta por el comercio y empieza con más fondos.|Il nostro Stato punta sul commercio e parte con più fondi.|Nosso Estado aposta no comércio e começa com mais dinheiro em caixa.
+Sell prices +20%; state starts with 10 extra coins.|Цены продажи +20%. В казне на старте на 10 монет больше.|Prix de vente +20 %. Le trésor reçoit 10 pièces de plus au départ.|Precios de venta +20 %. Empiezas con 10 monedas más.|Prezzi di vendita +20%. Inizi con 10 monete in più.|Preços de venda +20%. O tesouro começa com mais 10 moedas.
+15% weaker attacks.|Сила атаки −15%.|Attaque −15 %.|Ataque −15 %.|Attacco −15%.|Ataque −15%.
+Our people value skilled hands and careful gathering.|Мы ценим умелые руки и бережно собираем ресурсы.|Notre peuple apprécie le savoir-faire et le soin apporté à la récolte.|Nuestra gente valora la destreza y la recolección cuidadosa.|La nostra gente apprezza la manualità e la cura nella raccolta.|Nosso povo valoriza a habilidade manual e o cuidado na coleta.
+20% shorter gather time.|Время сбора −20%.|Temps de récolte −20 %.|Tiempo de recolección −20 %.|Tempo di raccolta −20%.|Tempo de coleta −20%.
+10% slower; 15% weaker attacks.|Скорость −10%, сила атаки −15%.|Vitesse −10 %, attaque −15 %.|Velocidad −10 %, ataque −15 %.|Velocità −10%, attacco −15%.|Velocidade −10%, ataque −15%.
+Move up|Вверх|Monter|Arriba|Su|Para cima
+Move down|Вниз|Descendre|Abajo|Giù|Para baixo
+Move left|Влево|Aller à gauche|Izquierda|Sinistra|Para a esquerda
+Move right|Вправо|Aller à droite|Derecha|Destra|Para a direita
+Sprint|Бег|Courir|Correr|Corri|Correr
+Town hall|Ратуша|Hôtel de ville|Ayuntamiento|Municipio|Prefeitura
+Gather (hold)|Собирать (удерживать)|Récolter (maintenir)|Recolectar (mantener)|Raccogli (tieni premuto)|Coletar (manter pressionado)
+Attack|Атаковать|Attaquer|Atacar|Attacca|Atacar
+Crafting|Ремесло|Fabrication|Fabricación|Creazione|Fabricação
+Weapons|Оружие|Armes|Armas|Armi|Armas
+Outfits|Одежда|Tenues|Atuendos|Abiti|Trajes
+Progress|Развитие|Progression|Progreso|Progressi|Progresso
+Town projects|Городские проекты|Projets urbains|Proyectos urbanos|Progetti cittadini|Projetos urbanos
+Use potion|Выпить зелье|Boire une potion|Beber poción|Bevi pozione|Beber poção
+Place campfire|Развести костёр|Allumer un feu|Encender hoguera|Accendi un fuoco|Acender fogueira
+Select vessel|Выбрать судно|Choisir un navire|Elegir embarcación|Scegli imbarcazione|Escolher embarcação
+Dive / surface|Погрузиться / всплыть|Plonger / remonter|Sumergirse / emerger|Immergiti / riemergi|Mergulhar / emergir
+Sonar|Сонар|Sonar|Sonar|Sonar|Sonar
+Repair hull|Починить корпус|Réparer la coque|Reparar casco|Ripara scafo|Reparar casco
+World map|Карта мира|Carte du monde|Mapa del mundo|Mappa del mondo|Mapa do mundo
+Debug auto-route|Автомаршрут (отладка)|Trajet auto (débogage)|Ruta automática (depuración)|Percorso automatico (debug)|Rota automática (depuração)
+Specialist lesson|Урок у мастера|Leçon du spécialiste|Lección del especialista|Lezione dello specialista|Aula com especialista
+Resident job|Занятие жителя|Métier de l’habitant|Oficio del habitante|Mestiere dell’abitante|Ocupação do morador
+Resident weapon|Оружие жителя|Arme de l’habitant|Arma del habitante|Arma dell’abitante|Arma do morador
+Resident outfit|Одежда жителя|Tenue de l’habitant|Atuendo del habitante|Abito dell’abitante|Traje do morador
+Assign resident|Назначить жителя|Affecter un habitant|Asignar habitante|Assegna abitante|Designar morador
+State management|Управление государством|Gestion de l’État|Gestión del Estado|Gestione dello Stato|Gestão do Estado
+Select resident|Выбрать жителя|Choisir un habitant|Elegir habitante|Scegli abitante|Escolher morador
+Resident cargo / city resources|Груз жителя / ресурсы города|Chargement / ressources de la ville|Carga / recursos de la ciudad|Carico / risorse cittadine|Carga / recursos da cidade
+Field manual|Справочник правителя|Manuel du souverain|Manual del gobernante|Manuale del sovrano|Manual do governante
+Cover|Обложка|Couverture|Portada|Copertina|Capa
+Open book|Открыть книгу|Ouvrir le livre|Abrir el libro|Apri il libro|Abrir o livro
+↑ ↓ Chapters   ·   ← → Pages   ·   Tab + Enter|↑ ↓ Главы   ·   ← → Страницы   ·   Tab + Enter|↑ ↓ Chapitres   ·   ← → Pages   ·   Tab + Entrée|↑ ↓ Capítulos   ·   ← → Páginas   ·   Tab + Intro|↑ ↓ Capitoli   ·   ← → Pagine   ·   Tab + Invio|↑ ↓ Capítulos   ·   ← → Páginas   ·   Tab + Enter
+Previous|← Назад|← Précédent|← Anterior|← Indietro|← Voltar
+Next|Дальше →|Suivant →|Siguiente →|Avanti →|Avançar →
+First turns|Первые ходы|Premiers tours|Primeros turnos|Primi turni|Primeiros turnos
+Fleet|Флот|Flotte|Flota|Flotta|Frota
+Trade|Торговля|Commerce|Comercio|Commercio|Comércio
+Tenders & credit|Торги и кредит|Marchés et crédit|Licitaciones y crédito|Gare e credito|Licitações e crédito
+Mining|Горное дело|Exploitation minière|Minería|Arte mineraria|Mineração
+Seasons & upkeep|Сезоны и расходы|Saisons et entretien|Estaciones y gastos|Stagioni e spese|Estações e despesas
+Town plans|Планы городов|Plans des villes|Planes urbanos|Piani cittadini|Planos das cidades
+Workshops|Мастерские|Ateliers|Talleres|Botteghe|Oficinas
+Regional goods|Местные изделия|Produits régionaux|Productos regionales|Prodotti locali|Produtos regionais
+People & history|Люди и история|Population et histoire|Gente e historia|Persone e storia|Pessoas e história
+Building & roads|Стройки и дороги|Bâtiments et routes|Edificios y caminos|Edifici e strade|Obras e estradas
+Council|Совет|Conseil|Consejo|Consiglio|Conselho
+Saves|Сохранения|Sauvegardes|Partidas guardadas|Salvataggi|Jogos salvos
+Towns|Города|Villes|Ciudades|Città|Cidades
+Residents|Жители|Habitants|Habitantes|Abitanti|Moradores
+Resources|Ресурсы|Ressources|Recursos|Risorse|Recursos
+Production|Производство|Production|Producción|Produzione|Produção
+Projects|Проекты|Projets|Proyectos|Progetti|Projetos
+Growth|Развитие|Développement|Desarrollo|Sviluppo|Desenvolvimento
+History|История|Histoire|Historia|Storia|História
+State coins|Казна государства|Trésor de l’État|Tesoro estatal|Tesoro dello Stato|Tesouro nacional
+Town coins|Городская казна|Trésor municipal|Tesoro municipal|Casse cittadine|Tesouro municipal
+Housing|Жильё|Logements|Vivienda|Alloggi|Moradia
+Morale|Настроение|Moral|Ánimo|Morale|Ânimo
+Cargo|Груз|Cargaison|Carga|Carico|Carga
+Batch|Партия|Lot|Lote|Lotto|Lote
+Your state|Твоё государство|Votre État|Tu Estado|Il tuo Stato|Seu Estado
+STATE|ГОСУДАРСТВО|ÉTAT|ESTADO|STATO|ESTADO
+TOWN HALL|РАТУША|HÔTEL DE VILLE|AYUNTAMIENTO|MUNICIPIO|PREFEITURA
+Realm|Держава|Royaume|Reino|Regno|Reino
+State|Государство|État|Estado|Stato|Estado
+Gold|Золото|Or|Oro|Oro|Ouro
+per turn|за ход|par tour|por turno|per turno|por turno
+Turns left|Ходов|Tours restants|Turnos restantes|Turni rimasti|Turnos restantes
+No demand|Нет расхода|Aucun besoin|Sin demanda|Nessun consumo|Sem consumo
+Last turn|За прошлый ход|Tour précédent|Turno anterior|Turno precedente|Turno anterior
+Carried|При себе|Sur soi|En posesión|Al seguito|Em mãos
+Below 30, gathering takes 50% longer|При значении ниже 30 сбор занимает на 50% больше времени|En dessous de 30, la récolte prend 50 % de temps en plus|Por debajo de 30, la recolección tarda un 50 % más|Sotto 30, la raccolta richiede il 50% di tempo in più|Abaixo de 30, a coleta demora 50% mais
+Knowledge|Знания|Savoirs|Saberes|Saperi|Saberes
+Tech|Наука|Sciences|Ciencia|Scienze|Ciência
+Atlas|Атлас|Atlas|Atlas|Atlante|Atlas
+Govern|Управлять|Gouverner|Gobernar|Governa|Governar
+People|Люди|Population|Gente|Persone|Pessoas
+Goals|Цели|Objectifs|Objetivos|Obiettivi|Objetivos
+Learn|Учиться|Étudier|Aprender|Studia|Estudar
+Work|Работа|Travail|Trabajo|Lavoro|Trabalho
+Stop|Стоп|Arrêt|Parar|Ferma|Parar
+Talk|Беседа|Parler|Hablar|Parla|Falar
+Eat|Поесть|Manger|Comer|Mangia|Comer
+Heal|Лечить|Soigner|Curar|Cura|Curar
+End turn|Конец хода|Fin du tour|Fin de turno|Fine turno|Fim do turno
+Resolving|Идёт ход|En cours|En curso|In corso|Em curso
+housed|жильцов|logés|alojados|alloggiati|alojados
+Alt: keys|Alt: клавиши|Alt : touches|Alt: teclas|Alt: tasti|Alt: teclas
+manual|книга|manuel|manual|manuale|manual
+FIRST LESSON|ПЕРВЫЙ УРОК|PREMIÈRE LEÇON|PRIMERA LECCIÓN|PRIMA LEZIONE|PRIMEIRA AULA
+Unlock gathering and planting|Научись собирать и сажать|Apprendre à récolter et planter|Aprende a recolectar y plantar|Impara a raccogliere e piantare|Aprenda a colher e plantar
+Learn Gathering   ·   Free|Собирательство · бесплатно|Cueillette · gratuit|Recolección · gratis|Raccolta · gratis|Coleta · grátis
+Warehouse|Склад|Entrepôt|Almacén|Magazzino|Armazém
+Plan road|Проложить путь|Tracer une route|Trazar camino|Traccia strada|Traçar estrada
+Manage town|Управление городом|Gérer la ville|Gestionar ciudad|Gestisci città|Administrar cidade
+Learn skills and research technologies|Изучай навыки и технологии|Acquérez des compétences et développez des technologies|Aprende habilidades e investiga tecnologías|Impara abilità e sviluppa tecnologie|Aprenda habilidades e pesquise tecnologias
+Manage settlements, projects and trade|Управляй городами, проектами и торговлей|Gérez les villes, les projets et le commerce|Gestiona ciudades, proyectos y comercio|Gestisci città, progetti e commerci|Administre cidades, projetos e comércio
+Explore the atlas, roads and map notes|Открой карту с дорогами и заметками|Consultez la carte, les routes et les notes|Consulta el mapa, los caminos y las notas|Consulta la mappa, le strade e le note|Consulte o mapa, as estradas e as notas
+Space   ·   Resolve 30 seconds of orders, freight and production|Пробел   ·   Выполнить приказы, перевозки и работу за 30 секунд|Espace   ·   Simuler 30 secondes d’ordres, de transport et de production|Espacio   ·   Simular 30 segundos de órdenes, transporte y producción|Spazio   ·   Simula 30 secondi di ordini, trasporti e produzione|Espaço   ·   Simular 30 segundos de ordens, transporte e produção
+Report|Явиться|Se présenter|Acudir|Presentati|Apresentar-se
+Study|Учиться|Étudier|Estudiar|Studia|Estudar
+End study|Прервать курс|Arrêter le cours|Dejar el curso|Lascia il corso|Interromper curso
+Change|Сменить|Changer|Cambiar|Cambia|Alterar
+Survey|Разведать|Prospecter|Explorar|Esplora|Prospectar
+Locate|Показать|Localiser|Ubicar|Individua|Localizar
+Build|Построить|Construire|Construir|Costruisci|Construir
+Buy|Купить|Acheter|Comprar|Compra|Comprar
+Sell|Продать|Vendre|Vender|Vendi|Vender
+Approve|Одобрить|Approuver|Aprobar|Approva|Aprovar
+Reject|Отклонить|Refuser|Rechazar|Rifiuta|Recusar
+Geologist|Геолог|Géologue|Geólogo|Geologo|Geólogo
+Miner|Шахтёр|Mineur|Minero|Minatore|Mineiro
+Level|Уровень|Niveau|Nivel|Livello|Nível
+Progress · paused|Развитие · пауза|Progression · pause|Progreso · en pausa|Progressi · pausa|Progresso · pausa
+State knowledge|Знания государства|Savoirs de l’État|Conocimientos del Estado|Conoscenze dello Stato|Conhecimento do Estado
+Arrows: select · Enter: learn · SHIFT+wheel: pan|Стрелки: выбор · Enter: изучить · Shift + колесо: сдвиг по горизонтали|Flèches : choisir · Entrée : apprendre · Maj + molette : défilement horizontal|Flechas: elegir · Intro: aprender · Mayús + rueda: mover en horizontal|Frecce: scegli · Invio: impara · Maiusc + rotella: scorri in orizzontale|Setas: escolher · Enter: aprender · Shift + roda: rolar na horizontal
+ / Esc: close · arrows: select · Enter: learn · Tab: focus buttons| / Esc: закрыть · Стрелки: выбор · Enter: изучить · Tab: к кнопкам| / Échap : fermer · Flèches : choisir · Entrée : apprendre · Tab : parcourir| / Esc: cerrar · Flechas: elegir · Intro: aprender · Tab: recorrer| / Esc: chiudi · Frecce: scegli · Invio: impara · Tab: scorri| / Esc: fechar · Setas: escolher · Enter: aprender · Tab: navegar
+Gathering|Собирательство|Cueillette|Recolección|Raccolta|Coleta
+Trading|Торговля|Commerce|Comercio|Commercio|Comércio
+Craftsmanship|Ремесло|Artisanat|Artesanía|Artigianato|Artesanato
+Tools|Инструменты|Outils|Herramientas|Attrezzi|Ferramentas
+Weaponsmithing|Оружейное дело|Armurerie|Armería|Armaioleria|Forja de armas
+Fishing|Рыболовство|Pêche|Pesca|Pesca|Pesca
+Seamanship|Мореходство|Navigation|Navegación|Navigazione|Navegação
+Herbalism|Травничество|Herboristerie|Herboristería|Erboristeria|Herbalismo
+Construction|Строительство|Construction|Construcción|Edilizia|Construção
+Diplomacy|Дипломатия|Diplomatie|Diplomacia|Diplomazia|Diplomacia
+Engineering|Инженерное дело|Ingénierie|Ingeniería|Ingegneria|Engenharia
+Geology|Геология|Géologie|Geología|Geologia|Geologia
+Gather sites|Места сбора|Sites de collecte|Zonas de recolecta|Siti di raccolta|Locais de coleta
+Craft items|Изделия|Objets fabriqués|Objetos creados|Oggetti creati|Itens criados
+Catch fish|Улов|Prises|Capturas|Pescato|Peixes pescados
+Town orders|Заказы городов|Commandes locales|Encargos locales|Ordini locali|Encomendas locais
+Apprenticeship|Ученичество|Apprentissage|Aprendizaje|Apprendistato|Aprendizagem
+Militia training|Подготовка ополчения|Formation de la milice|Instrucción de milicias|Addestramento milizia|Treino da milícia
+Commerce school|Школа торговли|École de commerce|Escuela de comercio|Scuola di commercio|Escola de comércio
+Navigation school|Школа навигации|École de navigation|Escuela de navegación|Scuola nautica|Escola de navegação
+Engineering school|Инженерная школа|École d’ingénieurs|Escuela de ingeniería|Scuola di ingegneria|Escola de engenharia
+Diplomatic corps|Дипломатический корпус|Corps diplomatique|Cuerpo diplomático|Corpo diplomatico|Corpo diplomático
+Guild charter|Устав гильдии|Charte de guilde|Carta gremial|Statuto di gilda|Estatuto da guilda
+Civic charter|Городская хартия|Charte municipale|Carta municipal|Statuto civico|Carta municipal
+Ironworking|Обработка железа|Travail du fer|Forja del hierro|Lavorazione del ferro|Metalurgia do ferro
+Steel alloys|Выплавка стали|Alliages d’acier|Aleaciones de acero|Leghe d’acciaio|Ligas de aço
+Shipbuilding|Судостроение|Construction navale|Construcción naval|Costruzioni navali|Construção naval
+Pressure hulls|Прочные корпуса|Coques résistantes|Cascos resistentes|Scafi resistenti|Cascos resistentes
+Crystal optics|Оптика кристаллов|Optique cristalline|Óptica de cristales|Ottica dei cristalli|Óptica de cristais
+Deep-sea harvesting|Глубоководная добыча|Collecte sous-marine|Extracción submarina|Raccolta subacquea|Coleta submarina
+Ancient machinery|Древние механизмы|Machines antiques|Máquinas antiguas|Macchine antiche|Máquinas antigas
+Stone fortifications|Каменные укрепления|Remparts de pierre|Murallas de piedra|Mura di pietra|Muralhas de pedra
+Medical care|Медицина|Soins médicaux|Atención médica|Cure mediche|Assistência médica
+Hospitals|Больницы|Hôpitaux|Hospitales|Ospedali|Hospitais
+recorded|учтено|enregistré|registrado|registrato|registrado
+not started|нет прогресса|à commencer|sin empezar|da iniziare|não iniciado
+ready|доступно|disponible|disponible|disponibile|disponível
+learned|изучено|acquis|aprendido|appreso|aprendido
+locked|недоступно|verrouillé|bloqueado|bloccato|bloqueado
+Learn / research · Enter|Изучить · Enter|Étudier · Entrée|Estudiar · Intro|Studia · Invio|Estudar · Enter
+Already learned|Уже изучено|Déjà acquis|Ya aprendido|Già appreso|Já aprendido
+Visit teacher / complete quest|Найди учителя или выполни задание|Voir le maître ou finir la quête|Visita al maestro o cumple la misión|Trova il maestro o finisci la missione|Procure o mestre ou conclua a missão
+Free introductory lesson|Первый урок бесплатный. Открывает сбор дерева, камня, ягод и тростника.|Première leçon gratuite. Permet de récolter du bois, de la pierre, des baies et des roseaux.|Primera lección gratuita. Permite recoger madera, piedra, bayas y juncos.|Prima lezione gratuita. Permette di raccogliere legna, pietra, bacche e canne.|Primeira aula grátis. Permite coletar madeira, pedra, frutas e juncos.
+Learn gathering|Изучи собирательство|Apprenez la cueillette|Aprende recolección|Impara la raccolta|Aprenda a coletar
+Gather from 5 resource sites|Собери ресурсы в пяти местах|Récoltez sur cinq sites|Recolecta en cinco lugares|Raccogli in cinque luoghi|Colete em cinco locais
+Gather from 10 resource sites|Собери ресурсы в десяти местах|Récoltez sur dix sites|Recolecta en diez lugares|Raccogli in dieci luoghi|Colete em dez locais
+Learn Craftsmanship|Изучи ремесло|Apprenez l’artisanat|Aprende artesanía|Impara l’artigianato|Aprenda artesanato
+Craft 2 items|Изготовь два предмета|Fabriquez deux objets|Fabrica dos objetos|Crea due oggetti|Crie dois itens
+Craft 4 items|Изготовь четыре предмета|Fabriquez quatre objets|Fabrica cuatro objetos|Crea quattro oggetti|Crie quatro itens
+Catch 3 fish|Поймай три рыбы|Pêchez trois poissons|Pesca tres peces|Pesca tre pesci|Pesque três peixes
+Learn trading|Изучи торговлю|Apprenez le commerce|Aprende comercio|Impara il commercio|Aprenda comércio
+Complete a town order|Выполни заказ города|Honorez une commande locale|Completa un encargo local|Completa un ordine locale|Conclua uma encomenda local
+Teach Geologists at a school|Позволяет обучать геологов в школе.|Permet de former des géologues à l’école.|Permite formar geólogos en la escuela.|Permette di formare geologi a scuola.|Permite formar geólogos na escola.
+Teach Miners at a school|Позволяет обучать шахтёров в школе.|Permet de former des mineurs à l’école.|Permite formar mineros en la escuela.|Permette di formare minatori a scuola.|Permite formar mineiros na escola.
+Requires|Требуется|Prérequis|Requisitos|Requisiti|Requisitos
+Continue|Продолжить|Continuer|Continuar|Continua|Continuar
+Saved worlds|Сохранённые миры|Mondes sauvegardés|Mundos guardados|Mondi salvati|Mundos salvos
+New game|Новая игра|Nouvelle partie|Nueva partida|Nuova partita|Novo jogo
+Settings|Настройки|Paramètres|Ajustes|Impostazioni|Configurações
+Quit|Выйти из игры|Quitter le jeu|Salir del juego|Esci dal gioco|Sair do jogo
+Arrows / Tab   Navigate    ·    Enter   Select|Стрелки / Tab   Навигация   ·   Enter   Выбрать|Flèches / Tab   Parcourir   ·   Entrée   Valider|Flechas / Tab   Navegar   ·   Intro   Elegir|Frecce / Tab   Naviga   ·   Invio   Scegli|Setas / Tab   Navegar   ·   Enter   Selecionar
+LAST WORLD|ПОСЛЕДНИЙ МИР|DERNIER MONDE|ÚLTIMO MUNDO|ULTIMO MONDO|ÚLTIMO MUNDO
+TURN|ХОД|TOUR|TURNO|TURNO|TURNO
+Turn|Ход|Tour|Turno|Turno|Turno
+CAPITAL|СТОЛИЦА|CAPITALE|CAPITAL|CAPITALE|CAPITAL
+Resume|Вернуться в игру|Reprendre|Reanudar|Riprendi|Retomar
+Save world|Сохранить мир|Sauvegarder le monde|Guardar mundo|Salva mondo|Salvar mundo
+Return to main menu|В главное меню|Retour au menu principal|Volver al menú principal|Torna al menu principale|Voltar ao menu principal
+Save & return to main menu|Сохранить и выйти в меню|Sauvegarder et quitter|Guardar y volver al menú|Salva e torna al menu|Salvar e voltar ao menu
+World paused|Игра на паузе|Jeu en pause|Juego en pausa|Gioco in pausa|Jogo pausado
+Temporary world  ·  Saving disabled|Временный мир  ·  Сохранение отключено|Monde temporaire  ·  Sauvegarde désactivée|Mundo temporal  ·  No se puede guardar|Mondo temporaneo  ·  Salvataggio disattivato|Mundo temporário  ·  Não é possível salvar
+Save & return writes the world before leaving.|Перед выходом в меню игра сохранит мир.|Le monde sera sauvegardé avant le retour au menu.|El mundo se guardará antes de volver al menú.|Il mondo verrà salvato prima di tornare al menu.|O mundo será salvo antes de voltar ao menu.
+Arrows / Tab   Navigate    ·    Enter   Select    ·    Esc   Resume|Стрелки / Tab   Навигация   ·   Enter   Выбор   ·   Esc   В игру|Flèches / Tab   Parcourir   ·   Entrée   Valider   ·   Échap   Reprendre|Flechas / Tab   Navegar   ·   Intro   Elegir   ·   Esc   Reanudar|Frecce / Tab   Naviga   ·   Invio   Scegli   ·   Esc   Riprendi|Setas / Tab   Navegar   ·   Enter   Escolher   ·   Esc   Retomar
+Arrows: choose · Enter: activate · Tab / Shift+Tab: focus · Esc: back|Стрелки: выбор · Enter: подтвердить · Tab / Shift+Tab: фокус · Esc: назад|Flèches : choisir · Entrée : valider · Tab / Maj+Tab : parcourir · Échap : retour|Flechas: elegir · Intro: aceptar · Tab / Mayús+Tab: recorrer · Esc: volver|Frecce: scegli · Invio: conferma · Tab / Maiusc+Tab: scorri · Esc: indietro|Setas: escolher · Enter: confirmar · Tab / Shift+Tab: navegar · Esc: voltar
+No saved worlds. Create a new game to get started.|Сохранённых миров нет. Начни новую игру.|Aucun monde sauvegardé. Lancez une nouvelle partie.|No hay mundos guardados. Inicia una nueva partida.|Nessun mondo salvato. Inizia una nuova partita.|Nenhum mundo salvo. Comece um novo jogo.
+Choose your state's trait|Выбери особенность государства|Choisissez le trait de votre État|Elige el rasgo de tu Estado|Scegli il tratto del tuo Stato|Escolha o traço do seu Estado
+World name|Название мира|Nom du monde|Nombre del mundo|Nome del mondo|Nome do mundo
+Seed · empty = random|Сид · пусто = случайный|Graine · vide = aléatoire|Semilla · en blanco = aleatoria|Seme · vuoto = casuale|Semente · em branco = aleatória
+Create and play|Создать мир и начать|Créer et jouer|Crear y jugar|Crea e gioca|Criar e jogar
+Load world|Загрузить мир|Charger|Cargar mundo|Carica mondo|Carregar mundo
+Expand · F2|Подробнее · F2|Détails · F2|Detalles · F2|Dettagli · F2|Detalhes · F2
+Delete · DEL|Удалить · Del|Supprimer · Suppr|Borrar · Supr|Elimina · Canc|Excluir · Del
+Delete this saved world?|Удалить этот мир?|Supprimer ce monde ?|¿Eliminar este mundo?|Eliminare questo mondo?|Excluir este mundo?
+Rename|Переименовать|Renommer|Renombrar|Rinomina|Renomear
+Copy|Копировать|Copier|Copiar|Copia|Copiar
+Export|Экспорт|Exporter|Exportar|Esporta|Exportar
+Import|Импорт|Importer|Importar|Importa|Importar
+Recover|Восстановить|Récupérer|Recuperar|Recupera|Recuperar
+Restore as a new world|Восстановить как новый мир|Restaurer dans un nouveau monde|Restaurar como mundo nuevo|Ripristina come nuovo mondo|Restaurar como novo mundo
+Confirm · ENTER|Подтвердить · Enter|Confirmer · Entrée|Confirmar · Intro|Conferma · Invio|Confirmar · Enter
+Confirm · Enter|Подтвердить · Enter|Confirmer · Entrée|Confirmar · Intro|Conferma · Invio|Confirmar · Enter
+Cancel|Отмена|Annuler|Cancelar|Annulla|Cancelar
+Cancel · Esc|Отмена · Esc|Annuler · Échap|Cancelar · Esc|Annulla · Esc|Cancelar · Esc
+Back|Назад|Retour|Volver|Indietro|Voltar
+Back · Esc|Назад · Esc|Retour · Échap|Volver · Esc|Indietro · Esc|Voltar · Esc
+Close · Esc|Закрыть · Esc|Fermer · Échap|Cerrar · Esc|Chiudi · Esc|Fechar · Esc
+Language|Язык|Langue|Idioma|Lingua|Idioma
+Apply|Применить|Appliquer|Aplicar|Applica|Aplicar
+Apply to save|Нажми «Применить», чтобы сохранить язык.|Cliquez sur « Appliquer » pour enregistrer la langue.|Pulsa «Aplicar» para guardar el idioma.|Premi «Applica» per salvare la lingua.|Clique em «Aplicar» para salvar o idioma.
+Settings saved|Настройки сохранены|Paramètres enregistrés|Ajustes guardados|Impostazioni salvate|Configurações salvas
+Music: On|Музыка: вкл.|Musique : oui|Música: sí|Musica: sì|Música: sim
+Music: Off|Музыка: выкл.|Musique : non|Música: no|Musica: no|Música: não
+Music changed; Apply to save.|Музыка изменена. Нажми «Применить».|Musique modifiée. Cliquez sur « Appliquer ».|Música cambiada. Pulsa «Aplicar».|Musica modificata. Premi «Applica».|Música alterada. Clique em «Aplicar».
+Fullscreen|Во весь экран|Plein écran|Pantalla completa|Schermo intero|Tela cheia
+on|вкл.|activé|activado|attivo|ativado
+off|выкл.|désactivé|desactivado|disattivato|desativado
+Window|Размер окна|Taille de la fenêtre|Tamaño de ventana|Dimensioni finestra|Tamanho da janela
+Frame limit|Лимит кадров в секунду|Limite d’images par seconde|Límite de fotogramas por segundo|Limite fotogrammi al secondo|Limite de quadros por segundo
+uncapped|без ограничений|aucune|sin límite|nessuno|sem limite
+Camera zoom|Масштаб карты|Zoom de la caméra|Zoom de la cámara|Zoom della visuale|Zoom da câmera
+Performance HUD|Показатели производительности|Indicateurs de performance|Indicadores de rendimiento|Indicatori prestazioni|Indicadores de desempenho
+Text size|Размер текста|Taille du texte|Tamaño del texto|Dimensioni testo|Tamanho do texto
+Tree contrast|Контраст дерева навыков|Contraste de l’arbre des compétences|Contraste del árbol de habilidades|Contrasto dell’albero delle abilità|Contraste da árvore de habilidades
+high|высокий|élevé|alto|alto|alto
+standard|обычный|normal|normal|normale|normal
+Keyboard controls|Назначение клавиш|Raccourcis clavier|Controles del teclado|Comandi da tastiera|Controles do teclado
+Controls|Управление|Commandes|Controles|Comandi|Controles
+Reset controls|Сбросить клавиши|Réinitialiser|Restablecer|Ripristina|Restaurar teclas
+Swap · Enter|Поменять · Enter|Échanger · Entrée|Intercambiar · Intro|Scambia · Invio|Trocar · Enter
+Background music|Фоновая музыка|Musique de fond|Música de fondo|Musica di sottofondo|Música de fundo
+Automatic|По обстановке|Automatique|Automática|Automatica|Automática
+Forest|Лес|Forêt|Bosque|Foresta|Floresta
+Harbor|Гавань|Port|Puerto|Porto|Porto
+Depths|Глубины|Profondeurs|Profundidades|Profondità|Profundezas
+Music volume|Громкость музыки|Volume de la musique|Volumen de la música|Volume della musica|Volume da música
+Effects volume|Громкость эффектов|Volume des effets|Volumen de efectos|Volume degli effetti|Volume dos efeitos
+Page|Страница|Page|Página|Pagina|Página
+Tab: focus · Enter: activate|Tab: фокус · Enter: выбрать|Tab : parcourir · Entrée : valider|Tab: recorrer · Intro: activar|Tab: scorri · Invio: attiva|Tab: navegar · Enter: ativar

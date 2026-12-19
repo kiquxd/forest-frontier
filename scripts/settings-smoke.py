@@ -23,6 +23,7 @@ with tempfile.TemporaryDirectory(prefix='frontier-settings-smoke-') as folder:
         try:
             ui.ensure_focus(process)
             time.sleep(.3)
+            ui.key(process, 'Next')  # Video.
             ui.key(process, 'Down')
             ui.key(process, 'Down')
             ui.key(process, 'Right')

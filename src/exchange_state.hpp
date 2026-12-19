@@ -16,10 +16,33 @@ struct SeaCharter {
   bool insured{};
   int64_t next{};
 };
+struct MineSite {
+  float x{}, y{};
+  int64_t serviced{-1};
+  bool built{};
+};
 struct Deposit {
+  std::array<MineSite, 3> sites{};
+  std::array<float, 2> origin{};
+  // The final shift includes unloading and the walk back to the workshop.
+  int load{};
+  bool returning{};
   int worker{-1};
   int steps{};
   int remaining{-1};
+  // The original survey reveals the primary seam. The other two slots
+  // represent targeted prospecting: -1 unexplored, -2 dry first bore.
+  std::array<int, 3> secondary{-1, -1, -1};
+  std::array<bool, 3> shaft{};
+  std::array<int64_t, 3> mined{};
+  int target{-1};
+  int scrap{};
+  uint64_t furnace{};
+  std::array<int64_t, 4> recovered{};
+  std::array<int64_t, 4> lost{};
+  std::array<int64_t, 4> used{};
+  std::array<int64_t, 4> opening{};
+  std::array<int64_t, 4> last_use{};
 };
 struct Loan {
   int principal{};
@@ -76,6 +99,7 @@ struct TownAccounts {
   Statement boundary{};
   Statement latest{};
   Statement prior{};
+  int import_request{-1};
 };
 constexpr int kKitCredit = 8;
 struct SupplyAward {
@@ -109,6 +133,10 @@ struct TradingHouse {
   int privileges{};
   int rebates{};
   int discounts{};
+  int customer{-1};
+  int cargo{-1};
+  int shifts{};
+  int64_t orders{};
 };
 enum class Urgency { kLow, kNormal, kHigh, kCritical, kEmergency };
 struct Tender {

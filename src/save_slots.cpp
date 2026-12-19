@@ -16,6 +16,7 @@
 
 #include "adventure.hpp"
 #include "json.hpp"
+#include "localization.hpp"
 #include "nation.hpp"
 #include "progress.hpp"
 
@@ -48,6 +49,10 @@ Settings LoadSettings(const std::filesystem::path& path) {
     nlohmann::json json;
     in >> json;
     settings.width = json.value("width", settings.width);
+    if (json.contains("language") && json["language"].is_string()) {
+      settings.language =
+          kLanguages[LanguageIndex(json["language"].get<std::string>())].code;
+    }
     settings.height = json.value("height", settings.height);
     settings.fps = json.value("fps", settings.fps);
     settings.port = json.value("port", settings.port);
@@ -117,6 +122,7 @@ void WriteSettings(const std::filesystem::path& path,
     std::filesystem::create_directories(path.parent_path());
   }
   nlohmann::json json = {{"width", settings.width},
+                         {"language", settings.language},
                          {"height", settings.height},
                          {"fps", settings.fps},
                          {"port", settings.port},

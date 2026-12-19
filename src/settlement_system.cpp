@@ -8,6 +8,7 @@
 
 #include "adventure.hpp"
 #include "careers.hpp"
+#include "exchange.hpp"
 #include "geometry.hpp"
 #include "nation.hpp"
 #include "politics.hpp"
@@ -40,6 +41,9 @@ Vec FacilitySite(const Save& save, int city) {
       float angle = (slot + .35f) * 6.2831853f / 16;
       Vec point = Settlements()[city].pos +
                   Vec{std::cos(angle), std::sin(angle)} * radius;
+      if (MineOccupied(save, point, 92)) {
+        continue;
+      }
       bool dry = true;
       for (Vec offset :
            {Vec{}, Vec{50, 0}, Vec{-50, 0}, Vec{0, 50}, Vec{0, -50}}) {
@@ -151,7 +155,13 @@ int SurfaceCityAt(const Save& save, Vec point) {
 }
 bool ResidentActive(const Save& save, int npc) {
   auto resident = GetCitizen(save, npc);
-  return !resident || resident->state == "active";
+  if (resident) {
+    return resident->state == "active";
+  }
+  return std::none_of(save.freight_carts.begin(), save.freight_carts.end(),
+                      [npc](const auto& cart) {
+                        return cart.passenger >= 0 && cart.passenger == npc;
+                      });
 }
 int ActiveResidents(const Save& save) {
   return static_cast<int>(std::count_if(
@@ -404,6 +414,14 @@ RoadQuote QuoteRoad(const Save& save, int from, int to,
         return fail("Route around constructed workshops");
       }
     }
+    for (const auto& account : save.exchange.accounts) {
+      for (const auto& site : account.deposit.sites) {
+        if (site.serviced >= 0 &&
+            SegmentDistance({site.x, site.y}, points[i - 1], points[i]) < 60) {
+          return fail("Route around the mine claim");
+        }
+      }
+    }
     int steps = static_cast<int>(std::ceil(length / 24));
     double land = 0, bridge = 0;
     for (int j = 0; j <= steps; ++j) {
@@ -493,9 +511,21 @@ Action RemoveWall(Save& save, size_t index) {
     return {false, "Choose a wall belonging to your town"};
   }
   const int city = save.walls[index].city;
+  const bool salvage = save.walls[index].hp >= 200;
+  if (salvage) {
+    auto& stock = save.stocks[city];
+    if (stock[0] > 999996 || stock[1] >= 1000000) {
+      return {false, "Make room for 4 wood and 1 stone first"};
+    }
+    stock[0] += 4;
+    ++stock[1];
+  }
   save.walls.erase(save.walls.begin() + index);
-  RecordHistory(save, "wall_removed", "Dismantled a wall segment", city);
-  return {true, "Wall dismantled without a material refund"};
+  const std::string message = salvage
+                                  ? "Dismantled · recovered 4 wood and 1 stone"
+                                  : "Dismantled · too damaged for salvage";
+  RecordHistory(save, "wall_removed", message, city);
+  return {true, message};
 }
 Action RemoveRoad(Save& save, size_t index) {
   if (!save.nation || index >= save.roads.size()) {
@@ -576,6 +606,20 @@ Action LoseResident(Save& save, int npc, bool captured, int captor) {
   }
   c->health = 0;
   c->order = {};
+  if (FieldWorker(save, c->city, npc)) {
+    auto& d = save.exchange.accounts[c->city].deposit;
+    if (!d.scrap) {
+      if (d.load) {
+        RecordHistory(save, "geology",
+                      "Lost ore cart: " + std::to_string(d.load) + " " +
+                          GoodName(d.target),
+                      c->city, npc);
+      }
+      d.load = d.steps = 0;
+      d.returning = false;
+      d.worker = d.target = -1;
+    }
+  }
   if (captured) {
     c->state = "captive";
     c->captor = captor;

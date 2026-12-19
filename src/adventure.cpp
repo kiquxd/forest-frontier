@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "careers.hpp"
+#include "localization.hpp"
 #include "nation.hpp"
 #include "progress.hpp"
 #include "settlement_system.hpp"
@@ -45,7 +46,7 @@ void SyncCitizens(Save& save) {
   }
   for (auto& npc : MakeNpcs()) {
     if (OwnsCity(save, npc.settlement) && !npc.ruler && npc.origin_city < 0 &&
-        !GetCitizen(save, npc.id)) {
+        !GetCitizen(save, npc.id) && ResidentActive(save, npc.id)) {
       save.citizens.push_back({npc.id, npc.settlement, "idle", "", "", false});
       save.citizens.back().origin = npc.settlement;
       if (save.nation) {
@@ -445,20 +446,24 @@ int CompletedQuests(const Save& save) {
 }
 }  // namespace
 
-std::string ResearchRequirements(const Save& save, const ProgressNode& n) {
+std::string ResearchRequirements(const Save& save, const ProgressNode& n,
+                                 int language) {
+  auto tr = [language](const std::string& text) {
+    return Translate(text, language);
+  };
   std::ostringstream out;
   if (save.strategy_mode) {
     if (save.research_left) {
-      out << "Research: " << save.research_topic << " · " << save.research_left
-          << " work left · ";
+      out << tr("Research") << ": " << tr(TechnologyName(save.research_topic))
+          << " · " << tr("Work left") << ": " << save.research_left << " · ";
     }
-    out << (AttendingScholar(save) ? "Scholar present"
-                                   : "Report and study at a connected school")
+    out << tr(AttendingScholar(save) ? "Scholar present"
+                                     : "Report and study at a connected school")
         << " · ";
   }
   auto add = [&](const char* name, int have, int need) {
     if (need) {
-      out << name << " " << have << "/" << need << " · ";
+      out << tr(name) << " " << have << "/" << need << " · ";
     }
   };
   add("Coins", save.coins, n.coins);
@@ -473,20 +478,20 @@ std::string ResearchRequirements(const Save& save, const ProgressNode& n) {
   add("Quests", CompletedQuests(save), n.quests);
   for (const auto& id : {n.prerequisite, n.second_prerequisite}) {
     for (const auto& missing : MissingSkillPrerequisites(save, id)) {
-      out << "Learn " << SkillName(missing) << " first · ";
+      out << tr("Requires") << ": " << tr(SkillName(missing)) << " · ";
     }
   }
-  out << "Needs "
-      << (std::string(TechnologyName(n.prerequisite)).empty()
-              ? SkillName(n.prerequisite)
-              : TechnologyName(n.prerequisite));
+  out << tr("Requires") << ": "
+      << tr(std::string(TechnologyName(n.prerequisite)).empty()
+                ? SkillName(n.prerequisite)
+                : TechnologyName(n.prerequisite));
   if (!n.second_prerequisite.empty()) {
-    out << " + " << SkillName(n.second_prerequisite);
+    out << " + " << tr(SkillName(n.second_prerequisite));
   }
   if (!FacilityAccess(
           save, save.strategy_mode ? save.home_city : CityAt(save, save.player),
           "school")) {
-    out << " · Requires a local or road-connected school";
+    out << " · " << tr("Requires a local or road-connected school");
   }
   return out.str();
 }

@@ -9,6 +9,8 @@ namespace frontier {
 struct SettingsPanel {
   Settings draft;
   int selection{};
+  int dragging{-1};
+  int binding_group{};
   int binding_row{};
   int binding_slot{};
   bool controls{};

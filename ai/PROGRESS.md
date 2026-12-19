@@ -1,5 +1,25 @@
 # 2026-12-19 — State strategy
 
+Redesigned founding, save selection, preferences, key bindings and resident chat. The archive uses a trait banner for unexplored worlds and keeps the full summary on F2. Language, Video, Interface, Audio and Controls share draft settings in the lobby and pause menu. The hidden `settings-flow` scenario changes three categories, selects State bindings, cancels capture and checks the unsaved draft. Resident chat uses the current town's landscape, roster portrait, parchment transcript and a busy indicator. Live replies still depend on the local model.
+
+The F1 manual now turns printed leaves in both directions over a recessed binding. The renderer caches two spreads only while reading. Hidden previews cover lobby screens, key bindings, resident chat and a mid-turn book frame. Added the English Knowledge map to the README.
+
+Added a six-language selector and partial interface translations in `content/interface.txt`. F1 opens a two-page field manual with a separate cover, illustrations and short translated guides. Ribbons emerge at different depths and move to the left as chapters pass. Page stacks indicate position, not persistent reading history. Removed the English text toggle.
+
+K opens a parchment graph with 35 illustrated seals in six rows, highlighted dependencies and a landscape panel for the selection. Smaller viewports retain panning. Summary tests check state node positions and one-to-one seal coverage.
+
+Published the short overview with four menu screenshots in 68e05bf. Added a remappable F1 field manual with keyboard chapter and page navigation. Added Geology and Mining to Knowledge and separate Geologist and Miner courses, assignments and practice. Tests cover missing specialists, interrupted attendance, saved lessons and full prerequisites. Paired, holdout, stress, industry and connected market outputs matched the physical-claim baseline byte for byte. Underground rooms remain deferred.
+
+Physical mine claims now occupy the town clearing. Added survey markers, surface workings, deep hoists, disused supports, tools, dust, ore carts and Locate. The hidden `--town-smoke mine` and `--town-smoke quarry` fixtures stage a deep shaft and a surface working. The off-camera scheduler test covers real terrain, a loaded save, full storage and single unloading. Regional surveys exercise every town across 30 seeds. Aggregate economy fixtures now tick mine travel between turn boundaries. See AUCTION_BENCH.md for the blocked-worker regression and matched rerun.
+
+Added paid deep mining, three local minerals, targeted surveys, recycling at attended forges, scrap freight, a steel intermediate, household salvage, wall and gate recovery, reserve advice and competitive port orders. `--panel-smoke mining` and `imports` cover the trade controls. `freight_tests --market-stress` tracks 40,000 turns with and without roads. All 24 CTest groups passed. See the mineral comparison in AUCTION_BENCH.md.
+
+Household specialty use renews demand. Resources shows the next issue date and morale bonus. Tests cover exclusive reservations, cancellation, preview, hunger, mid-turn reload, actual unloading and renewed bids. See AUCTION_BENCH.md for the late production constraint.
+
+Trade → Regional goods includes expandable staple quotes and exact revalidation. Independent towns compete for physical loads on accessible roads. Hidden `--panel-smoke market` displays a berry import. `freight_tests --market` compares six paired road fixtures through 10,000 turns.
+
+Independent budget responses include suspending idle additions, income-gated bridge credit and requests for roads or grants. Sponsored native passengers leave the source workforce and settle at the capital depot. Freight tests cover reload, war, insufficient housing and admission of the original NPC.
+
 Supply orders and regional offers expand individually by stable ID. The tender card separates the warehouse schedule, base ask, premium, security and access terms. Hidden `--panel-smoke supply` opens, folds and reopens a fixture order through the rendered control.
 
 State → Trade directly presents seven expandable headings including regional goods and supply orders. Tender terms, bids and supplier outcomes share the first heading. The ledger shows two 36-turn statements; Industry shows mill estimates and workshop activity. Added paid restarts and idle closure, plus bounded local maintenance in municipal quotes and settlement. Hidden fixtures: `orders`, `tender`, `award`, `ledger`, `industry`. See [matched repair experiments](AUCTION_BENCH.md#industry-and-local-repairs).

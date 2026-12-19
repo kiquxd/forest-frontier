@@ -8,6 +8,7 @@
 
 #include "adventure.hpp"
 #include "exchange.hpp"
+#include "mine_fixture.hpp"
 #include "nation.hpp"
 #include "strategy.hpp"
 
@@ -275,6 +276,8 @@ void Run(uint64_t seed, int turns, const std::string& mode) {
   Window window;
   const bool timed = Timed(mode);
   const bool campaign = mode == "campaign";
+  frontier::World mines(seed);
+  mines.SyncInfrastructure(s);
   for (int turn = 1; turn <= turns; ++turn) {
     const bool closing = turn % 120 == 12;
     const bool block_ship = mode == "land" && turn % 120 == 21;
@@ -339,6 +342,7 @@ void Run(uint64_t seed, int turns, const std::string& mode) {
     frontier::TickNation(s, 30);
     frontier::TickProduction(s, 30);
     s.turn_steps = 1;
+    frontier::RunMineTravel(mines, s);
     if (closing && !campaign) {
       if (timed) {
         const auto& house = s.exchange.houses[turn / 120 % 3];

@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "adventure.hpp"
+#include "exchange.hpp"
 #include "freight.hpp"
 #include "nation.hpp"
 #include "obsolete_save.hpp"
@@ -85,6 +86,71 @@ void Prepare(frontier::World& world, frontier::Save& save,
       chunk.animals.clear();
     }
   }
+}
+void RemoteMine(const std::filesystem::path& directory) {
+  frontier::Save save;
+  save.seed = 503;
+  frontier::World world(save.seed);
+  frontier::InitializeCampaign(save, false);
+  frontier::InitializeAdventure(save);
+  frontier::InitializeNation(save);
+  save.strategy_mode = true;
+  const int city = save.home_city;
+  world.SyncInfrastructure(save);
+  world.Request({6000, 6000}, 1);
+  frontier::WorkScheduler scheduler;
+  auto& d = save.exchange.accounts[city].deposit;
+  Check(frontier::ExchangeOrder(save, city, "field").ok, "Assign surveyor");
+  Check(!frontier::OrderResident(save, d.worker, "gather", 2).ok,
+        "Cannot double-book a surveyor");
+  auto recall = save;
+  Check(frontier::CancelResidentOrder(recall, d.worker).ok &&
+            recall.exchange.accounts[city].deposit.returning,
+        "Stop recalls a field worker");
+  const int good = d.target;
+  const auto site = d.sites[good - 6];
+  const frontier::Vec claim{site.x, site.y};
+  save.turn_steps = 300;
+  scheduler.Prepare(world, save);
+  Generated(world);
+  Check(!world.ActiveAt(claim) && !world.Clear(claim, save),
+        "Remote mine occupies land");
+  for (int turn = 0; turn < 7; ++turn) {
+    if (turn == 3) {
+      Check(d.remaining > 0 && frontier::ExchangeOrder(save, city, "field").ok,
+            "Open surface mine");
+    }
+    save.turn_steps = 300;
+    for (int tick = 0; tick < 300; ++tick) {
+      Step(world, save, scheduler);
+    }
+    save.turn_steps = 1;
+    frontier::FinishExchange(save);
+    ++save.turn;
+    save.turn_steps = 0;
+  }
+  Check(d.load == 3 && d.steps == 1, "Ore on the cart before unloading");
+  const int stock = save.stocks[city][good];
+  const auto path = directory / "ore.json";
+  frontier::WriteSave(path, save);
+  auto restored = frontier::LoadSave(path);
+  frontier::WorkScheduler resumed;
+  restored.turn_steps = 300;
+  restored.stocks[city][good] = 1000000;
+  for (int tick = 0; tick < 300; ++tick) {
+    Step(world, restored, resumed);
+  }
+  auto& field = restored.exchange.accounts[city].deposit;
+  Check(field.load == 3 && restored.stocks[city][good] == 1000000,
+        "Full warehouse keeps the loaded cart");
+  restored.stocks[city][good] = stock;
+  for (int tick = 0; tick < 300; ++tick) {
+    Step(world, restored, resumed);
+  }
+  restored.turn_steps = 1;
+  frontier::FinishExchange(restored);
+  Check(!field.steps && !field.load && restored.stocks[city][good] == stock + 3,
+        "Unloaded once after reload");
 }
 void WorkOutsideView(const frontier::Save& initial) {
   auto save = initial;
@@ -366,6 +432,7 @@ int main(int argc, char** argv) {
     WorkOutsideView(initial);
     ScheduleAndPersistence(initial, directory);
     OffCameraFreight(initial, directory);
+    RemoteMine(directory);
     std::filesystem::remove_all(directory);
     std::cout << "service terrain, bounded event scheduling, off-camera "
                  "work/freight and persistence passed\n";

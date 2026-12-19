@@ -1,5 +1,78 @@
 # Auction access and wealth concentration — 2026-12-19
 
+## Physical road market
+
+### Physical mine claims and haulage
+
+Comparing the town-level model below with physical claims on the same six connected seeds. The market fixture keeps synthetic cart terrain, restores building collisions for miners and advances their movement in 0.1-second steps. Separate scheduler tests cover real service terrain and loading an ore cart from a save.
+
+| Turn | Delivered before / now | Short bills before / now |
+| ---: | ---: | ---: |
+| 100 | 31 / 31 | 0 / 0 |
+| 500 | 110 / 110 | 0 / 0 |
+| 1,000 | 205 / 205 | 1 / 1 |
+| 5,000 | 825 / 822 | 19 / 19 |
+| 10,000 | 1,468 / 1,456 | 58 / 59 |
+| 40,000 | 4,164 / 4,133 | 328 / 316 |
+
+All 4,133 shipments arrived by 40k, including 808 scrap loads. No low-food observations in the connected sample. At 10k seed 42 had one additional short bill. At 40k the largest delivery decreases were 407 to 381 on 742019 and 574 to 557 on 90321. These are intercity shipments, not mine cart trips.
+
+The first fine-grid implementation left miners blocked. A survey in town 11 on 100002 reproduced a repeated blocked step. Anchor the grid on the worker, test edge midpoints and enforce city bounds during search. The regional test now exercises a survey and extraction in every town on all 30 seeds. Roadless 10k hungry town-days fell from 14,142 in the failed implementation to the original 16. Short bills and defaults matched the town-level baseline at 10k (12,571 / 71) and 40k (12,163 / 15). Zero-cash days were 438,110 and 426,755 respectively. Global money and external flows reconciled.
+
+### Mining, steel and secondary materials
+
+Six seeds, same three towns and two fixture roads as below. `freight_tests --market-stress` also runs the matched disconnected controls. The intermediate 10k runs delivered 362 loads with prospecting, 1,070 after staffed steel production and 1,487 with scrap trading. The final rules also include the short iron charge, port orders and reserve policy.
+
+| Turn | Delivered | Specialty | Scrap | Short bills without / with roads |
+| ---: | ---: | ---: | ---: | ---: |
+| 100 | 31 | 20 | 0 | 0 / 0 |
+| 500 | 110 | 93 | 6 | 0 / 0 |
+| 1,000 | 205 | 168 | 25 | 5 / 1 |
+| 5,000 | 825 | 644 | 146 | 34 / 19 |
+| 10,000 | 1,468 | 1,139 | 277 | 92 / 58 |
+| 40,000 | 4,164 | 3,281 | 815 | 436 / 328 |
+
+Specialty and scrap counts are dispatches. One wagon was still traveling at 10k; all had arrived at 40k. No low-food observations. At 10k the disconnected control on 42 rose from 49 to 50 short bills. The connected case improved from 43 to 25 on 42 and stayed at 33 on 814013. At 40k those two worlds still had 150 and 178 short bills respectively. Availability of minerals does not guarantee solvency.
+
+| Connected towns at 40k | Mined | Completed job inputs | Recovered | Remelting loss | Warehouse stock |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Iron | 783 | 3,655 | 2,720 | 544 | 136 |
+| Copper | 180 | 82 | 0 | 0 | 21 |
+| Crystal | 18 | 0 | 0 | 0 | 18 |
+| Steel | 0 | 1,673 | 1,355 | 271 | 24 |
+
+These are activity counters, not a material balance: starting stock, external flows, smelted steel, reserved inputs and products are separate. The fixture has no crystal-consuming craft. Global money and wagon counts are checked each turn.
+
+Roadless economy controls: across 30 worlds at 10k, short bills moved from 12,573 to 12,571 and zero-cash town-days from 438,274 to 438,154. Across six at 40k, short bills moved from 12,165 to 12,163, zero-cash town-days from 426,831 to 426,779 and awards from 1,672 to 1,682. Hungry town-days, home misses and defaults were unchanged at both horizons.
+
+### With household consumption
+
+Same paired scenario as below, cumulative counts across six connected worlds:
+
+| Turn | Delivered | Specialty loads | Partial bills before / after consumption |
+| ---: | ---: | ---: | ---: |
+| 100 | 31 | 20 | 0 / 0 |
+| 500 | 115 | 95 | 1 / 0 |
+| 1,000 | 196 | 156 | 5 / 1 |
+| 5,000 | 327 | 275 | 34 / 23 |
+| 10,000 | 346 | 293 | 91 / 76 |
+
+231 deliveries after turn 500 versus four previously. All loads arrived; no low-food observations. Partial bills on 42 fell from 48 to 43 and on 814013 from 43 to 33. The other four seeds still had none. Only 19 deliveries after turn 5,000. At turn 10,000 all sampled towns had zero imported pieces. In each world town 3 retained one native piece, below the export threshold. Its next job lacked two iron in five worlds or one steel on 12233. These snapshots identify a production constraint, not a complete explanation of the slowdown.
+
+### Before household consumption
+
+`freight_tests --market` compares the same six seeds with and without two fixture roads linking towns 0, 1 and 3. It advances real cart ticks on synthetic terrain, checks money and cart counts each turn, and counts partial bills in those three towns. No player grant or migration acceptance is simulated. The separate campaign, paired, holdout and stress outputs matched their roadless baselines byte for byte.
+
+| Turn | Delivered | Specialty loads | Partial bills without / with roads |
+| ---: | ---: | ---: | ---: |
+| 100 | 30 | 19 | 0 / 0 |
+| 500 | 55 | 44 | 0 / 1 |
+| 1,000 | 56 | 45 | 5 / 5 |
+| 5,000 | 58 | 47 | 34 / 34 |
+| 10,000 | 59 | 47 | 91 / 91 |
+
+All 59 loads arrived. Seed 42 moved from 49 partial bills to 48; 814013 moved from 42 to 43. The other four had none. No low-food observations at the fixture threshold. Only four additional deliveries after turn 500: these runs do not establish sustainable demand. A stricter per-piece prior-surplus cap reduced traffic to 18 loads without improving aggregate bill counts.
+
 ## Industry and local repairs
 
 Matched campaign runs, 30 worlds at 10k and six at 40k. Partial bills are town billing events. Leader share is the mean of each world's largest town share.

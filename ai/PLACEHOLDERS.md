@@ -33,7 +33,7 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [README
 
 - Workshop attendance is checked within 112 units. Building upkeep covers workshops, but there are no shifts, local warehouse runners, productivity bonuses for artisans or separate running costs per job.
 - Resident orders remain local to explored home-town land, with terrain loaded independently of the camera. Low/Normal/High work priority breaks equal-deadline work ties only; automatic task selection, other rare-material mining, underwater work, cross-border hiring and specialized scholar/engineer output remain absent.
-- Governors can order inputs from eligible direct neighbors. Other supply routes and finished-product distribution remain manual. Independent craft targets two copies of the local specialty; rulers choose among four objectives without multi-stage production or market monopolies.
+- Governors can order inputs from eligible direct neighbors. Owned-town distribution remains manual outside approved orders. Independent craft targets two copies of the local specialty; only steelworking towns plan an intermediate steel batch. No general production chains or market monopolies.
 
 ## Trade, rare resources and town economy
 
@@ -41,11 +41,12 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [README
 - Road carts lack drivers, animal care, wear, traffic queues, interception, losses and automatic rerouting. Chartered wagons wait through blockages and cannot be recalled.
 - Foreign towns allocate labor and can invest in a sawmill every eighth turn until built. This is a town modifier, not a staffed physical workshop.
 - The ledger keeps two complete statements. Timber sales mix hand-cut and mill output. Mill payback assumes extra buyers at recent prices and excludes construction materials. Workshop activity and charges do not establish profit per building.
-- Independent buyers use direct roads for food and missing craft inputs. Regional exports remain abstract; there is no general foreign market matching.
+- Road matching covers four staples, sorted scrap and surplus local specialties. Only consumed regional pieces yield scrap. Household use is town-wide, without individual wallets or durable belongings. Regional exports remain abstract; there are no standing caravan contracts or trading companies.
+- Crisis migration covers non-ruling, non-artisan natives traveling to the player capital with sponsorship. No independent resettlement between foreign towns or household migration.
 - Rare specialist orders still omit production inputs.
 - Building upkeep transfers money to the regional fund. Shortfalls affect morale without persistent debt or structural decay. No wages, taxes or redistribution guarantee town liquidity.
-- Outside demand uses three finite firms, one rotating tender and pooled port wages. Tables measure cash only; lot sizes are fixed. Missed sales estimate foregone revenue less wages, not net profit. Supplier priority covers kits or a rebate only. Independent imports cover kits only. No concurrent competing buyers, individual overseas households, firm replacement after insolvency, negotiated bids beyond price, intercity banking or customizable loan schedules. Town accounts group miscellaneous transfers as a net amount. Long-run wealth concentration and declining external liquidity remain unresolved.
-- Surveys assign an existing artisan to a town-level deposit. There are no map-scale seams, geological sampling errors, mine buildings, specialist geologist careers or refining chains for new metals.
+- Outside demand uses three finite firms, one rotating tender and pooled wages. Tables measure cash only; lots are fixed. Missed sales estimate revenue less wages, not net profit. Supplier priority covers kits or a rebate only. Port orders model capacity, wages and delivery time, not overseas mines, input stocks or physical ships. No individual overseas households, firm replacement, negotiated bids beyond price, intercity banking or customizable loan schedules. Accounts group miscellaneous transfers. Long-run wealth concentration and external liquidity remain unresolved.
+- Geologists survey fixed claims in the town clearing. Miners build, maintain and haul. Both professions have school courses and separate practice. There are no underground rooms, manual claim placement or claim removal. Deep output is renewable at a cost. Reserve forecasts use completed workshop inputs only, excluding exports and future orders.
 - General trading lacks a complete market for crafted weapons and clothing. Owned-city road carts carry resource goods or one warehouse-product type per trip, including weapons, clothes, tools, supplies and vessel ownership copies; mixed cargo, physical independent vessels and autonomous equipment procurement remain absent.
 
 ## Diplomacy and relations between settlements
@@ -59,13 +60,13 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [README
 ## City construction, walls and interiors
 
 - Houses lack households and walkable interiors. Building animations are decorative; crafting separately checks real staff, construction does not.
-- Walls and the optional eastern gate follow a predefined ring; free placement, layout editing and gate relocation remain absent. Gates open/close with shared collision/sight rules; residents and carts block unsafe closing. Owned wall/gate segments can be repaired proportionally, dismantled without refund and rebuilt.
+- Walls and the optional eastern gate follow a predefined ring; free placement, layout editing and gate relocation remain absent. Gates use shared collision and sight rules. Dismantling a wall or gate with at least 200 HP returns four wood and one stone. Houses and workshops cannot be dismantled for salvage.
 - New houses and facilities support manual placement within circular town limits. Town founding, relocation, cancellation after payment and upgrades beyond one house extension are unavailable.
 - Wall damage supports local encounters, without a complete siege/destruction and rebuilding simulation.
 
 ## NPC behavior and services
 
-- Independent artisans stay at their workshops. Other foreign locals wander near home. There are no daily schedules, commuting or work animations tied to production.
+- Independent artisans travel for mine work and otherwise stay at their workshops. Other foreign locals wander near home. There are no general daily schedules or workshop commutes.
 - Movement updates are proximity-limited; distant foreign NPCs do not receive a full behavior simulation.
 - Individual relationship memory, changing personal stories and reactions to ongoing world events are absent.
 - Residents generally expose town services rather than fully separate personal shops, teachers and service economies.
@@ -126,7 +127,7 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [README
 - Six deterministic land climates (woodland, meadow, steppe, marsh, highlands, tundra), coast and ocean have matching atlas/world palettes; woodland wood, meadow berries, marsh reeds and highland stone/ore gather 20% faster. Lakes and coastline still use predefined large-scale shapes; continent generation and biome-specific resource distribution are absent.
 - Settlements occupy a finite seeded region around fixed landmarks. Distant exploration generates terrain, not an endlessly expanding settlement network.
 - Player roads/bridges are explicitly plotted complete routes, without maintenance, traffic capacity or territorial right-of-way negotiations. Local town paths remain generated scenery; inter-town roads are not generated automatically.
-- Wild harvested sites stay depleted. Exact planting orders fetch two wood and two berries physically, then plant once at an explored clear home-town site; repeat work chooses sites automatically. Owned plots can be removed without refund. Soil fertility and renewable mineral extraction remain absent; warehouse-funded management plots are still abstract timers.
+- Wild harvested sites stay depleted. Exact planting orders fetch two wood and two berries physically, then plant once at an explored clear home-town site; repeat work chooses sites automatically. Owned plots can be removed without refund. Soil fertility is absent; warehouse-funded management plots are still abstract timers.
 - Animals wander/flee locally, without breeding, food chains or persistent population simulation.
 - Local daily disruptions and seasonal yields do not simulate moving weather fronts, visual weather or a day/night cycle. Shipwrecks affect only express charters on straight northern export lanes. Dock access is abstract; no custom sea routes, port-to-port freight or reusable merchant fleets. Terrain is flat, without caves, elevation or physical geology.
 
@@ -147,6 +148,8 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [README
 - Audio provides three synthesized music loops with 1.5-second crossfades and event/ambient effects with independent volume controls and distance/pan for nearby hits, wolves and fires; a larger soundtrack and a full ambient mixing system are not implemented.
 
 ## Menus, controls and save management
+
+- Localization is partial. Main menus, settings, core map controls, State navigation and the Knowledge tree have translations. All 14 chapters have short translated guides; the full manual remains in English. Detailed management rows, event reports, many orders, item descriptions and dialogue still use English.
 
 - Towns stores one pending letter per sender. Trust follows town contracts, without a separate personal grudge model or comprehensive bilateral diplomatic history.
 

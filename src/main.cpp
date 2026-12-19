@@ -31,6 +31,7 @@
 #include "atlas_notes.hpp"
 #include "construction.hpp"
 #include "dialogue.hpp"
+#include "exchange.hpp"
 #include "freight.hpp"
 #include "gameplay.hpp"
 #include "input.hpp"
@@ -98,6 +99,7 @@ struct Options {
   bool strategy_smoke = false;
   bool battle_smoke = false;
   int panel_smoke = 0;
+  std::string panel_preview;
   int state_tab_smoke = -1;
   bool exchange_smoke = false;
   bool imports_smoke = false;
@@ -142,8 +144,9 @@ Options Parse(int argc, char** argv) {
     } else if (arg == "--town-smoke") {
       options.hidden = true;
       options.town_smoke = value();
-      if (options.town_smoke != "preview" && options.town_smoke != "site") {
-        throw std::runtime_error("Choose preview or site");
+      if (options.town_smoke != "preview" && options.town_smoke != "site" &&
+          options.town_smoke != "mine" && options.town_smoke != "quarry") {
+        throw std::runtime_error("Choose preview, site, quarry or mine");
       }
     } else if (arg == "--panel-smoke") {
       const auto panel = value();
@@ -156,7 +159,8 @@ Options Parse(int argc, char** argv) {
       } else if (panel == "exchange" || panel == "imports" ||
                  panel == "tender" || panel == "priority" ||
                  panel == "gazette" || panel == "industry" ||
-                 panel == "ledger" || panel == "award" || panel == "supply") {
+                 panel == "ledger" || panel == "award" || panel == "supply" ||
+                 panel == "market" || panel == "mining") {
         options.exchange_smoke = true;
         options.news_smoke = panel;
         options.imports_smoke = panel == "imports";
@@ -165,27 +169,39 @@ Options Parse(int argc, char** argv) {
         options.state_tab_smoke = 4;
       } else if (panel == "foreign" || panel == "directives") {
         options.state_tab_smoke = 5;
-      } else if (panel != "shortcuts" && panel != "council" &&
-                 panel != "home" && panel != "continue" && panel != "pause") {
+      } else if (panel == "chat" || panel == "turning" ||
+                 panel == "settings-flow") {
+        options.panel_preview = panel;
+      } else if (panel != "cover" && panel != "knowledge" &&
+                 panel != "manual" && panel != "shortcuts" &&
+                 panel != "council" && panel != "home" && panel != "continue" &&
+                 panel != "pause" && panel != "language") {
         throw std::runtime_error(
             "Choose a State tab, exchange, gazette, award, ledger, industry, "
-            "imports, tender, supply, priority, foreign, "
-            "directives, home, "
+            "imports, tender, supply, market, mining, priority, foreign, "
+            "directives, manual, turning, cover, knowledge, language, "
+            "settings-flow, chat, "
+            "home, "
             "continue, pause, "
             "council or "
             "shortcuts");
       }
       options.hidden = true;
-      options.panel_smoke = panel == "resources"    ? 1
-                            : panel == "production" ? 2
-                            : panel == "council"    ? 5
-                            : panel == "shortcuts"  ? 3
-                            : panel == "pause"      ? 6
-                            : panel == "home"       ? 7
-                            : panel == "continue"   ? 8
-                            : panel == "foreign"    ? 9
-                            : panel == "directives" ? 10
-                                                    : 4;
+      options.panel_smoke = panel == "resources"                      ? 1
+                            : panel == "production"                   ? 2
+                            : panel == "council"                      ? 5
+                            : panel == "shortcuts" || panel == "chat" ? 3
+                            : panel == "pause"                        ? 6
+                            : panel == "home"                         ? 7
+                            : panel == "continue"                     ? 8
+                            : panel == "foreign"                      ? 9
+                            : panel == "directives"                   ? 10
+                            : panel == "manual" || panel == "turning" ? 11
+                            : panel == "knowledge"                    ? 12
+                            : panel == "cover"                        ? 13
+                            : panel == "language" || panel == "settings-flow"
+                                ? 14
+                                : 4;
     } else if (arg == "--battle-smoke") {
       options.hidden = true;
       options.battle_smoke = true;
@@ -249,7 +265,11 @@ Options Parse(int argc, char** argv) {
              "  [--town-smoke preview|site] (hidden town building workflow)\n"
              "  [--panel-smoke "
              "residents|resources|production|projects|orders|towns|growth|"
-             "history|shortcuts|council|pause|home|continue|foreign] (hidden "
+             "history|shortcuts|chat|manual|turning|cover|knowledge|language|"
+             "council|pause|"
+             "settings-flow|home|continue|"
+             "foreign] "
+             "(hidden "
              "panel)\n"
              "  [--battle-smoke] (hidden guard and wolf encounter)\n"
              "  [--benchmark SECONDS] (temporary strategy render sample)\n";
@@ -269,13 +289,17 @@ Options Parse(int argc, char** argv) {
                         (options.panel_smoke != 0) +
                         !options.town_smoke.empty();
   if (scenarios) {
-    options.frames = !options.town_smoke.empty()
-                         ? (options.town_smoke == "preview" ? 60 : 135)
-                     : options.panel_smoke == 3 ? 74
-                     : options.panel_smoke      ? 40
-                     : options.battle_smoke     ? 360
-                                                : 174;
-    options.seed = 742019;
+    options.frames =
+        !options.town_smoke.empty()
+            ? (options.town_smoke == "preview" ? 60 : 135)
+        : options.panel_preview == "chat"                                 ? 26
+        : options.panel_preview == "settings-flow"                        ? 78
+        : options.panel_smoke == 11 && options.panel_preview != "turning" ? 64
+        : options.panel_smoke == 3                                        ? 74
+        : options.panel_smoke                                             ? 40
+        : options.battle_smoke                                            ? 360
+                                                                          : 174;
+    options.seed = options.town_smoke == "mine" ? 503 : 742019;
     options.seed_explicit = true;
     if (options.benchmark_seconds > 0 || scenarios > 1) {
       throw std::runtime_error(
@@ -283,7 +307,8 @@ Options Parse(int argc, char** argv) {
     }
   }
   if (options.hidden) {
-    if (options.fullscreen || options.frames <= 0 || !options.preview.empty()) {
+    if (options.fullscreen || options.frames <= 0 ||
+        (scenarios && !options.preview.empty())) {
       throw std::runtime_error(
           "--hidden requires --frames N and windowed gameplay");
     }
@@ -303,11 +328,11 @@ Options Parse(int argc, char** argv) {
     throw std::runtime_error("Invalid spawn");
   }
   const std::vector<std::string> previews = {
-      "menu",   "newgame",   "saves",     "settings",   "quests",
-      "skills", "clothes",   "residents", "houses",     "craft",
-      "trade",  "city",      "map",       "talk",       "ruler",
-      "ship",   "submarine", "weapons",   "combat",     "raft",
-      "canoe",  "skiff",     "cutter",    "brigantine", "flagship"};
+      "menu",       "newgame", "saves",     "settings", "controls", "quests",
+      "skills",     "clothes", "residents", "houses",   "craft",    "trade",
+      "city",       "map",     "talk",      "ruler",    "ship",     "submarine",
+      "weapons",    "combat",  "raft",      "canoe",    "skiff",    "cutter",
+      "brigantine", "flagship"};
   if (!options.preview.empty() &&
       std::find(previews.begin(), previews.end(), options.preview) ==
           previews.end()) {
@@ -593,6 +618,17 @@ void PrepareSkirmish(frontier::World& world, frontier::Save& save,
   }
   throw std::runtime_error("No clear test lane for the guard");
 }
+void ConfigureWindow(bool hidden) {
+  unsigned flags = FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_ALWAYS_RUN;
+  if (hidden) {
+    flags |= FLAG_WINDOW_HIDDEN | FLAG_WINDOW_UNFOCUSED;
+#ifdef FRONTIER_BUNDLED_COCOA
+    // Suppress Dock activation before GLFW initializes AppKit.
+    glfwInitHint(GLFW_COCOA_MENUBAR, GLFW_FALSE);
+#endif
+  }
+  SetConfigFlags(flags);
+}
 int Play(const Options& options) {
   frontier::Perf perf(options.log_dir);
   if (options.benchmark_gameplay || options.benchmark_expedition ||
@@ -622,15 +658,7 @@ int Play(const Options& options) {
   if (!IsWindowReady()) {
     SetTraceLogLevel(LOG_INFO);
     SetTraceLogCallback(StartupTrace);
-    unsigned flags = FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_ALWAYS_RUN;
-    if (options.hidden) {
-      flags |= FLAG_WINDOW_HIDDEN | FLAG_WINDOW_UNFOCUSED;
-#ifdef FRONTIER_BUNDLED_COCOA
-      // Suppress Dock activation before GLFW initializes AppKit.
-      glfwInitHint(GLFW_COCOA_MENUBAR, GLFW_FALSE);
-#endif
-    }
-    SetConfigFlags(flags);
+    ConfigureWindow(options.hidden);
     InitWindow(options.width, options.height, "Forest Frontier");
     SetTraceLogLevel(LOG_WARNING);
     SetTraceLogCallback(nullptr);
@@ -844,7 +872,50 @@ int Play(const Options& options) {
     bool quit = false, saved_for_exit = false;
     auto production_updated = frontier::Clock::now();
     while (!quit && !WindowShouldClose()) {
-      if (!options.town_smoke.empty()) {
+      if (options.town_smoke == "mine" || options.town_smoke == "quarry") {
+        ui.discovered_towns.clear();
+        if (frame_count == 10) {
+          const int city = save.home_city;
+          auto& d = save.exchange.accounts[city].deposit;
+          if (!frontier::ExchangeOrder(save, city, "field").ok) {
+            throw std::runtime_error("Mine fixture needs a surveyor");
+          }
+          auto& site = d.sites[d.target - 6];
+          const bool deep = options.town_smoke == "mine";
+          d.remaining = deep ? 0 : 6;
+          site.built = true;
+          d.shaft[d.target - 6] = deep;
+          for (int y = -9; y <= 9; ++y) {
+            for (int x = -9; x <= 9; ++x) {
+              save.explored.insert({x, y});
+            }
+          }
+        }
+        if (frame_count == 105) {
+          // Start the smoke approach from the camera-facing side so the
+          // headframe does not hide the miner's tool animation.
+          const auto& field = save.exchange.accounts[save.home_city].deposit;
+          const auto& site = field.sites[field.target - 6];
+          auto* worker = frontier::GetCitizen(save, field.worker);
+          for (auto offset : {frontier::Vec{-16, 80}, frontier::Vec{80, -16},
+                              frontier::Vec{24, 80}}) {
+            const auto start = frontier::Vec{site.x, site.y} + offset;
+            if (worker && world.Clear(start, save)) {
+              worker->position = start;
+              if (worker->npc == save.controlled_npc) {
+                frontier::RefreshControlled(save);
+              }
+              break;
+            }
+          }
+          frontier::ApproveTowns(save, false);
+          if (!frontier::BeginStrategyTurn(save, &world, [](const auto&, int) {
+                 return frontier::DayConditions{};
+               }).ok) {
+            throw std::runtime_error("Could not begin the mine shift");
+          }
+        }
+      } else if (!options.town_smoke.empty()) {
         TownSmokeInput(frame_count, world, save, ui, camera);
       }
       if (options.panel_smoke == 3) {
@@ -854,9 +925,13 @@ int Play(const Options& options) {
         PlayAutomationEvent(
             {0,
              frame_count == 20 ? 2u : 1u,
-             {options.panel_smoke == 1   ? KEY_Y
-              : options.panel_smoke == 2 ? KEY_C
-              : options.panel_smoke == 6 ? KEY_ESCAPE
+             {options.panel_smoke == 1    ? KEY_Y
+              : options.panel_smoke == 2  ? KEY_C
+              : options.panel_smoke == 6  ? KEY_ESCAPE
+              : options.panel_smoke == 11 ? KEY_F1
+              : options.panel_smoke == 12 ? KEY_K
+              : options.panel_smoke == 13 ? KEY_F1
+              : options.panel_smoke == 14 ? KEY_ESCAPE
               : (options.panel_smoke == 4 || options.panel_smoke == 10) &&
                       options.state_tab_smoke == 5
                   ? KEY_SPACE
@@ -886,6 +961,13 @@ int Play(const Options& options) {
                             : panel == "industry"                       ? 2
                             : panel == "imports" || panel == "priority" ? 3
                                                                         : -1;
+          if (panel == "mining") {
+            ui.news_article = 4;
+            ui.gov_city = save.home_city;
+            auto& field = save.exchange.accounts[save.home_city].deposit;
+            field.remaining = 0;
+            save.city_products[save.home_city]["scrap:6"] = 6;
+          }
           if (panel == "supply") {
             ui.news_article = 6;
             ui.board_local = true;
@@ -945,6 +1027,8 @@ int Play(const Options& options) {
         }
         if (options.imports_smoke) {
           ui.gov_page = 0;
+          ui.expanded_offer =
+              "offer:port:" + std::to_string(save.home_city) + ":import6";
           for (auto& house : save.exchange.houses) {
             house.kits = 1;
             house.manufactured = 1;
@@ -952,8 +1036,28 @@ int Play(const Options& options) {
             save.exchange.port_wages += 2;
           }
         }
-        const int partner = save.home_city == 2 ? 3 : 2;
+        const int partner = options.news_smoke == "market"
+                                ? (save.home_city == 0 ? 1 : 0)
+                            : save.home_city == 2 ? 3
+                                                  : 2;
         save.relations[partner] = {50, frontier::Treaty::kPeace, true};
+        if (options.news_smoke == "market") {
+          ui.news_article = 5;
+          ui.gov_city = save.home_city;
+          save.owners[partner] = partner + 1;
+          save.stocks[partner][2] = 100;
+          save.stocks[save.home_city][2] = save.stocks[save.home_city][4] = 0;
+          const auto start = frontier::Settlements()[partner].pos;
+          const auto finish = frontier::Settlements()[save.home_city].pos;
+          save.roads.push_back({partner, save.home_city, {start, finish}});
+          for (int i = 0; i <= 1000; ++i) {
+            save.explored.insert(
+                frontier::MapCell(start + (finish - start) * (i / 1000.f)));
+          }
+          ui.expanded_offer =
+              "offer:specialty:" + std::to_string(save.home_city) + ":" +
+              std::to_string(partner) + ":in:2";
+        }
       }
       if (options.news_smoke == "supply" && frame_count >= 27 &&
           frame_count <= 34) {
@@ -1035,6 +1139,49 @@ int Play(const Options& options) {
             throw std::runtime_error("Compact roster selection failed");
           }
         }
+      }
+      if (options.panel_smoke == 14 && frame_count >= 24 && frame_count <= 27) {
+        PlayAutomationEvent({0,
+                             frame_count % 2 ? 1u : 2u,
+                             {frame_count < 26 ? KEY_UP : KEY_ENTER}});
+      }
+      if (options.panel_preview == "settings-flow" && frame_count >= 30) {
+        // Change only the draft; capture and cancel a State binding, then
+        // return to Audio. Never apply window changes or write preferences.
+        constexpr std::array keys = {
+            KEY_PAGE_DOWN, KEY_DOWN,   KEY_RIGHT, KEY_PAGE_DOWN, KEY_RIGHT,
+            KEY_PAGE_DOWN, KEY_DOWN,   KEY_RIGHT, KEY_PAGE_DOWN, KEY_ENTER,
+            KEY_TAB,       KEY_TAB,    KEY_ENTER, KEY_ENTER,     KEY_ESCAPE,
+            KEY_ESCAPE,    KEY_PAGE_UP};
+        const int index = (frame_count - 30) / 2;
+        if (frame_count == 58 &&
+            (!settings_panel.capturing || settings_panel.binding_group != 1)) {
+          throw std::runtime_error("State key capture did not start");
+        }
+        if (frame_count == 60 &&
+            (settings_panel.capturing || !settings_panel.controls)) {
+          throw std::runtime_error("Cancel must only leave key capture");
+        }
+        if (index < static_cast<int>(keys.size())) {
+          PlayAutomationEvent({0, frame_count % 2 ? 1u : 2u, {keys[index]}});
+        }
+      }
+      if (options.panel_smoke == 13 &&
+          (frame_count == 24 || frame_count == 25)) {
+        PlayAutomationEvent({0, frame_count == 24 ? 2u : 1u, {KEY_LEFT}});
+      }
+      if (options.panel_smoke == 11 &&
+          (frame_count == 24 || frame_count == 25)) {
+        PlayAutomationEvent({0, frame_count == 24 ? 2u : 1u, {KEY_SPACE}});
+      }
+      if (options.panel_smoke == 11 && frame_count >= 26 && frame_count < 34) {
+        PlayAutomationEvent({0, frame_count % 2 ? 1u : 2u, {KEY_DOWN}});
+      }
+      if (options.panel_smoke == 11 && options.panel_preview.empty() &&
+          frame_count >= 34 && frame_count < 38) {
+        PlayAutomationEvent({0,
+                             frame_count % 2 ? 1u : 2u,
+                             {frame_count < 36 ? KEY_DOWN : KEY_UP}});
       }
       const double now = frontier::ElapsedMilliseconds(session_start) / 1000;
       float dt = std::clamp(GetFrameTime(), .00001f, .05f);
@@ -1118,6 +1265,34 @@ int Play(const Options& options) {
               completed.generation_ms > 0
                   ? completed.output_tokens * 1000 / completed.generation_ms
                   : 0}});
+      }
+      // The book owns the whole input frame, including the key that closes it.
+      const bool book_key =
+          frontier::ActionPressed(frontier::InputAction::kManual);
+      if (ui.manual_open ||
+          (book_key && save.strategy_mode && !save.turn_steps &&
+           !ui.Blocked() && ui.build_kind.empty() && !ui.shortcuts_open)) {
+        const bool close = ui.manual_open && (book_key || frontier::MenuBack());
+        ui.manual_open = true;
+        frontier::BeginUiNavigation(ui.book_cover ? "book-cover" : "manual");
+        BeginDrawing();
+        renderer.DrawManual(ui);
+        frontier::EndUiNavigation();
+        EndDrawing();
+        if (close) {
+          ui.manual_open = false;
+        }
+        if (!ui.manual_open) {
+          renderer.CloseManual();
+        }
+        last_presentation = frontier::Clock::now();
+        ++frame_count;
+        if ((options.frames > 0 && frame_count >= options.frames) ||
+            (options.benchmark_seconds > 0 &&
+             now >= options.benchmark_seconds)) {
+          quit = true;
+        }
+        continue;
       }
       // One choice per hold. Never capture Option during text entry or when
       // the player has explicitly bound that modifier to another action.
@@ -1602,6 +1777,14 @@ int Play(const Options& options) {
       BeginDrawing();
       ClearBackground(save.submerged ? Color{12, 28, 39, 255}
                                      : Color{41, 58, 42, 255});
+      if ((options.town_smoke == "mine" || options.town_smoke == "quarry") &&
+          frame_count >= 10) {
+        auto& d = save.exchange.accounts[save.home_city].deposit;
+        const auto& site = d.sites[d.target - 6];
+        auto pos = frontier::Project({site.x, site.y});
+        camera.target = {pos.x, pos.y - 22};
+        camera.zoom = 3;
+      }
       BeginMode2D(camera);
       ui.visible = renderer.DrawWorld(world, save, game, camera, now,
                                       static_cast<float>(sim_accumulator / .1),
@@ -1656,7 +1839,9 @@ int Play(const Options& options) {
       }
     }
     if (options.panel_smoke == 3 &&
-        (!ui.shortcuts_open || save.turn_steps || save.turn)) {
+        ((options.panel_preview == "chat" ? !ui.npc_chat
+                                          : !ui.shortcuts_open) ||
+         save.turn_steps || save.turn)) {
       throw std::runtime_error("Shortcut guide not visible in planning");
     }
     if (options.panel_smoke == 5 &&
@@ -1670,7 +1855,33 @@ int Play(const Options& options) {
     if (options.panel_smoke == 6 && !ui.paused) {
       throw std::runtime_error("Escape did not pause the game");
     }
+    if (options.panel_smoke == 11 &&
+        (!ui.manual_open || ui.chapter != 4 || save.turn || save.turn_steps ||
+         ui.government)) {
+      throw std::runtime_error("Manual must capture planning input");
+    }
+    if (options.panel_smoke == 12 &&
+        (!ui.progression || save.turn || save.turn_steps)) {
+      throw std::runtime_error("Knowledge panel did not open");
+    }
+    if (options.panel_smoke == 13 &&
+        (!ui.manual_open || !ui.book_cover || save.turn || save.turn_steps)) {
+      throw std::runtime_error("Book cover did not open");
+    }
+    if (options.panel_smoke == 14 &&
+        (!ui.settings_open || !ui.paused || save.turn_steps)) {
+      throw std::runtime_error("Language settings did not open");
+    }
+    if (options.panel_preview == "settings-flow" &&
+        (settings_panel.controls || settings_panel.selection != 9 ||
+         settings_panel.draft.width == live_settings.width ||
+         settings_panel.draft.text_scale == live_settings.text_scale ||
+         settings_panel.draft.music_volume == live_settings.music_volume)) {
+      throw std::runtime_error("Settings category navigation lost the draft");
+    }
     if (options.panel_smoke && options.panel_smoke != 3 &&
+        options.panel_smoke != 14 && options.panel_smoke != 12 &&
+        options.panel_smoke != 13 && options.panel_smoke != 11 &&
         options.panel_smoke != 6 &&
         (!ui.government ||
          ui.gov_tab !=
@@ -1742,11 +1953,15 @@ int main(int argc, char** argv) {
     auto options = Parse(argc, argv);
     const bool menu_preview =
         options.preview == "menu" || options.preview == "newgame" ||
-        options.preview == "saves" || options.preview == "settings";
+        options.preview == "saves" || options.preview == "settings" ||
+        options.preview == "controls";
     const bool use_menu = menu_preview || (options.frames == 0 &&
                                            options.benchmark_seconds == 0 &&
                                            options.preview.empty());
     if (!use_menu) {
+      auto preview = frontier::ActiveSettings();
+      preview.language = frontier::LoadSettings(options.settings_path).language;
+      frontier::SetActiveSettings(preview);
       int result = Play(options);
       CloseWindow();
       return result;
@@ -1766,7 +1981,7 @@ int main(int argc, char** argv) {
     }
     SetTraceLogLevel(LOG_INFO);
     SetTraceLogCallback(StartupTrace);
-    SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_ALWAYS_RUN);
+    ConfigureWindow(options.hidden);
     InitWindow(settings.width, settings.height, "Forest Frontier");
     SetTraceLogLevel(LOG_WARNING);
     SetTraceLogCallback(nullptr);

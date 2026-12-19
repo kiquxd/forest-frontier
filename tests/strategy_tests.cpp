@@ -17,6 +17,7 @@
 #include "exchange.hpp"
 #include "json.hpp"
 #include "management_actions.hpp"
+#include "mine_fixture.hpp"
 #include "nation.hpp"
 #include "obsolete_save.hpp"
 #include "politics.hpp"
@@ -129,12 +130,24 @@ void Terrain(frontier::World& world) {
   }
   world.Request({90, 90}, 1);
 }
+void AdvanceReady(frontier::World& world, frontier::Save& save,
+                  frontier::Gameplay& game, size_t budget) {
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  // The local fixture is ready, but remote claims can request real terrain.
+  const int steps = save.turn_steps;
+  while (!frontier::AdvanceStrategyTurn(world, save, game, budget)) {
+    Check(
+        save.turn_steps == steps && std::chrono::steady_clock::now() < deadline,
+        "Waiting for service terrain must not spend turn steps or deadlock");
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+}
 void Finish(frontier::World& world, frontier::Save& save,
             frontier::Gameplay& game, size_t budget = 8) {
   int calls = 0;
   while (save.turn_steps > 0 && calls++ < 1000) {
-    Check(frontier::AdvanceStrategyTurn(world, save, game, budget),
-          "Prepared CPU fixture never waits for terrain");
+    AdvanceReady(world, save, game, budget);
   }
   Check(save.turn_steps == 0, "Turn resolution remains bounded");
 }
@@ -164,7 +177,7 @@ void Chronicle(frontier::World& world, frontier::Save save,
       Check(frontier::BeginStrategyTurn(campaign, nullptr, TestDay).ok,
             "Begin long campaign turn");
       if (reload && i % 19 == 0) {
-        frontier::AdvanceStrategyTurn(world, campaign, game, 11);
+        AdvanceReady(world, campaign, game, 11);
         frontier::WriteSave(path, campaign);
         campaign = frontier::LoadSave(path);
       }
@@ -193,6 +206,42 @@ void Letters(frontier::Save save, const std::filesystem::path& directory) {
   const int home = save.home_city;
   const int town = 1;
   save.relations[town] = {45, frontier::Treaty::kPeace, true};
+  auto rescue = save;
+  rescue.turn = 36;
+  rescue.region_fund += rescue.treasury[town];
+  rescue.treasury[town] = 0;
+  rescue.cabinets[town].maintenance = frontier::BuildingCost(rescue, town);
+  frontier::FinishPolitics(rescue);
+  auto request = [&](const std::string& kind) {
+    for (const auto& offer : rescue.dispatches) {
+      if (offer.city == town && offer.kind == kind) {
+        return offer.id;
+      }
+    }
+    return uint64_t{};
+  };
+  const int purse = rescue.coins;
+  Check(frontier::AnswerDispatch(rescue, request("road"), "accept").ok &&
+            rescue.roads.empty() && rescue.coins == purse,
+        "Road negotiations never auto-build or charge");
+  rescue.turn = 69;
+  rescue.cabinets[town].maintenance = 0;
+  frontier::FinishPolitics(rescue);
+  const auto grant = request("grant");
+  Check(grant != 0, "Cash-poor neighbor requests its exact shortfall");
+  const auto grant_path = directory / "grant.json";
+  frontier::WriteSave(grant_path, rescue);
+  rescue = frontier::LoadSave(grant_path);
+  ++rescue.treasury[town];
+  Check(!frontier::AnswerDispatch(rescue, grant, "accept").ok,
+        "Revalidate a grant when the needy town earns money");
+  --rescue.treasury[town];
+  Check(frontier::AnswerDispatch(rescue, grant, "accept").ok &&
+            !frontier::AnswerDispatch(rescue, grant, "accept").ok &&
+            rescue.treasury[town] == frontier::BuildingCost(rescue, town) &&
+            rescue.coins == purse - rescue.treasury[town] &&
+            frontier::MoneySupply(rescue) == rescue.money_supply,
+        "A saved grant transfers state coins exactly once");
   save.stocks[home][2] = save.stocks[home][4] = 0;
   save.stocks[town][2] = save.stocks[town][4] = 0;
   save.city_tasks.clear();
@@ -734,6 +783,8 @@ void Balance(frontier::DayRoll roll, int turns = 1000, bool holdout = false) {
     const auto money = frontier::MoneySupply(save);
     const int count = static_cast<int>(save.stocks.size());
     const auto opening = frontier::BuildingCost(save, save.home_city);
+    frontier::World mines(seed);
+    mines.SyncInfrastructure(save);
     // The founding grant is a transfer from the home town, not a loss.
     auto balances = save.treasury;
     int shortages = 0;
@@ -763,6 +814,7 @@ void Balance(frontier::DayRoll roll, int turns = 1000, bool holdout = false) {
       frontier::ApproveTowns(save, false);
       Check(frontier::BeginStrategyTurn(save, nullptr, roll).ok,
             "Economy fixture plan approval");
+      frontier::RunMineTravel(mines, save);
       save.game_time += 30;
       frontier::TickNation(save, 30);
       frontier::TickProduction(save, 30);
@@ -926,7 +978,7 @@ void Turns(frontier::World& world, const frontier::Save& initial,
         "A single input cannot start two turns");
   Check(!frontier::OrderResidentAt(world, save, npc, "move", {210, 90}).ok,
         "Commands are locked while resolving a turn");
-  frontier::AdvanceStrategyTurn(world, save, game, 17);
+  AdvanceReady(world, save, game, 17);
   Check(save.stocks[1] == initial.stocks[1],
         "Partial turns grant no foreign production or market refill");
   Check(save.turn_steps == frontier::kStrategyTurnSteps - 17 && save.turn == 0,
@@ -1085,9 +1137,7 @@ void GuardTactics(frontier::World& world, frontier::Save save) {
   frontier::Gameplay game;
   frontier::ApproveTowns(save, true);
   frontier::BeginStrategyTurn(save);
-  auto interval = [&]() {
-    frontier::AdvanceStrategyTurn(world, save, game, 14);
-  };
+  auto interval = [&]() { AdvanceReady(world, save, game, 14); };
   interval();
   auto spawn = [&](uint64_t id, float distance) {
     const frontier::Vec p = save.player + frontier::Vec{distance, 0};
@@ -1128,7 +1178,7 @@ void GuardTactics(frontier::World& world, frontier::Save save) {
         "A melee guard accepts an explicit target");
   frontier::Gameplay duel;
   frontier::BeginStrategyTurn(save);
-  frontier::AdvanceStrategyTurn(world, save, duel, 14);
+  AdvanceReady(world, save, duel, 14);
   enemies[0].pos = save.player + frontier::Vec{39, 0};
   enemies[1].pos = save.player + frontier::Vec{24, 0};
   enemies[1].windup = .4f;
@@ -1170,7 +1220,7 @@ void Voyage(frontier::World& world, frontier::Save save,
         "Storm holds the ship, course and cargo for the day");
   frontier::ApproveTowns(save, true);
   frontier::BeginStrategyTurn(save, nullptr, ClearDay);
-  frontier::AdvanceStrategyTurn(world, save, game, 12);
+  AdvanceReady(world, save, game, 12);
   Check(save.player.y < beach.y && save.player.y > lake.y,
         "Submarine physically launches");
   frontier::WriteSave(directory / "voyage.json", save);
@@ -1219,7 +1269,7 @@ void CombatOrders(frontier::World& world, frontier::Save save,
           "A Militia guard can patrol between two town posts");
     frontier::Gameplay drill;
     frontier::BeginStrategyTurn(patrol);
-    frontier::AdvanceStrategyTurn(world, patrol, drill, 10);
+    AdvanceReady(world, patrol, drill, 10);
     Check(patrol.player.x > 100 && patrol.player.x < 240,
           "Patrol physically moves toward its first post");
     frontier::WriteSave(directory / "patrol.json", patrol);
@@ -1294,7 +1344,7 @@ void CombatOrders(frontier::World& world, frontier::Save save,
           "Both archers accept the garrison target");
     frontier::Gameplay fight;
     frontier::BeginStrategyTurn(team);
-    frontier::AdvanceStrategyTurn(world, team, fight, 20);
+    AdvanceReady(world, team, fight, 20);
     Check(team.inventory.ammo == 4, "No early siege shot");
     frontier::AdvanceStrategyTurn(world, team, fight, 35);
     Check(team.inventory.ammo == 2 && support->cargo.ammo == 0,
@@ -1313,7 +1363,7 @@ void CombatOrders(frontier::World& world, frontier::Save save,
         "Attack cannot bypass full Militia ancestor requirements");
   frontier::Gameplay game;
   frontier::BeginStrategyTurn(save);
-  frontier::AdvanceStrategyTurn(world, save, game, 20);
+  AdvanceReady(world, save, game, 20);
   Check(save.inventory.ammo < 4 &&
             save.inventory.ammo ==
                 frontier::GetCitizen(save, save.controlled_npc)->cargo.ammo,

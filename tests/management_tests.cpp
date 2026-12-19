@@ -307,10 +307,12 @@ void Walls(frontier::Save save, const std::filesystem::path& directory) {
     Check(frontier::Diplomacy(save, city, 6).ok, "Build complete wall ring");
   }
   const auto removed = save.walls[3];
-  const auto stocks = save.stocks;
+  auto stocks = save.stocks;
+  stocks[city][0] += 4;
+  ++stocks[city][1];
   Check(frontier::RemoveWall(save, 3).ok && save.walls.size() == 10 &&
             save.stocks == stocks,
-        "Wall removal opens one segment without material refunds");
+        "Sound walls return only part of their original materials");
   Check(frontier::Diplomacy(save, city, 6).ok && save.walls.size() == 11 &&
             frontier::Length(save.walls.back().a - removed.a) < 1 &&
             frontier::Length(save.walls.back().b - removed.b) < 1,
@@ -327,7 +329,10 @@ void Walls(frontier::Save save, const std::filesystem::path& directory) {
             !frontier::RemoveWall(save, save.walls.size()).ok,
         "Foreign walls and invalid indices cannot be dismantled");
   save.owners[city] = 0;
+  save.walls[2].hp = 0;
+  const auto damaged = save.stocks;
   frontier::RemoveWall(save, 2);
+  Check(damaged == save.stocks, "Rubble provides no salvage");
   frontier::WriteSave(directory / "walls.json", save);
   Check(frontier::LoadSave(directory / "walls.json").walls.size() == 10,
         "Demolished walls stay absent after reload");

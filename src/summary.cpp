@@ -1,6 +1,7 @@
 #include "summary.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -178,13 +179,21 @@ std::vector<ProgressCard> ProgressCards(const Save& save) {
   activity("craft_items", "Craft items", save.crafted, 2);
   activity("catch_fish", "Catch fish", save.caught, 3);
   activity("town_orders", "Town orders", save.orders, 4);
-  const std::vector<std::string> activity_parent = {
-      "",           "gathering",    "gather_sites",
-      "crafting",   "craft_items",  "gather_sites",
-      "catch_fish", "gather_sites", "craft_items",
-      "trading",    "town_orders"};
-  const int columns[] = {0, 1, 1, 2, 2, 1, 2, 1, 2, 2, 3},
-            rows[] = {0, 0, 1, 1, 2, 3, 3, 4, 4, 0, 4};
+  const std::vector<std::string> activity_parent = {"",
+                                                    "gathering",
+                                                    "gather_sites",
+                                                    "crafting",
+                                                    "craft_items",
+                                                    "gather_sites",
+                                                    "catch_fish",
+                                                    "gather_sites",
+                                                    "craft_items",
+                                                    "trading",
+                                                    "town_orders",
+                                                    "",
+                                                    ""};
+  const int columns[] = {0, 1, 1, 2, 2, 1, 2, 1, 2, 2, 3, 1, 2},
+            rows[] = {0, 0, 1, 1, 2, 3, 3, 4, 4, 0, 4, 2, 5};
   for (int i = 0; i < static_cast<int>(Skills().size()); i++) {
     const auto& skill = Skills()[i];
     auto state = GetLessonState(save, i);
@@ -200,8 +209,11 @@ std::vector<ProgressCard> ProgressCards(const Save& save) {
             parents.end()) {
       parents.push_back(activity_parent[i]);
     }
-    cards.push_back({skill.id, skill.name, "skill_" + skill.id, detail, parents,
-                     columns[i], rows[i], state.learned, state.ready});
+    const auto icon = skill.id == "geology"  ? "good_8"
+                      : skill.id == "mining" ? "pickaxe"
+                                             : "skill_" + skill.id;
+    cards.push_back({skill.id, skill.name, icon, detail, parents, columns[i],
+                     rows[i], state.learned, state.ready});
   }
   cards.push_back({"civic_charter",
                    "Civic charter",
@@ -212,11 +224,11 @@ std::vector<ProgressCard> ProgressCards(const Save& save) {
                        : "Quest reward: complete Know your neighbors (discover "
                          "two new towns after accepting the quest).",
                    {},
-                   2,
+                   1,
                    5,
                    save.technologies.contains("civic_charter"),
                    false});
-  const int research_rows[] = {1, 2, 0, 3, 5, 6, 1};
+  const int research_rows[] = {1, 2, 0, 3, 4, 5, 1};
   for (int i = 0; i < static_cast<int>(ResearchNodes().size()); i++) {
     const auto& n = ResearchNodes()[i];
     std::vector<std::string> parents{n.prerequisite};
@@ -224,18 +236,23 @@ std::vector<ProgressCard> ProgressCards(const Save& save) {
       parents.push_back(n.second_prerequisite);
     }
     bool ready = ResearchReady(save, n);
-    cards.push_back({n.id, n.name, "tech_" + n.id,
-                     ResearchRequirements(save, n) +
-                         ". Research from this tree when ready.",
-                     parents, n.id == "guild_charter" ? 4 : 3, research_rows[i],
-                     save.technologies.contains(n.id), ready});
+    cards.push_back(
+        {n.id, n.name, "tech_" + n.id,
+         ResearchRequirements(save, n) +
+             ". Research from this tree when ready.",
+         parents,
+         (n.id == "guild_charter" || n.id == "citizen_engineering") ? 4 : 3,
+         research_rows[i], save.technologies.contains(n.id), ready});
   }
-  int row = 3;
+  // Leave the guild, engineering school and hospitals beside their branches.
+  constexpr std::array<int, 3> kRegionalRows = {0, 2, 3};
   std::vector<std::string> added;
   for (const auto& town : GetContent().towns) {
     if (std::find(added.begin(), added.end(), town.technology) != added.end()) {
       continue;
     }
+    const int index = static_cast<int>(added.size());
+    const int offset = index - static_cast<int>(kRegionalRows.size());
     added.push_back(town.technology);
     bool learned = save.technologies.contains(town.technology), teacher = false;
     for (size_t city = 0;
@@ -261,8 +278,8 @@ std::vector<ProgressCard> ProgressCards(const Save& save) {
                          "). Visit the town master for a specialist lesson or "
                          "use the town hall.",
                      {"crafting"},
-                     4,
-                     row++,
+                     offset < 0 ? 4 : 5,
+                     offset < 0 ? kRegionalRows[index] : offset,
                      learned,
                      ready});
   }
@@ -273,8 +290,8 @@ std::vector<ProgressCard> ProgressCards(const Save& save) {
                      "Complete a town medical-supplies project. Knowledge "
                      "belongs to the state.",
                      {},
-                     3,
-                     7,
+                     0,
+                     5,
                      save.technologies.contains("medical_care"),
                      false});
     cards.push_back({"hospitals",
@@ -284,7 +301,7 @@ std::vector<ProgressCard> ProgressCards(const Save& save) {
                      "school and 80 state coins.",
                      {"medical_care"},
                      4,
-                     11,
+                     5,
                      save.technologies.contains("hospitals"),
                      false});
   }

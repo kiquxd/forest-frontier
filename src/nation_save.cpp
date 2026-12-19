@@ -102,6 +102,15 @@ bool KnownRecipe(const std::string& id) {
   return false;
 }
 void ValidateProduct(const std::string& product, int count) {
+  if (ScrapGood(product) >= 0) {
+    Require(count >= 0 && count <= 1000000, "Invalid recycling stock");
+    return;
+  }
+  if (product.starts_with("issue:")) {
+    Require(Specialty(product.substr(6)) && count >= 0 && count <= 1,
+            "Invalid household allocation");
+    return;
+  }
   if (product.starts_with("exhibit:")) {
     Require(Specialty(product.substr(8)) && count >= 0 && count <= 1,
             "Invalid town exhibit");
@@ -271,6 +280,7 @@ nlohmann::json WriteNation(const Save& save) {
          {"returning", cart.returning},
          {"charter", cart.charter},
          {"payment", cart.payment},
+         {"passenger", cart.passenger},
          {"status", cart.status},
          {"route", route},
          {"waypoint", cart.waypoint},
@@ -343,9 +353,14 @@ void ReadNation(const nlohmann::json& j, Save& save) {
     Require(save.housing[city] >= 1 && save.housing[city] <= 104 &&
                 save.city_products[city].size() <= 256,
             "Invalid warehouse or housing");
+    int allocations = 0;
     for (const auto& [product, count] : save.city_products[city]) {
       ValidateProduct(product, count);
+      if (product.starts_with("issue:")) {
+        allocations += count;
+      }
     }
+    Require(allocations <= 1, "Multiple household allocations");
   }
   std::unordered_set<uint64_t> ids;
   auto entity = [&](uint64_t id) {
@@ -439,11 +454,13 @@ void ReadNation(const nlohmann::json& j, Save& save) {
               "Invalid qualification");
     }
     if (c->workplace || c->lessons) {
-      Require(std::any_of(save.facilities.begin(), save.facilities.end(),
-                          [&](const auto& f) {
-                            return f.id == c->workplace &&
-                                   (!c->lessons || c->studying == f.kind);
-                          }),
+      Require(std::any_of(
+                  save.facilities.begin(), save.facilities.end(),
+                  [&](const auto& f) {
+                    return f.id == c->workplace &&
+                           (!c->lessons || c->studying == f.kind ||
+                            (f.kind == "school" && FieldCourse(c->studying)));
+                  }),
               "Invalid work site");
     }
     Require(c->work_priority >= 0 && c->work_priority <= 2,
@@ -579,9 +596,14 @@ void ReadNation(const nlohmann::json& j, Save& save) {
         "Invalid independent artisan");
     const auto& type = GetContent().towns[locations[worker.city].type];
     const auto& kind = Specialty("specialty:" + type.id)->workshop;
-    Require(worker.practice.size() == 1 && worker.practice.contains(kind) &&
-                worker.practice.at(kind) >= 0 &&
-                worker.practice.at(kind) <= 1000000 &&
+    Require(worker.practice.contains(kind) &&
+                std::all_of(worker.practice.begin(), worker.practice.end(),
+                            [&](const auto& entry) {
+                              return (entry.first == kind ||
+                                      FieldCourse(entry.first)) &&
+                                     entry.second >= 0 &&
+                                     entry.second <= 1000000;
+                            }) &&
                 std::any_of(save.facilities.begin(), save.facilities.end(),
                             [&](const auto& f) {
                               return f.city == worker.city &&
@@ -699,6 +721,7 @@ void ReadNation(const nlohmann::json& j, Save& save) {
     save.shipments.push_back(s);
   }
   if (j.contains("freight_carts")) {
+    std::unordered_set<int> passengers;
     const auto& carts = j.at("freight_carts");
     Require(carts.is_array() && carts.size() <= 64, "Too many freight carts");
     for (const auto& row : carts) {
@@ -718,9 +741,31 @@ void ReadNation(const nlohmann::json& j, Save& save) {
       cart.returning = row.at("returning");
       cart.charter = row.value("charter", false);
       cart.payment = row.value("payment", 0);
+      Require(row.contains("passenger"),
+              "World predates passenger charters; start a new world");
+      cart.passenger = row.at("passenger");
+      Require(cart.passenger == -1 ||
+                  (cart.passenger >= 0 &&
+                   cart.passenger < static_cast<int>(locals.size()) &&
+                   cart.charter && !cart.payment && !cart.quantity &&
+                   cart.product.empty() && cart.city == cart.from &&
+                   cart.to == save.home_city && city_ok(cart.from) &&
+                   locals[cart.passenger].settlement == cart.from &&
+                   !locals[cart.passenger].ruler &&
+                   locals[cart.passenger].origin_city < 0 &&
+                   !GetCitizen(save, cart.passenger) &&
+                   passengers.insert(cart.passenger).second &&
+                   std::none_of(
+                       save.local_artisans.begin(), save.local_artisans.end(),
+                       [&](const auto& worker) {
+                         return worker.npc == cart.passenger;
+                       })),
+              "Invalid passenger");
       Require(cart.charter
                   ? (!cart.returning &&
                      (cart.product.empty() ||
+                      (ScrapGood(cart.product) >= 0 &&
+                       ScrapGood(cart.product) == cart.good) ||
                       (Specialty(cart.product) && cart.quantity == 1)) &&
                      cart.quantity <= 10 && cart.payment >= 0 &&
                      cart.payment <= 1000000 &&
@@ -749,14 +794,16 @@ void ReadNation(const nlohmann::json& j, Save& save) {
                 "Invalid freight access mode");
       }
       if (cart.route.empty()) {
-        Require(cart.quantity == 0 && cart.product.empty() &&
-                    cart.waypoint == 0 && !cart.returning &&
+        Require(cart.passenger < 0 && cart.quantity == 0 &&
+                    cart.product.empty() && cart.waypoint == 0 &&
+                    !cart.returning &&
                     Length(cart.position - FreightDepot(cart.city)) <= 8,
                 "Parked cart has cargo or is away from its depot");
       } else {
         Require(
-            cart.route.size() >= 2 && cart.quantity > 0 && cart.waypoint >= 1 &&
-                cart.waypoint <= cart.route.size() &&
+            cart.route.size() >= 2 &&
+                (cart.quantity > 0 || cart.passenger >= 0) &&
+                cart.waypoint >= 1 && cart.waypoint <= cart.route.size() &&
                 Length(cart.route.back().position - FreightDepot(cart.to)) <= 8,
             "Invalid freight trip");
         Require(cart.returning ? cart.to == cart.from
@@ -925,6 +972,13 @@ void ReadNation(const nlohmann::json& j, Save& save) {
             d.price >= 0 && d.price <= 1000000 && d.quantity >= 0 &&
             d.quantity <= 12 &&
             (d.kind == "repairs" || d.kind == "aid" || d.kind == "supplies" ||
+             (d.kind == "road" && !d.price && !d.task && !d.quantity &&
+              !d.rounds) ||
+             (d.kind == "migration" && d.task > 0 && d.task <= locals.size() &&
+              locals[d.task - 1].settlement == d.city && d.price == 5 &&
+              !d.quantity && !d.rounds) ||
+             (d.kind == "grant" && d.price > 0 && !d.task && !d.quantity &&
+              !d.rounds) ||
              d.kind == "alliance" || d.kind == "truce" ||
              (d.kind == "trade" && d.task && d.quantity && d.price)),
         "Invalid dispatch");

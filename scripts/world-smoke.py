@@ -89,7 +89,7 @@ with tempfile.TemporaryDirectory(prefix='frontier-world-smoke-') as folder:
             assert json.loads(world.read_text())['map_notes']==[],'Deleted note remained in save'
             for _ in range(3):ui.key(process,'Down')
             ui.key(process,'Return')
-            for _ in range(8):ui.key(process,'Down')
+            for _ in range(3):ui.key(process,'Next')  # Audio.
             for _ in range(4):ui.key(process,'Return')  # Automatic -> Off.
             ui.key(process,'Down');ui.key(process,'Down')
             for _ in range(7):ui.key(process,'Left')  # Disable effects separately.

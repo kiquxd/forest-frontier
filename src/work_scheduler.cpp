@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "exchange.hpp"
 #include "freight.hpp"
 #include "gameplay.hpp"
 #include "nation.hpp"
@@ -98,6 +99,11 @@ void WorkScheduler::Reconcile(Save& save) {
     }
   };
   for (auto& resident : save.citizens) {
+    if (MineTravel(save, resident)) {
+      add({2, static_cast<uint64_t>(resident.npc)}, &resident, nullptr,
+          resident.order.next_update, resident.order.retry);
+      continue;
+    }
     if (resident.order.kind == "idle") {
       continue;
     }
@@ -111,6 +117,12 @@ void WorkScheduler::Reconcile(Save& save) {
     }
     add({0, static_cast<uint64_t>(resident.npc)}, &resident, nullptr,
         resident.order.next_update, resident.order.retry);
+  }
+  for (auto& worker : save.local_artisans) {
+    if (MineTravel(save, worker)) {
+      add({2, static_cast<uint64_t>(worker.npc)}, &worker, nullptr,
+          worker.order.next_update, worker.order.retry);
+    }
   }
   for (auto& cart : save.freight_carts) {
     if (cart.route.empty()) {
@@ -253,15 +265,20 @@ void WorkScheduler::Tick(World& world, Save& save, float dt, size_t budget) {
     }
     *state.retry = 0;
     if (state.resident) {
-      TickResidentOrder(world, save, *state.resident, kWorkStep);
+      if (event.key.kind == 2) {
+        TickMiner(world, save, *state.resident, kWorkStep);
+      } else {
+        TickResidentOrder(world, save, *state.resident, kWorkStep);
+      }
       if (save.strategy_mode && state.resident->npc == save.controlled_npc) {
         RefreshControlled(save);
       }
     } else {
       TickFreightCart(world, save, *state.cart, kWorkStep);
     }
-    bool active = state.resident ? state.resident->order.kind != "idle"
-                                 : !state.cart->route.empty();
+    bool active = event.key.kind == 2 ||
+                  (state.resident ? state.resident->order.kind != "idle"
+                                  : !state.cart->route.empty());
     if (!active) {
       *state.due = -1;
       states_.erase(it);

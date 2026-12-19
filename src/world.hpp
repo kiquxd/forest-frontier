@@ -70,6 +70,7 @@ enum class Biome {
 // Beyond the northern sea, even the south rim of an island is polar.
 inline constexpr float kPolarLatitude = -3800;
 Biome BiomeAt(Vec position, uint64_t seed);
+float ElevationAt(Vec position, uint64_t seed);
 const char* BiomeName(Biome biome);
 Terrain TerrainAt(Vec position, uint64_t seed);
 const char* TerrainName(Terrain terrain);
@@ -511,6 +512,7 @@ struct FreightCart {
       product{};  // Empty means resource cargo; otherwise warehouse product.
   bool charter{};
   int payment{};
+  int passenger{-1};
 };
 struct Traveler {
   int npc;
@@ -648,7 +650,7 @@ class World {
   Vec Move(Vec position, Vec displacement, const Save& save, float radius = 12,
            bool boat = false, bool surface = false) const;
   std::vector<Vec> Path(Vec start, Vec goal, const Save& save,
-                        bool land_only = false) const;
+                        bool land_only = false, int local_city = -1) const;
   std::unordered_map<Coord, Chunk, CoordHash> chunks;
   std::vector<Npc> npcs;
   std::vector<Building> buildings;

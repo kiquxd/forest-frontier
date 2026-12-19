@@ -4,6 +4,7 @@
 #include <chrono>
 #include <utility>
 
+#include "adventure.hpp"
 #include "nation.hpp"
 #include "settlement_system.hpp"
 namespace frontier {
@@ -67,6 +68,10 @@ std::vector<TownReport> TownReports(const Save& save,
     report.technology = TechnologyName(type.technology);
     for (const auto& npc : npcs) {
       if (npc.settlement != i || !ResidentActive(save, npc.id)) {
+        continue;
+      }
+      if (const auto* resident = GetCitizen(save, npc.id);
+          resident && resident->city != i) {
         continue;
       }
       if (npc.origin_city >= 0) {

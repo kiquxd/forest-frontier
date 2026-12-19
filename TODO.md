@@ -25,13 +25,14 @@ Governors propose named crews and one new project per turn. Plans include stock 
 
 ## 2. Local production and logistics
 
-All eight regional crafts use staffed local workshops. Independent towns replenish their specialty up to two copies, including inbound supply. Governors and independent towns can buy inputs from independent neighbors on direct roads. Finished-goods distribution still needs separate orders.
+All eight regional crafts use staffed local workshops. Independent towns replenish their specialty up to two copies, including inbound supply. Governors and independent towns can buy inputs from independent neighbors on direct roads. Independent buyers can also bid on surplus native specialties through the road market.
 
 ### Staffed production
 
 - [ ] Add illness to attendance checks and display linked inbound, production and outbound stages for a remote request.
 - [ ] Trace a batch from reserved inputs through production, freight, exhibits and final allocation. Show who owns it and where it is without counting an allocation twice.
-- [ ] Extend finite artisan surveys and extraction to specialist geologists, sampling uncertainty, mapped seams, mines and refining chains. Relics still have no production chain.
+- [ ] Add underground rooms and passages to mines.
+- [ ] Allow manual siting and removal of town claims. Relics have a port order but no domestic production chain.
 - [ ] Extend workshop operations to local runners, per-job running costs beyond building upkeep and specialized tasks for scholars and engineers.
 - [ ] Extend automatic work selection beyond equal-deadline priority ties. Support underwater jobs and cross-border hiring without silently replacing explicit targets.
 
@@ -47,18 +48,20 @@ All eight regional crafts use staffed local workshops. Independent towns repleni
 ### Trade and town economies
 
 - [ ] Extend stock and inbound-cargo pricing to expected consumption, route costs and individual merchant budgets and inventories.
-- [ ] Extend independent production beyond the local specialty to multi-stage chains and demand-based recipe selection.
+- [ ] Generalize the staffed steel → seal chain to other intermediate recipes and demand-based recipe selection.
 - [ ] Add maker marks, quality and physical galleries to regional goods. Keep exhibited copies unavailable for sale or shipment.
 - [ ] Extend the paid sawmill modifier to staffed, physically placed foreign workshops.
 - [ ] Trace sold output and consumed inputs to their producing facilities before reporting realized per-building profit. The two-period ledger currently provides activity, charges and a conditional mill estimate.
-- [ ] Extend direct foreign food and workshop purchases to general market matching and replace abstract regional exports where a physical buyer and route are known.
+- [ ] Extend road matching beyond four staples, scrap and native specialties. Include exports and future jobs in reserve forecasts. Replace abstract regional exports where a physical buyer and route are known.
+- [ ] Extend salvage beyond consumed specialties and wall/gate dismantling. Houses and workshops cannot yet be dismantled.
+- [ ] Extend town-wide specialty consumption to individual household budgets and durable possessions. Keep player allocations explicit and protect exhibits.
 - [ ] Add recurring caravan routes and trading companies with assigned carts, cargo limits, payment terms and explicit rules for missed deliveries.
 - [ ] Add markets for crafted weapons, clothing, tools and supplies. Account for quality, actual local copies and pending deliveries when deciding what to buy.
 - [ ] Extend building upkeep to structural decay and debt. Model wages and taxes as transfers between named accounts. Investigate long-term insolvency in towns cut off from trade.
 - [ ] Forecast demand from food consumption, work orders, physical planting and harvests, workshop inputs and outputs, accepted orders and cargo already in transit. Distinguish estimates from usable stock. Multiple towns may legitimately need the same goods.
 - [ ] Measure returns on starting capacity and idle buildings after the [auction and upkeep probe](ai/AUCTION_BENCH.md). Investigate missed bills on 100001, 100003 and 100004. Measure specialty profit and competition with road traffic enabled.
 - [ ] Compare cash tiers with asset-based eligibility and scaled lot sizes. Check margins including input costs, buyer liquidity (Academy on 814013), missed deliveries and persistent access by poor towns on long runs. Test other privileges and concurrent competing buyers against the matched baseline.
-- [ ] Expand independent imports beyond maintenance kits. Model overseas households beyond pooled wages and firm replacement after insolvency without passive cash refills.
+- [ ] Model overseas extraction, raw inventories and vessels for port orders. Model households beyond pooled wages and firm replacement after insolvency without passive cash refills.
 - [ ] Expand the single rotating tender, itemize miscellaneous account flows, negotiate credit schedules and support intercity lending beyond the two shipwright notes.
 - [ ] Extend northern express charters to physical dock connections, custom sea lanes, port-to-port delivery and persistent merchant fleets.
 
@@ -121,7 +124,7 @@ Deferred. Local guard companies, formation destinations, rations, personal ammun
 
 ### Population, construction and public services
 
-- [ ] Connect residents to homes and households. Model births, migration, housing demand and district growth. Manual house placement already works: a completed house adds four places and an extension adds two.
+- [ ] Connect residents to homes and households. Extend sponsored crisis migration to independent destinations and households. Model births, housing demand and district growth. Manual house placement already works: a completed house adds four places and an extension adds two.
 - [ ] Make visitors travel from their origin rather than appear at the destination. Show expected arrivals and the effect of lost access, food or housing. Preserve declined, accepted, dismissed and dead identities correctly.
 - [ ] Extend morale beyond food to safety, housing, employment and living conditions. Define the consequences of prolonged deprivation and how towns recover.
 - [ ] Assign real builders to construction sites. Support founding and relocating towns, cancellation after payment with explicit recovery rules, building upgrades and additional residential expansion.
@@ -156,7 +159,7 @@ Deferred. Local guard companies, formation destinations, rations, personal ammun
 ### Terrain, navigation and maps
 
 - [ ] Extend seeded geography beyond predefined coast and lake shapes. Improve climate-specific resource placement, regional settlement distribution and exploration beyond the starting network.
-- [ ] Model soil fertility and mineral recovery. Replace abstract management-plot timers with staffed work while preserving exact harvesting and planting targets.
+- [ ] Model soil fertility. Replace abstract management-plot timers with staffed work while preserving exact harvesting and planting targets.
 - [ ] Extend town-level daily risks and seasonal yields to moving weather fronts, visible weather and a day/night cycle. Add persistent wildlife populations, breeding and predator-prey behavior. Explore caves and elevation without silently changing local collision rules.
 - [ ] Design multi-leg travel beyond local movement range. Combine existing road routes and bounded local connectors; surface blocked destinations, unexplored segments, transit rights and route changes.
 - [ ] Preserve safe road replacement and bridge occupancy checks while adding maintenance, traffic limits, negotiated rights of way and controller plotting. Distinguish local scenery from usable freight roads.
@@ -173,6 +176,8 @@ Deferred. Local guard companies, formation destinations, rations, personal ammun
 - [ ] Exercise repeated Council and NPC conversations in one long session with a local model. Improve text entry, glyph coverage, truncation and recovery from interrupted replies.
 
 ### Presentation, controls and accessibility
+
+- [ ] Complete Russian, French, Spanish, Italian and Portuguese translations for detailed management rows, reports, orders, items, dialogue and the full manual beyond its 14 short guides. Check long labels, variable quantities and keyboard hints in each language.
 
 - [ ] Extend architectural variation, interiors, profession-specific animation and interaction feedback. Make occupied workshops, waiting workers and stalled cargo distinguishable at a glance.
 - [ ] Improve waves, tides and shoreline presentation. Expand the soundtrack and ambient mix while retaining independent volume controls and positional effects.
@@ -197,4 +202,4 @@ These are not missing features.
 - Current worlds use atomic schema-20 saves only. Reject obsolete formats without migration, backups or silent resets. Preserve stable content IDs and persistent dead or dismissed identities.
 - Local collision stays in 2D. Keep authoritative changes on the main thread, generation on the existing worker and distant simulation bounded. Broader simulation changes need an explicit design decision.
 - The engine owns outcomes and the closed money ledger. Model text is optional, fallible and non-authoritative. The full chronicle must not depend on retaining every prompt or chat message.
-- Ship English game content for macOS and Linux. Default to windowed mode.
+- Use English as the default and fallback on macOS and Linux. Default to windowed mode.

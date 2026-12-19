@@ -2,11 +2,14 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <stdexcept>
 
 #include "adventure.hpp"
 #include "careers.hpp"
 #include "conditions.hpp"
+#include "freight.hpp"
+#include "geometry.hpp"
 #include "nation.hpp"
 #include "progress.hpp"
 #include "sea_trade.hpp"
@@ -17,27 +20,29 @@ using std::to_string;
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Loan, principal, rate, balance, installment,
                                    collateral, due, barred_until, late,
                                    extended)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Deposit, worker, steps, remaining)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(MineSite, x, y, serviced, built)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Deposit, sites, origin, load, returning,
+                                   worker, steps, remaining, secondary, shaft,
+                                   mined, target, scrap, furnace, recovered,
+                                   lost, used, opening, last_use)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SeaCharter, house, cargo, escrow, dock, leg,
                                    damage, insured, next)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Statement, sales, running, investment,
                                    upkeep, trade, financing, repairs, wood,
                                    cash, billed, timber_sales, kits,
                                    timber_lots, potential)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(TownAccounts, opening, previous, change,
-                                   sales, operations, upkeep, trade, financing,
-                                   bid, reputation, loan, deposit, ship,
-                                   maintenance_kit, kits_used, trust, tier,
-                                   capital_sum, repairs, mill_wood,
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(TownAccounts, import_request, opening,
+                                   previous, change, sales, operations, upkeep,
+                                   trade, financing, bid, reputation, loan,
+                                   deposit, ship, maintenance_kit, kits_used,
+                                   trust, tier, capital_sum, repairs, mill_wood,
                                    timber_sales, mill_cost, boundary, latest,
                                    prior, timber_lots, potential)
-NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(TradingHouse, cash, delivered, missed,
-                                   inventory, kits, manufactured, local_sales,
-                                   overseas_sales, overseas_revenue,
-                                   collections, last_lots, extra_paid,
-                                   lost_orders, idle_value, partner,
-                                   priority_until, privileges, rebates,
-                                   discounts)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
+    TradingHouse, customer, cargo, shifts, orders, cash, delivered, missed,
+    inventory, kits, manufactured, local_sales, overseas_sales,
+    overseas_revenue, collections, last_lots, extra_paid, lost_orders,
+    idle_value, partner, priority_until, privileges, rebates, discounts)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Tender, table, floor, bonus, urgency,
                                    idle_value, cover, supplier, signed_price,
                                    delivered, missed)
@@ -45,6 +50,19 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SupplyAward, city, house, price, remaining,
                                    due, advance, bond)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Exchange, accounts, houses, award,
                                    port_wages, tender)
+std::string ScrapKey(int good) {
+  return "scrap:" + to_string(good);
+}
+int ScrapGood(const std::string& product) {
+  if (product.starts_with("scrap:")) {
+    for (int good : kSalvageGoods) {
+      if (product == ScrapKey(good)) {
+        return good;
+      }
+    }
+  }
+  return -1;
+}
 namespace {
 constexpr std::array kNames{"North Sea Shipwrights", "Marshland Weavers",
                             "Royal Academy"};
@@ -75,6 +93,13 @@ int Ore(const Save& s, int city) {
 int Reserve(const Save& s, int city) {
   return 6 + Hash(s.seed + city * 3791 + 8882) % 13;
 }
+int VeinSize(const Save& s, int city, int good) {
+  if (good == Ore(s, city)) {
+    return Reserve(s, city);
+  }
+  return 6 + static_cast<int>(
+                 (Hash(s.seed + city * 3791 + good * 7919 + 8883) >> 8) % 13);
+}
 bool Available(const Save& s, int city, const Citizen& worker) {
   if (worker.city != city || worker.state != "active" || worker.health <= 0 ||
       worker.underwater || worker.order.kind != "idle" || worker.lessons ||
@@ -94,25 +119,213 @@ bool Available(const Save& s, int city, const Citizen& worker) {
                         return pupil.lessons && pupil.teacher == worker.npc;
                       });
 }
-Action StartField(Save& s, int city) {
-  auto& d = s.exchange.accounts[city].deposit;
-  if (d.steps || d.remaining == 0 || s.stocks[city][0] < 2) {
-    return {false, "Need an idle site and two wood"};
+int& Seam(Deposit& d, int primary, int good) {
+  return primary == good ? d.remaining : d.secondary[good - 6];
+}
+// Within the settlement clearing prefer mineral-bearing bedrock and raised
+// ridges. Keep the 355-unit wall ring and the warehouse approach free.
+MineSite Prospect(const Save& s, int city, int good) {
+  const Vec center = Settlements()[city].pos;
+  const auto buildings = MakeBuildings();
+  MineSite best;
+  float score = -1;
+  for (int x = -6; x <= 6; ++x) {
+    for (int y = -6; y <= 6; ++y) {
+      const int tx = static_cast<int>(std::floor(center.x / kTileSize)) + x;
+      const int ty = static_cast<int>(std::floor(center.y / kTileSize)) + y;
+      Vec p{(tx + .5f) * kTileSize, (ty + .5f) * kTileSize};
+      const float radius = Length(p - center);
+      if (radius < 123 || radius > 280 || Length(p - FreightDepot(city)) < 98 ||
+          MineOccupied(s, p, 92) || TerrainAt(p, s.seed) != Terrain::kForest) {
+        continue;
+      }
+      auto close = [&](Vec q) { return Length(p - q) < 92; };
+      if (std::any_of(buildings.begin(), buildings.end(),
+                      [&](const auto& b) { return close(b.pos); }) ||
+          std::any_of(s.facilities.begin(), s.facilities.end(),
+                      [&](const auto& f) { return close(f.position); }) ||
+          std::any_of(s.buildings.begin(), s.buildings.end(),
+                      [&](const auto& b) { return close(b.position); }) ||
+          std::any_of(s.citizens.begin(), s.citizens.end(),
+                      [&](const auto& c) {
+                        return Length(p - c.position) < 44 ||
+                               (c.order.exact && Length(p - c.order.site) < 48);
+                      }) ||
+          std::any_of(
+              s.local_artisans.begin(), s.local_artisans.end(),
+              [&](const auto& c) { return Length(p - c.position) < 44; }) ||
+          std::any_of(s.freight_carts.begin(), s.freight_carts.end(),
+                      [&](const auto& cart) {
+                        return Length(p - cart.position) < 54;
+                      })) {
+        continue;
+      }
+      bool road = false;
+      for (const auto& r : s.roads) {
+        for (size_t i = 1; i < r.points.size(); ++i) {
+          road |= SegmentDistance(p, r.points[i - 1], r.points[i]) < 60;
+        }
+      }
+      if (road) {
+        continue;
+      }
+      int rock = 0;
+      for (int dx = -1; dx <= 1; ++dx) {
+        for (int dy = -1; dy <= 1; ++dy) {
+          auto roll = ObjectId(tx + dx, ty + dy, s.seed) % 100;
+          rock += roll == 93 ? 4 : (roll >= 14 && roll < 18);
+        }
+      }
+      const float ridge = ElevationAt(p, s.seed);
+      const auto biome = BiomeAt(p, s.seed);
+      const float rank = 10 + rock * 2 + ridge * (good == 8 ? 20 : 10) +
+                         (biome == Biome::kHighlands ? 8
+                          : biome == Biome::kMarsh   ? -6
+                                                     : 0);
+      if (rank > score) {
+        best = {p.x, p.y, s.turn, false};
+        score = rank;
+      }
+    }
   }
-  const auto& workers = OwnsCity(s, city) ? s.citizens : s.local_artisans;
-  for (const auto& worker : workers) {
-    if (!Available(s, city, worker)) {
+  return best;
+}
+struct MineOrder {
+  std::string name;
+  int shifts;
+  int wood;
+  int coins;
+};
+MineOrder MiningTerms(const Save& s, int city, int good) {
+  const auto& d = s.exchange.accounts[city].deposit;
+  const int left = good == Ore(s, city) ? d.remaining : d.secondary[good - 6];
+  if (d.remaining < 0) {
+    return {"Survey", 3, 2, 0};
+  }
+  if (left < 0) {
+    return {"Prospect", 6, 4, 3};
+  }
+  const auto& site = d.sites[good - 6];
+  const int repair = Disused(s, site) ? 2 : 0;
+  if (left) {
+    return {repair       ? "Rebrace & extract"
+            : site.built ? "Extract"
+                         : "Build & extract",
+            5 + repair, 2 + repair, 0};
+  }
+  if (!d.shaft[good - 6]) {
+    return {"Sink shaft", 12 + repair, 12 + repair, 15};
+  }
+  return {repair ? "Repair & mine" : "Deep mine", 9 + repair, 4 + repair, 2};
+}
+const char* FieldSkill(const Save& s, int city, int good) {
+  const auto& d = s.exchange.accounts[city].deposit;
+  const int left = good == Ore(s, city) ? d.remaining : d.secondary[good - 6];
+  return left < 0 ? "geology" : "mining";
+}
+Action StartField(Save& s, int city, int good = -1) {
+  auto& d = s.exchange.accounts[city].deposit;
+  if (good < 0) {
+    if (!d.remaining) {
+      return {false, "Choose a deep shaft or another seam"};
+    }
+    good = Ore(s, city);
+  } else if (d.remaining < 0) {
+    return {false, "Survey the primary seam first"};
+  }
+  const auto terms = MiningTerms(s, city, good);
+  if (d.steps || s.stocks[city][0] < terms.wood ||
+      s.treasury[city] < terms.coins) {
+    return {false, "Need idle crew, " + to_string(terms.wood) + " wood and " +
+                       to_string(terms.coins) + " town coins"};
+  }
+  auto& workers = OwnsCity(s, city) ? s.citizens : s.local_artisans;
+  const auto skill = FieldSkill(s, city, good);
+  Citizen* best = nullptr;
+  for (auto& worker : workers) {
+    if (!Available(s, city, worker) || !Proficiency(worker, skill)) {
       continue;
     }
-    s.stocks[city][0] -= 2;
-    d.worker = worker.npc;
-    d.steps = d.remaining < 0 ? 3 : 5;
-    RecordHistory(s, "geology",
-                  d.remaining < 0 ? "Survey started" : "Extraction started",
-                  city, worker.npc);
-    return {true, "Field crew assigned"};
+    if (!best || Proficiency(worker, skill) > Proficiency(*best, skill)) {
+      best = &worker;
+    }
   }
-  return {false, "Need an idle qualified artisan in town"};
+  if (best) {
+    auto& worker = *best;
+    auto& site = d.sites[good - 6];
+    if (site.serviced < 0) {
+      site = Prospect(s, city, good);
+      if (site.serviced < 0) {
+        return {false, "No open bedrock clear of roads and buildings"};
+      }
+    }
+    d.origin = {worker.position.x, worker.position.y};
+    worker.order = {};
+    worker.order.status = "Walking to the claim";
+    s.stocks[city][0] -= terms.wood;
+    s.treasury[city] -= terms.coins;
+    s.region_fund += terms.coins;
+    s.exchange.accounts[city].operations += terms.coins;
+    d.worker = worker.npc;
+    d.target = good;
+    d.steps = terms.shifts;
+    RecordHistory(s, "geology", terms.name + " started", city, worker.npc, -1,
+                  0, -terms.coins);
+    return {true, Profession(skill) + " assigned"};
+  }
+  return {false, "Need an idle " + Profession(skill) +
+                     " in town · Production > School"};
+}
+const Facility* Furnace(const Save& s, int city, const Citizen& worker) {
+  const auto pos = worker.npc == s.controlled_npc ? s.player : worker.position;
+  for (const auto& site : s.facilities) {
+    if (site.city == city && site.id == worker.workplace &&
+        site.kind == "forge" && !site.mothballed &&
+        Length(pos - site.position) <= 112 &&
+        Proficiency(worker, "forge") > 0) {
+      return &site;
+    }
+  }
+  return nullptr;
+}
+const Citizen* Recycler(const Save& s, int city) {
+  const auto& workers = OwnsCity(s, city) ? s.citizens : s.local_artisans;
+  const Citizen* best = nullptr;
+  for (const auto& worker : workers) {
+    if (Available(s, city, worker) && Furnace(s, city, worker) &&
+        (!best || Proficiency(worker, "forge") > Proficiency(*best, "forge"))) {
+      best = &worker;
+    }
+  }
+  return best;
+}
+int Batch(const Citizen& worker) {
+  return std::array{0, 3, 4, 6}[Proficiency(worker, "forge")];
+}
+Action Recycle(Save& s, int city, int good) {
+  auto& d = s.exchange.accounts[city].deposit;
+  const auto* smith = Recycler(s, city);
+  if (d.steps || !smith || s.stocks[city][0] < 2) {
+    return {false, "Need an idle smith at an open forge and two wood"};
+  }
+  const int batch = Batch(*smith);
+  auto& store = s.city_products[city];
+  const auto key = ScrapKey(good);
+  if (!store.contains(key) || store.at(key) < batch) {
+    return {false, "Need " + to_string(batch) + " scrap"};
+  }
+  store.at(key) -= batch;
+  s.stocks[city][0] -= 2;
+  d.worker = smith->npc;
+  d.target = good;
+  d.scrap = batch;
+  d.furnace = smith->workplace;
+  d.steps = 4;
+  RecordHistory(
+      s, "recycling",
+      "Reserved " + to_string(batch) + " " + GoodName(good) + " scrap", city,
+      d.worker);
+  return {true, "Scrap and fuel reserved for four forge shifts"};
 }
 void FieldShift(Save& s, int city) {
   auto& d = s.exchange.accounts[city].deposit;
@@ -120,36 +333,106 @@ void FieldShift(Save& s, int city) {
       Interrupted(s, city, Hazard::kFlood)) {
     return;
   }
-  const auto& workers = OwnsCity(s, city) ? s.citizens : s.local_artisans;
+  auto& workers = OwnsCity(s, city) ? s.citizens : s.local_artisans;
   const auto found =
       std::find_if(workers.begin(), workers.end(),
                    [&](const auto& w) { return w.npc == d.worker; });
   if (found == workers.end() || !Available(s, city, *found)) {
     return;
   }
-  auto& stock = s.stocks[city][Ore(s, city)];
-  const int quantity = std::min(3, d.remaining);
-  if (d.remaining > 0 && stock > 1000000 - quantity) {
+  const int good = d.target;
+  if (d.scrap) {
+    const auto* site = Furnace(s, city, *found);
+    if (!site || site->id != d.furnace || Batch(*found) < d.scrap ||
+        s.stocks[city][good] > 1000000 - (d.scrap - 1)) {
+      return;
+    }
+    for (auto& forge : s.facilities) {
+      if (forge.id == d.furnace && forge.active_turn != s.turn) {
+        forge.active_turn = s.turn;
+        ++forge.shifts;
+      }
+    }
+    if (--d.steps) {
+      return;
+    }
+    const int index = good == 10 ? 3 : good - 6;
+    s.stocks[city][good] += d.scrap - 1;
+    d.recovered[index] += d.scrap - 1;
+    ++d.lost[index];
+    RecordHistory(s, "recycling",
+                  "Recovered " + to_string(d.scrap - 1) + " " + GoodName(good) +
+                      " · 1 lost",
+                  city, d.worker);
+    d.worker = d.target = -1;
+    d.furnace = 0;
+    d.scrap = 0;
     return;
   }
-  if (--d.steps) {
+  const int index = good - 6;
+  auto& site = d.sites[index];
+  if (d.steps == 1) {
+    if (!d.returning ||
+        Length(found->position - Vec{d.origin[0], d.origin[1]}) > .1f) {
+      return;
+    }
+    found->order = {};
+    d.returning = false;
+    d.steps = 0;
+    d.worker = d.target = -1;
     return;
   }
-  if (d.remaining < 0) {
-    d.remaining = Reserve(s, city);
-    RecordHistory(
-        s, "geology",
-        "Located " + to_string(d.remaining) + " " + GoodName(Ore(s, city)),
-        city, d.worker);
+  const auto skill = FieldSkill(s, city, good);
+  if (!Proficiency(*found, skill) ||
+      Length(found->position - Vec{site.x, site.y}) > 68) {
+    return;
+  }
+  auto& left = Seam(d, Ore(s, city), good);
+  const int quantity = d.shaft[index] ? 2 : std::clamp(left, 0, 3);
+  if (left >= 0) {
+    if (Disused(s, site) && d.steps > MiningTerms(s, city, good).shifts - 1) {
+      --d.steps;
+      return;
+    }
+    site.built = true;
+    site.serviced = s.turn;
+  }
+  if (--d.steps > 1) {
+    return;
+  }
+  found->order = {};
+  auto& practice = found->practice.at(skill);
+  practice = std::min(1000000, practice + 1);
+  d.returning = !quantity;
+  d.load = quantity;
+  if (left < 0) {
+    const auto geology = Hash(s.seed + city * 3791 + good * 7919 + 8883);
+    if (good != Ore(s, city) && left == -1 && geology % 4 == 0) {
+      left = -2;
+      RecordHistory(s, "geology",
+                    std::string("Dry bore for ") + GoodName(good) +
+                        "; adjacent ridge mapped",
+                    city, d.worker);
+    } else {
+      left = VeinSize(s, city, good);
+      RecordHistory(s, "geology",
+                    "Located " + to_string(left) + " " + GoodName(good), city,
+                    d.worker);
+    }
+  } else if (!quantity) {
+    d.shaft[index] = true;
+    RecordHistory(s, "geology",
+                  std::string("Opened deep shaft: ") + GoodName(good), city,
+                  d.worker);
   } else {
-    d.remaining -= quantity;
-    stock += quantity;
-    RecordHistory(
-        s, "geology",
-        "Extracted " + to_string(quantity) + " " + GoodName(Ore(s, city)), city,
-        d.worker);
+    if (left > 0) {
+      left -= quantity;
+    }
+    d.mined[index] += quantity;
+    RecordHistory(s, "geology",
+                  "Extracted " + to_string(quantity) + " " + GoodName(good),
+                  city, d.worker);
   }
-  d.worker = -1;
 }
 // Ten percent rounded up for a short note, twenty for a longer term.
 int Repayment(int principal, int rate) {
@@ -285,6 +568,109 @@ std::string Bulletin(const Save& save) {
 }
 int KitPrice(const Save& save) {
   return Market(save) == 1 ? 7 : Market(save) == 2 ? 5 : 6;
+}
+struct PortLot {
+  int good;
+  int house;
+  int quantity;
+  int price;
+};
+constexpr std::array<PortLot, 8> kPortLots{{{1, 0, 8, 9},
+                                            {6, 0, 4, 12},
+                                            {10, 0, 3, 18},
+                                            {7, 1, 3, 12},
+                                            {9, 1, 3, 16},
+                                            {8, 2, 2, 14},
+                                            {11, 2, 1, 20},
+                                            {12, 2, 1, 26}}};
+const PortLot* ImportLot(int good) {
+  for (const auto& lot : kPortLots) {
+    if (lot.good == good) {
+      return &lot;
+    }
+  }
+  return nullptr;
+}
+int PortPrice(const Save& save, const PortLot& lot) {
+  return lot.price + (Market(save) == 1 ? 3 : Market(save) == 2 ? -2 : 0);
+}
+bool ImportOpen(const Save& s, int city, const PortLot& lot) {
+  return s.turn % kCycle < kClose && Market(s) != 3 &&
+         s.relations[city].treaty != Treaty::kWar &&
+         s.exchange.houses[lot.house].customer < 0 &&
+         s.treasury[city] >= PortPrice(s, lot) &&
+         s.stocks[city][lot.good] <= 1000000 - lot.quantity;
+}
+// One overseas crew per firm. Buyers submit sealed requests at posted prices.
+// The seller compares funded orders only; losing requests cost nothing.
+void SettleImports(Save& s) {
+  auto& x = s.exchange;
+  for (auto& house : x.houses) {
+    if (house.customer < 0 || Market(s) == 3 ||
+        s.relations[house.customer].treaty == Treaty::kWar) {
+      continue;
+    }
+    const auto& lot = *ImportLot(house.cargo);
+    auto& stock = s.stocks[house.customer][lot.good];
+    if (house.shifts > 1) {
+      --house.shifts;
+      continue;
+    }
+    if (stock > 1000000 - lot.quantity) {
+      continue;
+    }
+    stock += lot.quantity;
+    RecordHistory(
+        s, "import",
+        "Port delivered " + to_string(lot.quantity) + " " + GoodName(lot.good),
+        house.customer);
+    house.shifts = 0;
+    house.customer = house.cargo = -1;
+  }
+  if (s.turn % kCycle != kClose - 1) {
+    return;
+  }
+  std::array<int, 3> winners{-1, -1, -1};
+  auto rank = [&](int city) {
+    const auto& lot = *ImportLot(x.accounts[city].import_request);
+    return std::pair{PortPrice(s, lot), Hash(s.seed + s.turn + city * 7919)};
+  };
+  for (int city = 0; city < static_cast<int>(x.accounts.size()); ++city) {
+    const auto* lot = ImportLot(x.accounts[city].import_request);
+    if (!lot || !ImportOpen(s, city, *lot)) {
+      continue;
+    }
+    int& winner = winners[lot->house];
+    if (winner < 0 || rank(city) > rank(winner)) {
+      winner = city;
+    }
+  }
+  for (int city = 0; city < static_cast<int>(x.accounts.size()); ++city) {
+    auto& a = x.accounts[city];
+    const auto* lot = ImportLot(a.import_request);
+    if (!lot) {
+      continue;
+    }
+    a.import_request = -1;
+    if (winners[lot->house] != city) {
+      RecordHistory(s, "import", "Port order lapsed without payment", city);
+      continue;
+    }
+    auto& h = x.houses[lot->house];
+    const int price = PortPrice(s, *lot);
+    s.treasury[city] -= price;
+    a.trade -= price;
+    h.cash += price - kWage;
+    x.port_wages += kWage;
+    ++h.orders;
+    h.customer = city;
+    h.cargo = lot->good;
+    h.shifts = 8;
+    RecordHistory(s, "import",
+                  std::string(kNames[lot->house]) + " accepted " +
+                      GoodName(lot->good) + " order",
+                  city, -1, -1, 0, -price);
+  }
 }
 bool Available(const TradingHouse& h, int city) {
   return h.kits > (h.partner >= 0 && h.partner != city ? 1 : 0);
@@ -702,13 +1088,157 @@ void CloseAccounts(Save& save) {
     if (save.turn && save.turn % kMaintenancePeriod == 0) {
       CloseStatement(a, save.cabinets[i].maintenance);
     }
+    if (!day && save.turn) {
+      auto& field = a.deposit;
+      for (int g = 0; g < 4; ++g) {
+        field.last_use[g] = field.used[g] - field.opening[g];
+        field.opening[g] = field.used[g];
+      }
+    }
   }
   Require(flow + OutsideCash(save) == kOutsideCapital &&
           MoneySupply(save) == save.money_supply);
 }
+int PrimaryOre(const Save& save, int city) {
+  return Ore(save, city);
+}
+bool Disused(const Save& save, const MineSite& site) {
+  return site.built && save.turn - site.serviced >= 360;
+}
+bool MineOccupied(const Save& save, Vec point, float clearance) {
+  for (const auto& a : save.exchange.accounts) {
+    for (const auto& site : a.deposit.sites) {
+      if (site.serviced >= 0 &&
+          Length(point - Vec{site.x, site.y}) < clearance) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+bool MineTravel(const Save& save, const Citizen& worker) {
+  return worker.state == "active" && worker.order.kind == "idle" &&
+         FieldWorker(save, worker.city, worker.npc) &&
+         !save.exchange.accounts[worker.city].deposit.scrap;
+}
+void TickMiner(const World& world, Save& s, Citizen& worker, float dt) {
+  if (!s.turn_steps || !MineTravel(s, worker)) {
+    return;
+  }
+  const int city = worker.city;
+  auto& d = s.exchange.accounts[city].deposit;
+  auto& order = worker.order;
+  if (!Available(s, city, worker) || Interrupted(s, city, Hazard::kFlood) ||
+      Interrupted(s, city, Hazard::kBreakdown)) {
+    order.status = "Field work suspended";
+    order.retry = 1;
+    return;
+  }
+  const auto& site = d.sites[d.target - 6];
+  const Vec target = d.load        ? FreightDepot(city)
+                     : d.returning ? Vec{d.origin[0], d.origin[1]}
+                                   : Vec{site.x, site.y};
+  auto& p = worker.position;
+  const float distance = Length(target - p);
+  if (distance <= (d.load ? 10 : d.returning ? .1f : 68)) {
+    order.route.clear();
+    if (d.load) {
+      auto& stock = s.stocks[city][d.target];
+      if (stock > 1000000 - d.load) {
+        order.status = "Warehouse full";
+        order.retry = 1;
+        return;
+      }
+      stock += d.load;
+      RecordHistory(s, "geology",
+                    "Unloaded " + to_string(d.load) + " " + GoodName(d.target),
+                    city, d.worker);
+      d.load = 0;
+      d.returning = true;
+    } else {
+      order.status = d.returning ? "Back from the mine" : "At the mine";
+      order.retry = 1;
+    }
+    return;
+  }
+  order.status = d.load        ? "Hauling ore"
+                 : d.returning ? "Returning from claim"
+                               : "Walking to claim";
+  auto& route = order.route;
+  if (route.empty() && distance > 22) {
+    route = world.Path(p, target, s, true, city);
+    if (route.empty()) {
+      order.status = "Mine path blocked";
+      route.clear();
+      order.retry = 5;
+      return;
+    }
+  }
+  const Vec waypoint = route.empty() ? target : route.front();
+  const Vec delta = waypoint - p;
+  const Vec step = Normalized(delta) * std::min(62.f * dt, Length(delta));
+  const Vec next = world.Move(p, step, s, 12, false, true);
+  if (Length(next - p) < .01f && Length(delta) > 1) {
+    route.clear();
+    order.status = "Mine path blocked";
+    order.retry = 1;
+    return;
+  }
+  p = next;
+  if (!route.empty() && Length(p - waypoint) < 1) {
+    route.erase(route.begin());
+  }
+}
 bool FieldWorker(const Save& save, int city, int npc) {
   return city >= 0 && city < static_cast<int>(save.exchange.accounts.size()) &&
          npc >= 0 && save.exchange.accounts[city].deposit.worker == npc;
+}
+int RecyclingBatch(const Save& s, int city) {
+  if (s.exchange.accounts[city].deposit.steps) {
+    return 0;
+  }
+  const auto* smith = Recycler(s, city);
+  return smith ? Batch(*smith) : 0;
+}
+int IncomingImport(const Save& save, int city, int good) {
+  const auto* lot = ImportLot(good);
+  if (!lot) {
+    return 0;
+  }
+  const auto& h = save.exchange.houses[lot->house];
+  return h.customer == city && h.cargo == good ? lot->quantity : 0;
+}
+int MineralFloor(const Save& save, int city, int good) {
+  const int floor = save.cabinets[city].rules.targets[good];
+  if ((good < 6 || good > 8) && good != 10) {
+    return floor;
+  }
+  const auto& d = save.exchange.accounts[city].deposit;
+  const auto used = d.last_use[good == 10 ? 3 : good - 6];
+  return std::max(floor,
+                  static_cast<int>(std::min<int64_t>(12, (used + 1) / 2)));
+}
+std::string MineralAdvice(const Save& save, int city) {
+  const auto& d = save.exchange.accounts[city].deposit;
+  std::string advice;
+  for (int good : kSalvageGoods) {
+    const auto used = d.last_use[good == 10 ? 3 : good - 6];
+    if (!used) {
+      continue;
+    }
+    const int stock = save.stocks[city][good];
+    const auto cover = stock * kCycle / used;
+    if (!advice.empty()) {
+      advice += "\n";
+    }
+    advice += std::string(GoodName(good)) + ": " + to_string(stock) +
+              " left · used " + to_string(used) + " in 120 turns · ~" +
+              to_string(cover) + " turns at this rate";
+    if (cover < 60) {
+      advice += good == 10 ? " · Smelt or import" : " · Survey or recycle";
+    }
+  }
+  return advice;
 }
 namespace {
 Action BookCharter(Save& s, int city, bool insure) {
@@ -744,7 +1274,7 @@ void ProposeBid(Save& save, int city) {
   const auto& office = save.cabinets[city];
   const int good = kGoods[buyer];
   const int floor = std::max(
-      office.rules.targets[good],
+      MineralFloor(save, city, good),
       (good == 7 ? 2 : 24) - save.exchange.tender.bonus * kLots[buyer]);
   const int price =
       std::min(Ceiling(save),
@@ -765,7 +1295,7 @@ void ProposeCharter(Save& save, int city) {
   const int good = kGoods[i];
   if (office.allow_exports && office.protected_good != good &&
       save.stocks[city][good] >=
-          std::max(office.rules.targets[good], good == 7 ? 4 : 40) +
+          std::max(MineralFloor(save, city, good), good == 7 ? 4 : 40) +
               2 * kLots[i] &&
       FreeCash(save.exchange, i) >= 10) {
     BookCharter(save, city, true);
@@ -774,10 +1304,95 @@ void ProposeCharter(Save& save, int city) {
 void ProposeSurvey(Save& save, int city) {
   const auto& d = save.exchange.accounts[city].deposit;
   const auto& stock = save.stocks[city];
+  if (!OwnsCity(save, city) && !d.steps && save.turn % 12 == 0 &&
+      stock[2] + stock[4] >= 24 && stock[0] >= 24 &&
+      save.relations[city].treaty != Treaty::kWar) {
+    const auto quote = InspectLocalCraft(save, city);
+    int good = quote.missing;
+    if (good < 0 && !quote.ready && !quote.job &&
+        save.treasury[city] >= 85 + 3 * BuildingCost(save, city)) {
+      for (int ore : {6, 7, 8}) {
+        if (stock[ore] + IncomingImport(save, city, ore) <
+            MineralFloor(save, city, ore)) {
+          good = ore;
+          break;
+        }
+      }
+    }
+    for (int input : kSalvageGoods) {
+      if (stock[input] < 6 &&
+          save.city_products[city].contains(ScrapKey(input)) &&
+          Recycle(save, city, input).ok) {
+        return;
+      }
+    }
+    if (good >= 6 && good <= 8 && !IncomingImport(save, city, good) &&
+        std::none_of(save.freight_carts.begin(), save.freight_carts.end(),
+                     [&](const auto& cart) {
+                       return cart.to == city && cart.good == good &&
+                              cart.quantity > 0;
+                     })) {
+      const auto terms = MiningTerms(save, city, good);
+      if (save.treasury[city] >= terms.coins + BuildingCost(save, city) + 40) {
+        StartField(save, city, d.remaining < 0 ? -1 : good);
+        return;
+      }
+    }
+  }
   if (save.turn % 120 == 60 && !d.steps && d.remaining != 0 && stock[0] >= 45 &&
       stock[2] + stock[4] >= 24 &&
       (d.remaining < 0 || stock[Ore(save, city)] < 12)) {
     StartField(save, city);
+  }
+}
+bool CanClose(const Facility& site);
+bool WorkshopBusy(const Save& save, const Facility& site) {
+  if (save.exchange.accounts[site.city].deposit.furnace == site.id) {
+    return true;
+  }
+  return std::any_of(
+             save.production.begin(), save.production.end(),
+             [&](const auto& job) { return job.facility == site.id; }) ||
+         std::any_of(save.citizens.begin(), save.citizens.end(),
+                     [&](const auto& worker) {
+                       return worker.workplace == site.id && worker.lessons;
+                     });
+}
+void RecoverBudget(Save& save, int city) {
+  if (OwnsCity(save, city) || !MaintenanceDue(save, city)) {
+    return;
+  }
+  const auto& accounts = save.exchange.accounts[city];
+  const auto& last = accounts.latest;
+  for (auto& site : save.facilities) {
+    if (site.city != city || site.mothballed || !CanClose(site) ||
+        WorkshopBusy(save, site) ||
+        site.active_turn >= save.turn - save.turn % kMaintenancePeriod) {
+      continue;
+    }
+    if (save.treasury[city] >= BuildingCost(save, city)) {
+      break;
+    }
+    site.mothballed = true;
+    RecordHistory(save, "industry",
+                  "Suspended idle " + site.kind + " to reduce an unfunded bill",
+                  city);
+  }
+  const int due = BuildingCost(save, city);
+  if (save.treasury[city] >= due) {
+    return;
+  }
+  // A bridge loan needs evidence of operating income. Never count another
+  // loan, a grant or an undelivered sale as repayment capacity.
+  const auto surplus = last.sales - last.running - last.billed;
+  if (surplus < 10 || !save.cabinets[city].allow_exports) {
+    return;
+  }
+  if (accounts.loan.late && !accounts.loan.extended) {
+    Extend(save, city);
+  } else if (!accounts.loan.balance && save.treasury[city] + 22 >= due &&
+             save.stocks[city][0] >= 12) {
+    Borrow(save, city, 10);
   }
 }
 void ProposeInvestment(Save& save, int city) {
@@ -797,9 +1412,26 @@ void PlanExchange(Save& save, int city) {
     return;
   }
   ProposeInvestment(save, city);
+  if (!OwnsCity(save, city) && save.turn % kCycle == kClose - 1 &&
+      save.relations[city].discovered) {
+    const auto craft = InspectLocalCraft(save, city);
+    const auto* lot = ImportLot(craft.missing);
+    if (lot && (lot->good < 6 || lot->good > 8) &&
+        ImportOpen(save, city, *lot) &&
+        save.treasury[city] - PortPrice(save, *lot) >=
+            70 + 3 * BuildingCost(save, city) &&
+        std::none_of(save.freight_carts.begin(), save.freight_carts.end(),
+                     [&](const auto& cart) {
+                       return cart.to == city && cart.good == lot->good &&
+                              cart.product.empty();
+                     })) {
+      save.exchange.accounts[city].import_request = lot->good;
+    }
+  }
   ProposeSurvey(save, city);
   ProposeCharter(save, city);
   SeekKit(save, city);
+  RecoverBudget(save, city);
   if (save.turn % kCycle < kClose && !save.exchange.accounts[city].bid) {
     ProposeBid(save, city);
   }
@@ -819,6 +1451,7 @@ void FinishExchange(Save& save) {
     }
   }
   Deliver(save);
+  SettleImports(save);
   RunFactories(save);
   for (int city = 0; city < static_cast<int>(save.stocks.size()); ++city) {
     FieldShift(save, city);
@@ -842,6 +1475,22 @@ nlohmann::json WriteExchange(const Exchange& exchange) {
 void ReadExchange(const nlohmann::json& data, Save& save) {
   Require(data.at("accounts").size() == save.stocks.size() &&
           data.at("houses").size() == 3);
+  for (const auto& row : data.at("accounts")) {
+    if (!row.contains("import_request") ||
+        !row.at("deposit").contains("sites")) {
+      throw std::runtime_error(
+          "World predates physical mines; start a new world");
+    }
+    const auto& d = row.at("deposit");
+    Require(d.at("origin").is_array() && d.at("origin").size() == 2);
+    for (const auto* key : {"secondary", "shaft", "mined", "sites"}) {
+      Require(d.at(key).is_array() && d.at(key).size() == 3);
+    }
+    for (const auto* key :
+         {"recovered", "lost", "used", "opening", "last_use"}) {
+      Require(d.at(key).is_array() && d.at(key).size() == 4);
+    }
+  }
   auto& x = save.exchange;
   data.get_to(x);
   const auto& tender = x.tender;
@@ -880,6 +1529,8 @@ void ReadExchange(const nlohmann::json& data, Save& save) {
   }
   int64_t flow = 0;
   int64_t received = 0;
+  const auto locations = GenerateSettlements(save.seed);
+  Require(locations.size() == x.accounts.size());
   for (size_t city = 0; city < x.accounts.size(); ++city) {
     const auto& a = x.accounts[city];
     Require(a.timber_sales >= 0 && a.timber_sales <= a.sales &&
@@ -925,9 +1576,103 @@ void ReadExchange(const nlohmann::json& data, Save& save) {
                    ship.leg >= -1 && ship.leg <= 10 && ship.damage >= 0 &&
                    ship.damage <= 1));
     Require(field.remaining >= -1 && field.remaining <= Reserve(save, city) &&
-            field.steps >= 0 && field.steps <= (field.remaining < 0 ? 3 : 5) &&
-            (field.steps ? (field.worker >= 0 && field.remaining != 0)
-                         : field.worker == -1));
+            field.steps >= 0);
+    Require(field.load >= 0 && field.load <= 3 &&
+            (!(field.load || field.returning) ||
+             (!field.scrap && field.steps == 1 &&
+              (field.returning != (field.load > 0)))));
+    if (field.steps && !field.scrap) {
+      Require(field.steps > 1 || field.load || field.returning);
+      Require(field.target >= 6 && field.target <= 8);
+      const auto& workers =
+          OwnsCity(save, city) ? save.citizens : save.local_artisans;
+      Require(
+          std::any_of(workers.begin(), workers.end(), [&](const auto& worker) {
+            return worker.npc == field.worker &&
+                   worker.city == static_cast<int>(city) &&
+                   worker.state == "active" &&
+                   (field.returning ||
+                    Proficiency(worker, FieldSkill(save, city, field.target)) >
+                        0);
+          }));
+      Require(field.sites[field.target - 6].serviced >= 0 &&
+              Length(Vec{field.origin[0], field.origin[1]} -
+                     locations[city].pos) <= CityRadius(save, city) + 1);
+      if (field.load) {
+        const int index = field.target - 6;
+        Require(field.mined[index] >= field.load && field.sites[index].built &&
+                (field.shaft[index]
+                     ? field.load == 2
+                     : field.load == 3 || (field.target == Ore(save, city)
+                                               ? field.remaining
+                                               : field.secondary[index]) == 0));
+      }
+    }
+    for (int i = 0; i < 3; ++i) {
+      const bool primary = Ore(save, city) == 6 + i;
+      const int left = primary ? field.remaining : field.secondary[i];
+      const auto& site = field.sites[i];
+      const float distance = Length(Vec{site.x, site.y} - locations[city].pos);
+      if (site.serviced >= 0) {
+        const Vec point{site.x, site.y};
+        Require(std::abs(std::fmod(site.x, kTileSize)) == kTileSize / 2 &&
+                std::abs(std::fmod(site.y, kTileSize)) == kTileSize / 2 &&
+                Length(point - (locations[city].pos + Vec{55, 55})) >= 98);
+        for (int j = 0; j < i; ++j) {
+          const auto& other = field.sites[j];
+          Require(other.serviced < 0 ||
+                  Length(point - Vec{other.x, other.y}) >= 92);
+        }
+        for (const auto& road : save.roads) {
+          for (size_t j = 1; j < road.points.size(); ++j) {
+            Require(SegmentDistance(point, road.points[j - 1],
+                                    road.points[j]) >= 60);
+          }
+        }
+      }
+      Require(site.serviced == -1
+                  ? (!site.built && left == -1 && !site.x && !site.y)
+                  : (site.serviced >= 0 && site.serviced <= save.turn &&
+                     distance >= 123 && distance <= 280 &&
+                     (!site.built || left >= 0) &&
+                     (site.built || !field.mined[i])));
+      Require(field.secondary[i] >= -2 && field.secondary[i] <= 18 &&
+              (!(primary || field.remaining < 0) || field.secondary[i] == -1) &&
+              (!field.shaft[i] || left == 0) && field.mined[i] >= 0 &&
+              field.mined[i] <= 3000000000LL);
+      const auto extra =
+          field.mined[i] + std::max(0, left) - VeinSize(save, city, 6 + i);
+      Require(left < 0         ? field.mined[i] == 0
+              : field.shaft[i] ? extra >= 0 && extra % 2 == 0
+                               : extra == 0);
+    }
+    for (int i = 0; i < 4; ++i) {
+      Require(field.used[i] >= 0 && field.used[i] <= 1000000000000LL &&
+              field.opening[i] >= 0 && field.opening[i] <= field.used[i] &&
+              field.last_use[i] >= 0 && field.last_use[i] <= field.opening[i]);
+      Require(field.lost[i] >= 0 && field.lost[i] <= 1000000000 &&
+              field.recovered[i] >= 2 * field.lost[i] &&
+              field.recovered[i] <= 5 * field.lost[i]);
+    }
+    if (field.scrap) {
+      Require((field.scrap == 3 || field.scrap == 4 || field.scrap == 6) &&
+              field.worker >= 0 && field.steps > 0 && field.steps <= 4 &&
+              ScrapGood(ScrapKey(field.target)) >= 0 && field.furnace &&
+              std::any_of(save.facilities.begin(), save.facilities.end(),
+                          [&](const auto& site) {
+                            return site.city == static_cast<int>(city) &&
+                                   site.id == field.furnace &&
+                                   site.kind == "forge" && !site.mothballed;
+                          }));
+    } else {
+      Require(!field.furnace);
+      Require(
+          field.steps
+              ? (field.worker >= 0 && field.target >= 6 && field.target <= 8 &&
+                 (field.remaining >= 0 || field.target == Ore(save, city)) &&
+                 field.steps <= MiningTerms(save, city, field.target).shifts)
+              : field.worker == -1 && field.target == -1);
+    }
     const auto& l = a.loan;
     Require(l.barred_until >= 0 && l.barred_until <= save.turn + 360);
     Require(l.balance
@@ -948,8 +1693,21 @@ void ReadExchange(const nlohmann::json& data, Save& save) {
     }
     flow += a.trade + a.financing;
   }
+  for (const auto& a : x.accounts) {
+    Require(a.import_request == -1 ||
+            (day < kClose && ImportLot(a.import_request)));
+  }
   int64_t wage_balance = 0;
   for (const auto& h : x.houses) {
+    Require(h.orders >= 0 && h.orders <= 10000000 &&
+            (h.customer == -1
+                 ? (h.cargo == -1 && !h.shifts)
+                 : (h.customer >= 0 &&
+                    h.customer < static_cast<int>(x.accounts.size()) &&
+                    h.orders && ImportLot(h.cargo) &&
+                    &x.houses[ImportLot(h.cargo)->house] == &h &&
+                    h.shifts >= 1 && h.shifts <= 8)));
+    wage_balance += kWage * h.orders;
     Require(
         h.partner >= -1 && h.partner < static_cast<int>(x.accounts.size()) &&
         (h.partner < 0 ? h.priority_until == 0
@@ -1292,9 +2050,35 @@ std::vector<ExchangeLine> ExchangeReport(const Save& save, int city) {
            "rebate" + to_string(seller)});
     }
   }
+  const auto day = save.turn % kCycle;
+  for (const auto& house : x.houses) {
+    if (house.customer == city) {
+      const auto& lot = *ImportLot(house.cargo);
+      lines.push_back(
+          {"Paid order · " + to_string(lot.quantity) + " " + GoodName(lot.good),
+           to_string(house.shifts) + " port shifts left · War, embargo or a "
+                                     "full warehouse delay receipt."});
+    }
+  }
+  if (day < kClose && Market(save) != 3) {
+    for (const auto& lot : kPortLots) {
+      if (x.houses[lot.house].customer >= 0) {
+        continue;
+      }
+      const bool requested = a.import_request == lot.good;
+      lines.push_back(
+          {std::string(kNames[lot.house]) + " · " + to_string(lot.quantity) +
+               " " + GoodName(lot.good),
+           to_string(PortPrice(save, lot)) + " town coins on award · " +
+               to_string(kClose - day) +
+               " turns left\nOne request per town. Highest value per firm wins."
+               "\nDelivery in 8 port shifts. War and embargoes pause delivery.",
+           requested ? "Withdraw" : "Request",
+           requested ? "withdraw-import" : "import" + to_string(lot.good)});
+    }
+  }
   section(Desk::kTrade);
   const auto& offer = x.tender;
-  const auto day = save.turn % kCycle;
   const auto close = save.turn - day + kClose;
   const std::string lot =
       to_string(kLots[buyer]) + " " + GoodName(kGoods[buyer]);
@@ -1427,24 +2211,75 @@ std::vector<ExchangeLine> ExchangeReport(const Save& save, int city) {
                      "Sign 10%", "short", "Sign 20%", "long"});
   }
   const auto& f = a.deposit;
-  const auto site = f.remaining < 0
-                        ? std::string("Unsurveyed ground")
-                        : std::string(GoodName(Ore(save, city))) + " · " +
-                              to_string(f.remaining) + " left";
-  if (f.steps) {
-    lines.push_back({site,
-                     "Worker #" + to_string(f.worker) + " · " +
-                         to_string(f.steps) +
-                         " shifts left · Needs local attendance, idle tools "
-                         "and dry ground. Cancel loses supplies.",
-                     "Cancel", "stop"});
-  } else if (f.remaining) {
-    lines.push_back({site,
-                     "Two wood for tools and one idle local artisan. Survey: 3 "
-                     "turns. Extract up to three units: 5 turns.",
-                     f.remaining < 0 ? "Survey" : "Extract", "field"});
+  if (f.load || f.returning) {
+    lines.push_back(
+        {f.load ? "Ore cart · " + to_string(f.load) + " " + GoodName(f.target)
+                : "Returning to work",
+         "Worker #" + to_string(f.worker) +
+             (f.load ? " · Stock credited only at the warehouse. Clear the "
+                       "path and leave storage space."
+                     : " · Walking back to the original workplace.")});
+    lines.back().claim = f.target - 6;
+  } else if (f.steps) {
+    lines.push_back(
+        {f.scrap
+             ? "Recycling " + to_string(f.scrap) + " " + GoodName(f.target) +
+                   " scrap"
+             : MiningTerms(save, city, f.target).name +
+                   (f.remaining < 0 ? ""
+                                    : " · " + std::string(GoodName(f.target))),
+         (f.scrap ? "Smith" : Profession(FieldSkill(save, city, f.target))) +
+             " · " + ResidentName(save, f.worker) + " · " + to_string(f.steps) +
+             " shifts left · Needs local attendance, idle tools "
+             "and dry ground. Cancel loses supplies.",
+         "Cancel", "stop"});
+    if (!f.scrap) {
+      lines.back().claim = f.target - 6;
+    }
+  } else if (f.remaining < 0) {
+    lines.push_back(
+        {"Unsurveyed ground",
+         "Two wood and a Geologist for 3 shifts. Unlocks targeted surveys.",
+         "Survey", "field"});
+    lines.back().claim = Ore(save, city) - 6;
   } else {
-    lines.push_back({site, "Deposit exhausted"});
+    for (int good : {6, 7, 8}) {
+      const auto terms = MiningTerms(save, city, good);
+      const int left =
+          good == Ore(save, city) ? f.remaining : f.secondary[good - 6];
+      const auto status = left == -2   ? "Ridge mapped"
+                          : left == -1 ? "Unknown · dry bore possible"
+                          : left ? to_string(left) + " left · up to 3 per run"
+                          : f.shaft[good - 6] ? "Deep · 2 per run"
+                                              : "Exhausted · open deep access";
+      lines.push_back(
+          {std::string(GoodName(good)) + " · " + status +
+               (Disused(save, f.sites[good - 6]) ? " · Disused" : ""),
+           Profession(FieldSkill(save, city, good)) + " · Stock " +
+               to_string(save.stocks[city][good]) + " · Mined " +
+               to_string(f.mined[good - 6]) + " · " + to_string(terms.shifts) +
+               " shifts · " + to_string(terms.wood) + " wood · " +
+               to_string(terms.coins) + " town coins",
+           terms.name, "ore" + to_string(good)});
+      lines.back().claim = good - 6;
+    }
+  }
+  const int batch = RecyclingBatch(save, city);
+  for (int good : kSalvageGoods) {
+    const auto key = ScrapKey(good);
+    const auto& store = save.city_products[city];
+    const int count = store.contains(key) ? store.at(key) : 0;
+    const int index = good == 10 ? 3 : good - 6;
+    if (count || f.recovered[index]) {
+      lines.push_back({std::string(GoodName(good)) + " scrap · " +
+                           to_string(count) + " stored · " +
+                           to_string(f.recovered[index]) + " reclaimed",
+                       batch ? to_string(batch) + " scrap + 2 wood → " +
+                                   to_string(batch - 1) + " usable · 4 shifts"
+                             : "Assign an idle smith to an open forge",
+                       batch && count >= batch ? "Recycle" : "",
+                       "recycle" + to_string(good)});
+    }
   }
   section(Desk::kCredit);
   lines.push_back(
@@ -1494,6 +2329,19 @@ Action ExchangeOrder(Save& save, int city, const std::string& action) {
     return {false, "Select an owned town while planning"};
   }
   auto& a = save.exchange.accounts[city];
+  if (action == "withdraw-import" && a.import_request >= 0) {
+    a.import_request = -1;
+    return {true, "Port request withdrawn"};
+  }
+  for (const auto& lot : kPortLots) {
+    if (action == "import" + to_string(lot.good)) {
+      if (!ImportOpen(save, city, lot)) {
+        return {false, "Check funds, warehouse space, peace and port access"};
+      }
+      a.import_request = lot.good;
+      return {true, "Port request filed; replaces any earlier request"};
+    }
+  }
   if (action.starts_with("restart:") || action.starts_with("close:")) {
     for (auto& site : save.facilities) {
       if (site.city != city || !CanClose(site) ||
@@ -1508,15 +2356,7 @@ Action ExchangeOrder(Save& save, int city, const std::string& action) {
         --save.treasury[city];
         ++save.region_fund;
         ++a.operations;
-      } else if (std::any_of(save.production.begin(), save.production.end(),
-                             [&](const auto& job) {
-                               return job.facility == site.id;
-                             }) ||
-                 std::any_of(save.citizens.begin(), save.citizens.end(),
-                             [&](const auto& worker) {
-                               return worker.workplace == site.id &&
-                                      worker.lessons;
-                             })) {
+      } else if (WorkshopBusy(save, site)) {
         return {false, "Finish queued work and lessons first"};
       }
       site.mothballed = !site.mothballed;
@@ -1534,10 +2374,45 @@ Action ExchangeOrder(Save& save, int city, const std::string& action) {
   if (action == "field") {
     return StartField(save, city);
   }
+  for (int good : {6, 7, 8}) {
+    if (action == "ore" + to_string(good)) {
+      return StartField(save, city, good);
+    }
+  }
   if (action == "stop" && a.deposit.steps) {
+    if (a.deposit.load) {
+      return {false, "Unload the ore cart first"};
+    }
+    if (a.deposit.scrap) {
+      auto& stock = save.city_products[city][ScrapKey(a.deposit.target)];
+      if (stock > 1000000 - a.deposit.scrap) {
+        return {false, "Make room for the reserved scrap"};
+      }
+      stock += a.deposit.scrap;
+      a.deposit.scrap = 0;
+      a.deposit.furnace = 0;
+    } else {
+      auto& workers =
+          OwnsCity(save, city) ? save.citizens : save.local_artisans;
+      for (auto& worker : workers) {
+        if (worker.npc == a.deposit.worker && MineTravel(save, worker)) {
+          worker.order = {};
+          a.deposit.steps = 1;
+          a.deposit.returning = true;
+          return {true, "Crew recalled; supplies spent"};
+        }
+      }
+    }
+    a.deposit.returning = false;
     a.deposit.worker = -1;
+    a.deposit.target = -1;
     a.deposit.steps = 0;
     return {true, "Field work cancelled"};
+  }
+  for (int good : kSalvageGoods) {
+    if (action == "recycle" + to_string(good)) {
+      return Recycle(save, city, good);
+    }
   }
   if (action == "short" || action == "long") {
     return Borrow(save, city, action == "short" ? 10 : 20);

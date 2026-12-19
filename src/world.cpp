@@ -21,6 +21,7 @@
 
 #include "adventure.hpp"
 #include "campaign_memory.hpp"
+#include "exchange.hpp"
 #include "geometry.hpp"
 #include "json.hpp"
 #include "nation.hpp"
@@ -104,6 +105,28 @@ Terrain TerrainAt(Vec position, uint64_t seed) {
   }
   return Terrain::kForest;
 }
+namespace {
+float Climate(Vec position, uint64_t seed, uint64_t salt) {
+  // Smooth regional climate never changes terrain, resources or collision IDs.
+  const float x = position.x / 1350.f;
+  const float y = position.y / 1350.f;
+  const int ix = static_cast<int>(std::floor(x));
+  const int iy = static_cast<int>(std::floor(y));
+  const float fx = x - ix, fy = y - iy;
+  const float sx = fx * fx * (3 - 2 * fx);
+  const float sy = fy * fy * (3 - 2 * fy);
+  auto sample = [&](int dx, int dy) {
+    return static_cast<float>(ObjectId(ix + dx, iy + dy, seed ^ salt) % 10000) /
+           9999.f;
+  };
+  const float top = std::lerp(sample(0, 0), sample(1, 0), sx);
+  const float bottom = std::lerp(sample(0, 1), sample(1, 1), sx);
+  return std::lerp(top, bottom, sy);
+}
+}  // namespace
+float ElevationAt(Vec position, uint64_t seed) {
+  return Climate(position, seed, 0x782bULL);
+}
 Biome BiomeAt(Vec position, uint64_t seed) {
   const auto terrain = TerrainAt(position, seed);
   if (terrain == Terrain::kDeep || terrain == Terrain::kShallow) {
@@ -112,26 +135,8 @@ Biome BiomeAt(Vec position, uint64_t seed) {
   if (terrain == Terrain::kSand) {
     return Biome::kCoast;
   }
-  // Smooth regional climate never changes terrain, resources or collision IDs.
-  auto climate = [&](uint64_t salt) {
-    const float x = position.x / 1350.f;
-    const float y = position.y / 1350.f;
-    const int ix = static_cast<int>(std::floor(x));
-    const int iy = static_cast<int>(std::floor(y));
-    const float fx = x - ix, fy = y - iy;
-    const float sx = fx * fx * (3 - 2 * fx);
-    const float sy = fy * fy * (3 - 2 * fy);
-    auto sample = [&](int dx, int dy) {
-      return static_cast<float>(ObjectId(ix + dx, iy + dy, seed ^ salt) %
-                                10000) /
-             9999.f;
-    };
-    const float top = std::lerp(sample(0, 0), sample(1, 0), sx);
-    const float bottom = std::lerp(sample(0, 1), sample(1, 1), sx);
-    return std::lerp(top, bottom, sy);
-  };
-  const float moisture = climate(0x974aULL);
-  const float elevation = climate(0x782bULL);
+  const float moisture = Climate(position, seed, 0x974aULL);
+  const float elevation = ElevationAt(position, seed);
   if (position.y < kPolarLatitude || (elevation > .76f && moisture < .4f)) {
     return Biome::kTundra;
   }
@@ -1503,11 +1508,18 @@ bool World::Clear(Vec position, const Save& save, float radius, bool boat,
   if (submerged) {
     return true;
   }
+  if (MineOccupied(save, position, radius + 29)) {
+    return false;
+  }
   auto close = [&](Vec q, float r) {
     Vec d = position - q;
     return d.x * d.x + d.y * d.y < r * r;
   };
   for (auto& b : buildings) {
+    if (std::abs(position.x - b.pos.x) > radius + 64 ||
+        std::abs(position.y - b.pos.y) > radius + 64) {
+      continue;
+    }
     if (CircleBox(position, radius, BuildingFootprint(b)) &&
         CirclePolygon(position, radius, BuildingOutline(b))) {
       return false;
@@ -1670,7 +1682,8 @@ Vec World::Move(Vec position, Vec displacement, const Save& save, float radius,
   return position;
 }
 std::vector<Vec> World::Path(Vec start, Vec goal, const Save& save,
-                             bool land_only) const {
+                             bool land_only, int local_city) const {
+  const bool fine = local_city >= 0;
   const bool boat =
       !land_only && (save.inventory.boat || save.inventory.ship ||
                      save.inventory.submarine || !save.vessels.empty());
@@ -1679,12 +1692,18 @@ std::vector<Vec> World::Path(Vec start, Vec goal, const Save& save,
   if (Length(goal - start) > 900) {
     goal = start + Normalized(goal - start) * 900;
   }
-  auto cell = [](Vec position) {
-    return Coord{static_cast<int>(std::floor(position.x / kTileSize)),
-                 static_cast<int>(std::floor(position.y / kTileSize))};
+  // A full tile misses narrow passages between mine supports and workshops.
+  const float spacing = fine ? kTileSize / 3 : kTileSize;
+  // Anchor the fine grid on the actual worker. Snapping a blocked worker
+  // back to a nearby tile can choose the same impassable first step forever.
+  const Vec offset = fine ? start - Vec{spacing * .5f, spacing * .5f} : Vec{};
+  auto cell = [spacing, offset](Vec position) {
+    position = position - offset;
+    return Coord{static_cast<int>(std::floor(position.x / spacing)),
+                 static_cast<int>(std::floor(position.y / spacing))};
   };
-  auto center = [](Coord coord) {
-    return Vec{(coord.x + .5f) * kTileSize, (coord.y + .5f) * kTileSize};
+  auto center = [spacing, offset](Coord coord) {
+    return offset + Vec{(coord.x + .5f) * spacing, (coord.y + .5f) * spacing};
   };
   Coord from = cell(start), to = cell(goal);
   if (!Clear(center(to), save, 12, boat, land_only)) {
@@ -1739,10 +1758,18 @@ std::vector<Vec> World::Path(Vec start, Vec goal, const Save& save,
           continue;
         }
         Coord next{coord.x + x, coord.y + y};
+        if (fine && Length(center(next) - Settlements()[local_city].pos) >
+                        CityRadius(save, local_city)) {
+          continue;
+        }
         if (std::abs(next.x - from.x) > 32 || std::abs(next.y - from.y) > 32) {
           continue;
         }
         if (!Clear(center(next), save, 12, boat, land_only)) {
+          continue;
+        }
+        if (fine && !Clear((center(coord) + center(next)) * .5f, save, 12, boat,
+                           land_only)) {
           continue;
         }
         if (x && y &&
@@ -1762,7 +1789,7 @@ std::vector<Vec> World::Path(Vec start, Vec goal, const Save& save,
         }
         records.insert_or_assign(next, Record{candidate, coord});
         open.push(
-            {candidate + Length(center(next) - center(to)) / kTileSize, next});
+            {candidate + Length(center(next) - center(to)) / spacing, next});
       }
     }
   }

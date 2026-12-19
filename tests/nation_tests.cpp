@@ -541,6 +541,39 @@ int main(int argc, char** argv) {
     auto* scholar = frontier::GetCitizen(academy, second);
     scholar->workplace = school->id;
     scholar->position = school->position + frontier::Vec{80, 0};
+    {
+      auto training = academy;
+      auto* pupil = frontier::GetCitizen(training, second);
+      pupil->practice.erase("geology");
+      pupil->practice.erase("mining");
+      training.skills.insert({"geology", "mining", "tools", "crafting"});
+      training.skills.erase("gathering");
+      Check(!frontier::Study(training, second, school->id, "mining").ok,
+            "Field courses require the full knowledge branch");
+      training.skills.insert("gathering");
+      Check(frontier::Study(training, second, school->id, "geology").ok,
+            "Study geology at the school");
+      frontier::WriteSave(folder / "geology.json", training);
+      auto resumed = frontier::LoadSave(folder / "geology.json");
+      pupil = frontier::GetCitizen(resumed, second);
+      const auto desk = pupil->position;
+      pupil->position = frontier::Settlements()[foreign].pos;
+      const int before = pupil->lessons;
+      frontier::FinishLessons(resumed);
+      Check(pupil->lessons == before,
+            "Remote pupils earn no field qualification");
+      pupil->position = desk;
+      frontier::FinishLessons(resumed);
+      frontier::FinishLessons(resumed);
+      Check(frontier::Proficiency(*pupil, "geology") == 1 &&
+                !frontier::Proficiency(*pupil, "mining") &&
+                frontier::Study(resumed, second, school->id, "mining").ok,
+            "Geology does not qualify a miner");
+      frontier::FinishLessons(resumed);
+      frontier::FinishLessons(resumed);
+      Check(frontier::Proficiency(*pupil, "mining") == 1,
+            "Separate Miner graduation");
+    }
     Check(!frontier::Research(academy, 0).ok &&
               frontier::Study(academy, second, school->id).ok,
           "School alone cannot research without a trained scholar");

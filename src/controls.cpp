@@ -52,7 +52,8 @@ const std::vector<ActionDefinition>& InputActions() {
       {InputAction::kInventory,
        "inventory",
        "Resident cargo / city resources",
-       {89, 0}}};
+       {89, 0}},
+      {InputAction::kManual, "manual", "Field manual", {290, 0}}};
   return kActions;
 }
 Bindings DefaultBindings() {

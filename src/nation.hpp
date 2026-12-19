@@ -21,7 +21,17 @@ std::vector<int> FindResidents(const Save& save, const std::string& query);
 bool HasControlled(const Save& save);
 int64_t MoneySupply(const Save& save);
 int CityPopulation(const Save& save, int city);
+struct HouseholdUse {
+  std::string slot;
+  int morale{};
+};
+int HouseholdPeriod(int population);
+int HouseholdMorale(const Recipe& item);
+int IssueHouseholdPiece(Save& save, int city, int population);
+Action ReserveHouseholdPiece(Save& save, int city, const std::string& product,
+                             bool reserve);
 struct ForeignPlan {
+  HouseholdUse household;
   int mill_wood{};
   int potential{};
   int repairs{};
@@ -65,6 +75,7 @@ ForeignPlan PlanForeignEconomy(const Save& save, int city,
 void FinishForeignEconomies(Save& save);
 struct LocalCraft {
   const Recipe* recipe{};
+  const Recipe* intermediate{};
   const Citizen* artisan{};
   const WorkshopJob* job{};
   int stock{};

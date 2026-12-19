@@ -14,6 +14,25 @@ inline constexpr size_t kMaxFreightWaypoints = 4096;
 Vec FreightDepot(int city);
 bool FreightCityAccess(const Save& save, int city);
 bool MerchantRouteOpen(const Save& save, int from, int to);
+struct MarketLot {
+  int from{-1};
+  int to{-1};
+  int good{};
+  std::string product;
+  int quantity{};
+  int payment{};
+  int freight{};
+  int need{};
+  int inbound{};
+  int margin{};
+  bool operator==(const MarketLot&) const = default;
+};
+std::vector<MarketLot> RoadMarket(const Save& save, int from, int to);
+Action TradeLot(Save& save, const MarketLot& lot);
+void MatchRoadMarket(Save& save);
+int MigrationCandidate(const Save& save, int city);
+Action SponsorMigration(Save& save, int city, int npc);
+void ReceiveMigrants(Save& save);
 std::vector<FreightWaypoint> PlanRoadFreight(const Save& save, int from,
                                              int to);
 bool FreightSegmentValid(const Save& save, Vec start,

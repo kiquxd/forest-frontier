@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "input.hpp"
+#include "localization.hpp"
 #include "nation.hpp"
 #include "progress.hpp"
 #include "render.hpp"
@@ -19,8 +20,6 @@ constexpr Color kInk{228, 232, 214, 255};
 constexpr Color kMuted{151, 174, 150, 255};
 constexpr Color kGold{231, 189, 115, 255};
 constexpr float kRowHeight = 64;
-constexpr float kCardWidth = 162;
-constexpr float kColumnStep = 184;
 Rectangle BodyOf(Rectangle box) {
   return {box.x + 4, box.y + 58, box.width - 8, box.height - 58};
 }
@@ -96,6 +95,33 @@ void Renderer::Icon(const std::string& id, Rectangle box, Color tint) const {
                   static_cast<float>(n / 16 * 64), 64, 64},
                  box, {0, 0}, 0, tint);
 }
+void Renderer::DrawSeal(const ProgressCard& card, Vector2 center, float radius,
+                        Color tint) const {
+  Badge(card.id, center, radius, tint, card.icon);
+}
+void Renderer::Badge(const std::string& id, Vector2 center, float radius,
+                     Color tint, const std::string& fallback) const {
+  const Rectangle target{center.x - radius, center.y - radius, radius * 2,
+                         radius * 2};
+  auto entry = seal_ids_.find(id);
+  if (entry == seal_ids_.end()) {
+    Icon(fallback, target, tint);
+    return;
+  }
+  const float size = knowledge_.width / 6.f;
+  const int index = entry->second;
+  DrawTexturePro(knowledge_,
+                 {size * (index % 6), size * (index / 6), size, size}, target,
+                 {0, 0}, 0, tint);
+}
+void Renderer::Stationery(Rectangle box) const {
+  DrawTexturePro(parchment_,
+                 {0, 0, float(parchment_.width), float(parchment_.height)}, box,
+                 {0, 0}, 0, WHITE);
+  DrawRectangleLinesEx(box, 2, kGold);
+  DrawRectangleLinesEx({box.x + 7, box.y + 7, box.width - 14, box.height - 14},
+                       1, {135, 82, 39, 154});
+}
 void Renderer::SummaryInput(SummaryView& view, Rectangle box,
                             bool keyboard) const {
   view.keyboard = keyboard;
@@ -133,9 +159,6 @@ void Renderer::DrawSummary(const Save& save, SummaryView& view, Rectangle box,
   const bool state_tree = save.nation && view.editable;
   if (state_tree) {
     view.tab = 4;
-    Wrapped("State knowledge · " + ActionKey(InputAction::kNation) +
-                ": towns · " + ActionKey(InputAction::kInventory) + ": cargo",
-            box.x + 8, box.y + 12, box.width - 16, 18, kInk, 1);
   }
   const char* tabs[] = {"Overview", "World", "Resources", "Settlements",
                         "Skill tree"};
@@ -161,8 +184,26 @@ void Renderer::DrawSummary(const Save& save, SummaryView& view, Rectangle box,
   }
   if (view.tab == 4) {
     auto cards = ProgressCards(save);
-    const float card_height = std::max(126.f, 90 + TextSize(16) * 2);
-    const float row_step = card_height + 26;
+    if (state_tree) {
+      body = box;
+    }
+    const float panel_width = std::clamp(body.width * .235f, 236.f, 400.f);
+    Rectangle panel{body.x + body.width - panel_width, body.y, panel_width,
+                    body.height};
+    Rectangle canvas{body.x, body.y, panel.x - body.x - 14, body.height};
+    DrawTexturePro(parchment_,
+                   {0, 0, float(parchment_.width), float(parchment_.height)},
+                   canvas, {0, 0}, 0, WHITE);
+    DrawRectangleLinesEx(canvas, 2, kGold);
+    int columns = 0, rows = 0;
+    for (const auto& card : cards) {
+      columns = std::max(columns, card.column + 1);
+      rows = std::max(rows, card.row + 1);
+    }
+    const float column_step = std::max(140.f, canvas.width / columns);
+    const float row_step = std::max(88.f, canvas.height / rows);
+    const float card_height = row_step - 14;
+    const float card_width = column_step - 26;
     if (view.selected_node < 0) {
       view.selected_node =
           static_cast<int>(std::find_if(cards.begin(), cards.end(),
@@ -180,74 +221,82 @@ void Renderer::DrawSummary(const Save& save, SummaryView& view, Rectangle box,
       view.selected_node =
           AdjacentProgressCard(cards, view.selected_node, dx, dy);
       const auto& node = cards[view.selected_node];
-      view.scroll = std::max(0.f, node.row * row_step - 40);
-      view.horizontal = std::max(0.f, node.column * kColumnStep - 40);
+      view.scroll =
+          std::clamp(view.scroll, (node.row + 1) * row_step - canvas.height,
+                     node.row * row_step);
+      view.horizontal = std::clamp(
+          view.horizontal, (node.column + 1) * column_step - canvas.width,
+          node.column * column_step);
     }
-    Wrapped("Arrows: select · Enter: learn · SHIFT+wheel: pan", body.x, body.y,
-            body.width - 12, 16, kMuted, 1);
-    Rectangle canvas{body.x, body.y + 30, body.width, body.height - 174};
-    int columns = 0, rows = 0;
-    for (const auto& card : cards) {
-      columns = std::max(columns, card.column + 1);
-      rows = std::max(rows, card.row + 1);
-    }
-    float total_width = columns * kColumnStep, total_height = rows * row_step;
+    float total_width = columns * column_step, total_height = rows * row_step;
     view.scroll = std::clamp(view.scroll, 0.f,
                              std::max(0.f, total_height - canvas.height));
     view.horizontal = std::clamp(view.horizontal, 0.f,
                                  std::max(0.f, total_width - canvas.width));
     auto position = [&](const ProgressCard& card) {
       return Rectangle{
-          canvas.x + 8 + card.column * kColumnStep - view.horizontal,
-          canvas.y + 4 + card.row * row_step - view.scroll, kCardWidth,
+          canvas.x + 13 + card.column * column_step - view.horizontal,
+          canvas.y + 7 + card.row * row_step - view.scroll, card_width,
           card_height};
     };
     BeginScissorMode(static_cast<int>(canvas.x), static_cast<int>(canvas.y),
                      static_cast<int>(canvas.width),
                      static_cast<int>(canvas.height));
-    for (const auto& card : cards) {
-      for (const auto& dependency : card.dependencies) {
-        auto parent = std::find_if(
-            cards.begin(), cards.end(),
-            [&](const auto& item) { return item.id == dependency; });
-        if (parent == cards.end()) {
-          continue;
-        }
-        auto a = position(*parent), b = position(card);
-        const bool same_column = card.column == parent->column;
-        Vector2 from{a.x + a.width, a.y + a.height * .5f},
-            to{same_column ? b.x + b.width : b.x, b.y + b.height * .5f};
-        Color color = parent->learned ? Color{117, 173, 102, 255}
-                                      : Color{58, 90, 63, 255};
-        if (same_column) {
-          // A vertical dependency must not run through unrelated cells between
-          // its endpoints and imply that those cells are prerequisites too.
-          const float gutter = from.x + 10;
-          DrawLineEx(from, {gutter, from.y}, 2, color);
-          DrawLineEx({gutter, from.y}, {gutter, to.y}, 2, color);
-          DrawLineEx({gutter, to.y}, to, 2, color);
-        } else if (card.column - parent->column > 1) {
-          // Route long edges through row/column gutters instead of behind
-          // unrelated cells.
-          float gutter = b.y + b.height + 12;
-          const Vector2 points[] = {from,
-                                    {from.x + 10, from.y},
-                                    {from.x + 10, gutter},
-                                    {to.x - 10, gutter},
-                                    {to.x - 10, to.y},
-                                    to};
-          for (int p = 0; p < 5; p++) {
-            DrawLineEx(points[p], points[p + 1], 2, color);
+    const auto& focus = cards[view.selected_node];
+    for (bool highlight : {false, true}) {
+      for (const auto& card : cards) {
+        for (const auto& dependency : card.dependencies) {
+          if ((card.id == focus.id || dependency == focus.id) != highlight) {
+            continue;
           }
-        } else {
-          float middle = (from.x + to.x) * .5f;
-          DrawLineEx(from, {middle, from.y}, 2, color);
-          DrawLineEx({middle, from.y}, {middle, to.y}, 2, color);
-          DrawLineEx({middle, to.y}, to, 2, color);
+          auto parent = std::find_if(
+              cards.begin(), cards.end(),
+              [&](const auto& item) { return item.id == dependency; });
+          if (parent == cards.end()) {
+            continue;
+          }
+          auto a = position(*parent), b = position(card);
+          const bool same_column = card.column == parent->column;
+          const float radius = std::min(49.f, (card_height - 25) / 2);
+          Vector2 from{a.x + a.width / 2 + radius, a.y + a.height * .5f - 12},
+              to{b.x + b.width / 2 + (same_column ? radius : -radius),
+                 b.y + b.height * .5f - 12};
+          Color color = highlight         ? Color{153, 51, 24, 255}
+                        : parent->learned ? Color{34, 104, 75, 255}
+                                          : Color{110, 75, 39, 132};
+          const float stroke = highlight ? 4.f : 2.f;
+          if (same_column) {
+            // A vertical dependency must not run through unrelated cells
+            // between its endpoints and imply that those cells are
+            // prerequisites too.
+            const float gutter = a.x + a.width + 10;
+            DrawLineEx(from, {gutter, from.y}, stroke, color);
+            DrawLineEx({gutter, from.y}, {gutter, to.y}, stroke, color);
+            DrawLineEx({gutter, to.y}, to, stroke, color);
+          } else if (card.column - parent->column > 1) {
+            // Route long edges through row/column gutters instead of behind
+            // unrelated cells.
+            float gutter = b.y + b.height + 6;
+            const Vector2 points[] = {from,
+                                      {a.x + a.width + 10, from.y},
+                                      {a.x + a.width + 10, gutter},
+                                      {b.x - 10, gutter},
+                                      {b.x - 10, to.y},
+                                      to};
+            for (int p = 0; p < 5; p++) {
+              DrawLineEx(points[p], points[p + 1], stroke, color);
+            }
+          } else {
+            float middle = (from.x + to.x) * .5f;
+            DrawLineEx(from, {middle, from.y}, stroke, color);
+            DrawLineEx({middle, from.y}, {middle, to.y}, stroke, color);
+            DrawLineEx({middle, to.y}, to, stroke, color);
+            DrawPoly({middle, to.y}, 4, highlight ? 6 : 4, 0, color);
+          }
+          const float arrow_x = to.x + (same_column ? 6 : -6);
+          DrawLineEx({arrow_x, to.y - 4}, to, 2, color);
+          DrawLineEx({arrow_x, to.y + 4}, to, 2, color);
         }
-        const float arrow_x = to.x + (same_column ? 6 : -6);
-        DrawLineEx({arrow_x, to.y - 4}, to, 2, color);
-        DrawLineEx({arrow_x, to.y + 4}, to, 2, color);
       }
     }
     for (int i = 0; i < static_cast<int>(cards.size()); i++) {
@@ -258,31 +307,46 @@ void Renderer::DrawSummary(const Save& save, SummaryView& view, Rectangle box,
           cell.x > canvas.x + canvas.width) {
         continue;
       }
-      DrawRectangleRounded(
-          cell, .15f, 10,
-          card.learned ? Color{88, 128, 69, 255} : Color{26, 57, 38, 255});
-      if (i == view.selected_node) {
-        DrawRectangleRoundedLinesEx(cell, .15f, 10, 2, kGold);
+      const auto hit = GetCollisionRec(cell, canvas);
+      const bool chosen = i == view.selected_node;
+      const bool lit =
+          UiFocused(hit) || CheckCollisionPointRec(GetMousePosition(), hit);
+      const Vector2 center{cell.x + cell.width / 2,
+                           cell.y + cell.height / 2 - 12};
+      const float radius = std::min(49.f, (card_height - 25) / 2);
+      const Color plate = chosen         ? Color{131, 49, 26, 255}
+                          : card.learned ? Color{22, 89, 67, 255}
+                          : card.ready   ? Color{126, 77, 18, 255}
+                                         : Color{32, 52, 55, 255};
+      DrawCircleV({center.x + 2, center.y + 3}, radius + 1, {62, 29, 9, 97});
+      if (chosen || lit) {
+        DrawRing(center, radius + 1, radius + 5, 0, 360, 60,
+                 lit ? BLACK : plate);
       }
-      Icon(card.icon, {cell.x + (cell.width - 64) * .5f, cell.y + 8, 64, 64},
-           card.learned ? WHITE : Color{158, 177, 157, 255});
-      Wrapped(card.activity
-                  ? card.name + "\n" + std::to_string(card.amount) + " recorded"
-                  : card.name,
-              cell.x + 8, cell.y + 78, cell.width - 16, 16, kInk, 2);
-      Text(card.learned ? "OK"
-           : card.ready ? "+"
-                        : "-",
-           cell.x + 6, cell.y + 6, 16, kGold);
-      if (ActiveSettings().high_contrast) {
-        DrawRectangleRoundedLinesEx(cell, .15f, 10, 2,
-                                    card.learned ? Color{187, 238, 157, 255}
-                                                 : Color{154, 163, 150, 255});
+      DrawSeal(
+          card, center, radius,
+          chosen || card.ready || card.learned || ActiveSettings().high_contrast
+              ? WHITE
+              : Color{192, 184, 164, 255});
+      Rectangle name{cell.x, center.y + radius, card_width, 24};
+      DrawRectangleRounded(name, .45f, 6, plate);
+      DrawRectangleRoundedLinesEx(name, .45f, 6, lit ? 3 : 1,
+                                  lit ? BLACK : kGold);
+      LedgerText(Tr(card.name), {name.x + 5, name.y, name.width - 10, 24}, 17,
+                 WHITE);
+      Vector2 badge{center.x + radius * .79f, center.y - radius * .64f};
+      DrawCircleV(badge, 11, kGold);
+      DrawCircleV(badge, 10, plate);
+      if (card.activity || card.learned || card.ready) {
+        LedgerText(card.activity  ? std::to_string(card.amount)
+                   : card.learned ? "OK"
+                                  : "+",
+                   {badge.x - 10, badge.y - 9, 20, 18}, 14, WHITE);
+      } else {
+        DrawRing({badge.x, badge.y - 1}, 3, 4.5f, 180, 360, 12, kGold);
+        DrawRectangle(badge.x - 5, badge.y - 1, 10, 7, kGold);
       }
-      if (card.ready && !card.learned) {
-        DrawCircleV({cell.x + cell.width - 12, cell.y + 12}, 4, kGold);
-      }
-      if (UiActivate(GetCollisionRec(cell, canvas), enabled, card.id)) {
+      if (UiActivate(hit, enabled, card.id)) {
         view.selected_node = i;
       }
     }
@@ -301,15 +365,113 @@ void Renderer::DrawSummary(const Save& save, SummaryView& view, Rectangle box,
           static_cast<int>(length), 4, kGold);
     }
     const auto& selected = cards[view.selected_node];
-    Wrapped(selected.name + " · " +
-                (selected.activity
-                     ? (selected.amount > 0 ? "recorded" : "not started")
-                 : selected.learned ? "learned"
-                 : selected.ready   ? "ready"
-                                    : "locked"),
-            body.x, body.y + body.height - 138, body.width - 12, 18, kGold, 1);
-    Wrapped(selected.detail, body.x, body.y + body.height - 106,
-            body.width - 12, 16, kInk, view.editable ? 2 : 4);
+    DrawRectangleRec(panel, {16, 43, 46, 255});
+    const float scene_height =
+        std::min(235.f, panel.height * (panel.height < 530 ? .23f : .32f));
+    KnowledgeScene({panel.x, panel.y, panel.width, scene_height}, selected);
+    DrawRectangleLinesEx(panel, 1, kGold);
+    const float mid = panel.x + panel.width / 2;
+    const float top = panel.y + scene_height;
+    DrawLine(panel.x, top, panel.x + panel.width, top, kGold);
+    DrawSeal(selected, {mid, top - 18}, std::min(69.f, scene_height * .42f),
+             WHITE);
+    const float title_y = top + std::min(69.f, scene_height * .42f) - 12;
+    LedgerText(Tr(selected.name), {panel.x + 10, title_y, panel.width - 20, 32},
+               25, kInk);
+    LedgerText(Tr(selected.activity
+                      ? (selected.amount > 0 ? "recorded" : "not started")
+                  : selected.learned ? "learned"
+                  : selected.ready   ? "ready"
+                                     : "locked"),
+               {panel.x + 10, title_y + 33, panel.width - 20, 24}, 18, kGold);
+    auto detail = selected.detail;
+    if (ActiveSettings().language != "en") {
+      if (selected.id == "civic_charter") {
+        detail =
+            Tr("Accept the town survey, discover two new towns and return.");
+      } else if (selected.id == "medical_care") {
+        detail = Tr("Complete a medical supplies project.");
+      } else if (selected.id == "hospitals") {
+        detail = Tr("Growth") + ": " + Tr("Medical care") + " · " +
+                 Tr("School") + " · " + Tr("Coins") + ": 80";
+      } else if (std::any_of(GetContent().towns.begin(),
+                             GetContent().towns.end(), [&](const auto& town) {
+                               return town.technology == selected.id;
+                             })) {
+        detail =
+            Tr("Town master: peace, trust 20, Craftsmanship and 20 coins.");
+      }
+      for (const auto& node : ResearchNodes()) {
+        if (node.id == selected.id) {
+          detail = ResearchRequirements(
+              save, node, LanguageIndex(ActiveSettings().language));
+          break;
+        }
+      }
+      if (selected.activity) {
+        detail = Tr("recorded") + ": " + std::to_string(selected.amount);
+      }
+      for (int i = 0; i < static_cast<int>(Skills().size()); ++i) {
+        const auto& skill = Skills()[i];
+        if (skill.id != selected.id) {
+          continue;
+        }
+        const auto lesson = GetLessonState(save, i);
+        detail = Tr(skill.requirement);
+        if (lesson.target > 1) {
+          detail += " · " + std::to_string(lesson.progress) + "/" +
+                    std::to_string(lesson.target);
+        }
+        auto missing = MissingSkillPrerequisites(save, skill.id);
+        if (!missing.empty()) {
+          detail += " · " + Tr("Requires") + ": ";
+          for (const auto& id : missing) {
+            if (id != missing.front()) {
+              detail += ", ";
+            }
+            detail += Tr(SkillName(id));
+          }
+        }
+      }
+    }
+    const float bottom = panel.y + panel.height;
+    const float text_y = title_y + 70;
+    const float limit =
+        bottom - (view.editable ? 62 : 8) - (view.status.empty() ? 0 : 52);
+    const float leading = TextSize(16) + 6;
+    Wrapped(detail, panel.x + 16, text_y, panel.width - 32, 16, kInk,
+            std::max(1, int((limit - text_y) / leading)));
+    float next =
+        text_y + WrapLines(detail, panel.width - 32, 16).size() * leading + 12;
+    // Name the endpoints explicitly where multiple branches share a gutter.
+    for (bool parents : {true, false}) {
+      std::vector<const ProgressCard*> links;
+      for (const auto& other : cards) {
+        const auto& dependencies =
+            parents ? selected.dependencies : other.dependencies;
+        const auto& id = parents ? other.id : selected.id;
+        if (std::find(dependencies.begin(), dependencies.end(), id) !=
+            dependencies.end()) {
+          links.push_back(&other);
+        }
+      }
+      if (links.empty() || next + 32 + 36 * links.size() > limit) {
+        continue;
+      }
+      DrawLine(panel.x + 16, next, panel.x + panel.width - 16, next,
+               {140, 116, 75, 255});
+      LedgerText(Tr(parents ? "Requires" : "Leads to"),
+                 {panel.x + 16, next + 3, panel.width - 32, 25}, 16, kGold,
+                 false);
+      next += 32;
+      for (const auto* link : links) {
+        DrawSeal(*link, {panel.x + 32, next + 16}, 16, WHITE);
+        LedgerText(Tr(link->name), {panel.x + 58, next, panel.width - 74, 32},
+                   17, kInk, false);
+        next += 36;
+      }
+      next += 10;
+    }
     if (view.editable) {
       bool can_unlock =
           !selected.activity && !selected.learned && selected.ready;
@@ -320,22 +482,26 @@ void Renderer::DrawSummary(const Save& save, SummaryView& view, Rectangle box,
           std::any_of(
               ResearchNodes().begin(), ResearchNodes().end(),
               [&](const auto& research) { return research.id == selected.id; });
-      Rectangle action{body.x, body.y + body.height - 38,
-                       std::min(310.f, body.width), 36};
-      DrawRectangleRounded(action, .5f, 10,
-                           can_unlock && direct ? Color{81, 108, 65, 255}
-                                                : Color{37, 51, 42, 255});
-      Wrapped(selected.learned ? "Already learned"
-              : direct         ? "Learn / research · Enter"
-                               : "Visit teacher / complete quest",
-              action.x + 10, action.y + 7, action.width - 20, 16, kInk, 1);
+      Rectangle action{panel.x + 12, bottom - 52, panel.width - 24, 40};
+      DrawRectangleRounded(action, .24f, 10,
+                           can_unlock && direct ? Color{38, 104, 91, 255}
+                                                : Color{30, 58, 60, 255});
+      DrawRectangleRoundedLinesEx(action, .24f, 10, UiFocused(action) ? 3 : 1,
+                                  UiFocused(action) ? WHITE : kGold);
+      LedgerText(selected.activity
+                     ? Tr("recorded") + ": " + std::to_string(selected.amount)
+                     : Tr(selected.learned ? "Already learned"
+                          : direct         ? "Learn / research · Enter"
+                                           : "Visit teacher / complete quest"),
+                 {action.x + 10, action.y, action.width - 20, action.height},
+                 17, kInk);
       if (enabled && can_unlock && direct &&
-          (MenuConfirm() || UiActivate(action))) {
+          (UiActivate(action, true, "study:" + selected.id) || MenuConfirm())) {
         view.requested_node = selected.id;
       }
       if (!view.status.empty()) {
-        Wrapped(view.status, action.x + action.width + 12, action.y + 6,
-                body.width - action.width - 24, 16, kGold, 1);
+        Wrapped(view.status, action.x, action.y - 51, action.width, 16, kGold,
+                2);
       }
     }
     return;

@@ -9,7 +9,10 @@
 #include <vector>
 
 #include "adventure.hpp"
+#include "conditions.hpp"
+#include "exchange.hpp"
 #include "freight.hpp"
+#include "mine_fixture.hpp"
 #include "nation.hpp"
 #include "obsolete_save.hpp"
 #include "politics.hpp"
@@ -61,6 +64,144 @@ void Run(frontier::World& world, frontier::Save& save, int ticks) {
     frontier::TickFreight(world, save, .1f);
   }
 }
+void RoadCampaign(uint64_t seed, bool connected, int turns) {
+  frontier::Save save;
+  save.seed = seed;
+  frontier::ConfigureWorld(seed);
+  frontier::InitializeCampaign(save, false);
+  frontier::InitializeAdventure(save);
+  frontier::InitializeNation(save);
+  save.strategy_mode = true;
+  frontier::World world(seed);
+  world.SyncInfrastructure(save);
+  auto town_buildings = std::move(world.buildings);
+  Terrain(world);
+  for (int x = 5; x <= 8; ++x) {
+    for (int y = -1; y <= 2; ++y) {
+      frontier::Chunk chunk;
+      chunk.coord = {x, y};
+      chunk.tiles.resize(frontier::kChunkTiles * frontier::kChunkTiles);
+      world.chunks.emplace(chunk.coord, std::move(chunk));
+    }
+  }
+  for (int x = -5; x <= 100; ++x) {
+    for (int y = -5; y <= 35; ++y) {
+      save.explored.insert({x, y});
+    }
+  }
+  for (int town : {0, 1, 3}) {
+    save.relations[town] = {50, frontier::Treaty::kPeace, true};
+    for (int other : {0, 1, 3}) {
+      save.city_opinions[town][other] = 50;
+    }
+  }
+  if (connected) {
+    save.roads.push_back({0, 1, {{0, 0}, {1000, 350}, {2000, 700}}});
+    save.roads.push_back({1, 3, {{2000, 700}, {3600, 700}}});
+  }
+  save.stocks[1][2] = save.stocks[1][4] = 0;
+  save.stocks[0][2] = 100;
+  int sent = 0, arrived = 0, rare = 0, bills = 0, hungry = 0, scrap = 0;
+  for (int turn = 1; turn <= turns; ++turn) {
+    frontier::ApproveTowns(save, false);
+    Check(frontier::BeginStrategyTurn(
+              save, nullptr,
+              [](const auto& s, int city) {
+                const auto bits =
+                    frontier::Hash(s.seed + s.turn * 10007 + city);
+                return frontier::ResolveExposure(bits % 16, (bits & 16) != 0);
+              })
+              .ok,
+          "Road campaign approval");
+    world.buildings.swap(town_buildings);
+    frontier::RunMineTravel(world, save);
+    world.buildings.swap(town_buildings);
+    save.game_time += 30;
+    frontier::TickNation(save, 30);
+    frontier::TickProduction(save, 30);
+    if (!save.freight_carts.empty()) {
+      Run(world, save, 300);
+    }
+    for (const auto& cart : save.freight_carts) {
+      arrived += cart.route.empty();
+    }
+    const auto boundary = save.next_entity;
+    save.turn_steps = 1;
+    frontier::FinishTurnEconomy(save);
+    for (const auto& cart : save.freight_carts) {
+      if (cart.id >= boundary) {
+        ++sent;
+        rare += cart.product.starts_with("specialty:");
+        scrap += frontier::ScrapGood(cart.product) >= 0;
+      }
+    }
+    for (int town : {0, 1, 3}) {
+      const auto& c = save.cabinets[town];
+      bills += c.maintenance > c.paid;
+      hungry += save.stocks[town][2] + save.stocks[town][4] <
+                4 + frontier::Settlements()[town].rarity;
+      Check(save.treasury[town] >= 0 &&
+                *std::min_element(save.stocks[town].begin(),
+                                  save.stocks[town].end()) >= 0,
+            "Road overdraft");
+    }
+    Check(frontier::MoneySupply(save) == save.money_supply &&
+              sent == arrived + static_cast<int>(save.freight_carts.size()),
+          "Road campaign escrow and wagon counts");
+    if (turn == 100 || turn == 500 || turn == 1000 || turn == 5000 ||
+        turn == 10000 || turn == 40000) {
+      std::cout << seed << " T" << turn << " roads=" << connected
+                << " sent=" << sent << " delivered=" << arrived
+                << " specialties=" << rare << " short=" << bills
+                << " low_food=" << hungry << " scrap=" << scrap << '\n';
+      if (connected && turn >= 5000) {
+        for (int good : frontier::kSalvageGoods) {
+          const int index = good == 10 ? 3 : good - 6;
+          int64_t mined = 0, used = 0, recovered = 0, lost = 0, stock = 0;
+          for (int city : {0, 1, 3}) {
+            const auto& d = save.exchange.accounts[city].deposit;
+            mined += good == 10 ? 0 : d.mined[index];
+            used += d.used[index];
+            recovered += d.recovered[index];
+            lost += d.lost[index];
+            stock += save.stocks[city][good];
+          }
+          std::cout << "  " << frontier::GoodName(good) << " mined=" << mined
+                    << " workshop_use=" << used << " recovered=" << recovered
+                    << " loss=" << lost << " stock=" << stock << '\n';
+        }
+        for (int city : {0, 1, 3}) {
+          for (const auto& worker : save.local_artisans) {
+            if (worker.city == city && frontier::MineTravel(save, worker)) {
+              const auto& d = save.exchange.accounts[city].deposit;
+              auto mine = d.sites[d.target - 6];
+              std::cout << "  miner=" << worker.npc << " "
+                        << worker.order.status << " steps=" << d.steps
+                        << " load=" << d.load << " at=" << worker.position.x
+                        << "," << worker.position.y << " mine=" << mine.x << ","
+                        << mine.y << " home=" << d.origin[0] << ","
+                        << d.origin[1] << '\n';
+            }
+          }
+          const auto craft = frontier::InspectLocalCraft(save, city);
+          int imports = 0;
+          for (const auto& [key, count] : save.city_products[city]) {
+            const auto* item = frontier::Specialty(key);
+            if (item && frontier::TownType(item->origin) !=
+                            frontier::Settlements()[city].type) {
+              imports += count;
+            }
+          }
+          std::cout << "  city=" << city << " cash=" << save.treasury[city]
+                    << " war="
+                    << (save.relations[city].treaty == frontier::Treaty::kWar)
+                    << " native=" << craft.stock << " imports=" << imports
+                    << " craft=" << craft.status << '\n';
+        }
+      }
+    }
+  }
+}
 void Benchmark(frontier::World& world, frontier::Save save) {
   for (auto& stock : save.stocks) {
     stock.fill(100000);
@@ -104,6 +245,15 @@ int main(int argc, char** argv) {
        std::to_string(
            std::chrono::steady_clock::now().time_since_epoch().count()));
   try {
+    if (argc == 2 && (std::string(argv[1]) == "--market" ||
+                      std::string(argv[1]) == "--market-stress")) {
+      const int turns = std::string(argv[1]) == "--market" ? 10000 : 40000;
+      for (auto seed : {42, 742019, 814013, 12233, 90321, 503}) {
+        RoadCampaign(seed, false, turns);
+        RoadCampaign(seed, true, turns);
+      }
+      return 0;
+    }
     auto initial = NewState();
     frontier::World world(initial.seed);
     Terrain(world);
@@ -127,6 +277,212 @@ int main(int argc, char** argv) {
     auto ready = save;
     auto merchant = initial;
     merchant.owners[1] = 2;
+    auto relocation = merchant;
+    relocation.strategy_mode = true;
+    relocation.turn = 73;
+    relocation.region_fund += relocation.treasury[1];
+    relocation.treasury[1] = 0;
+    relocation.exchange.accounts[1].latest.billed = 9;
+    relocation.exchange.accounts[1].prior.billed = 9;
+    const int migrant = frontier::MigrationCandidate(relocation, 1);
+    const auto natives = frontier::MakeNpcs();
+    const int workers =
+        frontier::PlanForeignEconomy(relocation, 1, natives).workers;
+    frontier::FinishPolitics(relocation);
+    const auto letter_it =
+        std::find_if(relocation.dispatches.begin(), relocation.dispatches.end(),
+                     [](const auto& d) { return d.kind == "migration"; });
+    Check(
+        migrant >= 0 && letter_it != relocation.dispatches.end() &&
+            frontier::AnswerDispatch(relocation, letter_it->id, "accept").ok &&
+            !frontier::ResidentActive(relocation, migrant) &&
+            !frontier::GetCitizen(relocation, migrant) &&
+            frontier::PlanForeignEconomy(relocation, 1, natives).workers ==
+                workers - 1 &&
+            frontier::MoneySupply(relocation) == money,
+        "An accepted migrant leaves the original workforce, not the wagon");
+    Run(world, relocation, 25);
+    const auto migrant_path = directory / "migrant.json";
+    frontier::WriteSave(migrant_path, relocation);
+    relocation = frontier::LoadSave(migrant_path);
+    relocation.relations[1].treaty = frontier::Treaty::kWar;
+    Run(world, relocation, 650);
+    frontier::ReceiveMigrants(relocation);
+    Check(!frontier::GetCitizen(relocation, migrant) &&
+              relocation.freight_carts.front().passenger == migrant,
+          "War suspends a saved passenger charter");
+    relocation.relations[1].treaty = frontier::Treaty::kPeace;
+    Run(world, relocation, 650);
+    relocation.housing[0] = frontier::CityPopulation(relocation, 0);
+    frontier::ReceiveMigrants(relocation);
+    Check(!frontier::GetCitizen(relocation, migrant),
+          "No admission without housing");
+    ++relocation.housing[0];
+    frontier::FinishPolitics(relocation);
+    frontier::WriteSave(migrant_path, relocation);
+    relocation = frontier::LoadSave(migrant_path);
+    const auto* arrived = frontier::GetCitizen(relocation, migrant);
+    Check(arrived && arrived->city == 0 && arrived->origin == 1 &&
+              relocation.stocks[0][2] == 95 &&
+              relocation.freight_carts.empty() &&
+              frontier::PlanForeignEconomy(relocation, 1, natives).workers ==
+                  workers - 1 &&
+              frontier::MoneySupply(relocation) == money,
+          "The same person settles once at the capital warehouse");
+    auto market = merchant;
+    market.strategy_mode = true;
+    market.turn = 4;
+    market.stocks[1][2] = market.stocks[1][4] = 0;
+    market.city_opinions[1][0] = market.city_opinions[0][1] = 50;
+    const auto offers = frontier::RoadMarket(market, 0, 1);
+    Check(!offers.empty(), "Hungry town bids for road supplies");
+    const auto lot = offers.front();
+    auto limited = market;
+    limited.treasury[1] = 40 + lot.payment + lot.freight - 1;
+    const auto partial = frontier::RoadMarket(limited, 0, 1);
+    Check(!partial.empty() && partial.front().quantity < lot.quantity &&
+              partial.front().payment + partial.front().freight <=
+                  limited.treasury[1] - 40,
+          "A smaller load must cover the road fee and protect buyer reserves");
+    const auto opening = market.treasury;
+    const int region = market.region_fund;
+    frontier::MatchRoadMarket(market);
+    Check(market.freight_carts.empty(),
+          "Independent buyers cannot take owned stock");
+    auto interrupted = market;
+    interrupted.roads.clear();
+    Check(!frontier::TradeLot(interrupted, lot).ok &&
+              interrupted.treasury == opening,
+          "Lost route invalidates a quoted lot");
+    Check(
+        frontier::TradeLot(market, lot).ok &&
+            !frontier::TradeLot(market, lot).ok &&
+            market.region_fund == region + lot.freight &&
+            market.treasury[1] == opening[1] - lot.payment - lot.freight &&
+            market.treasury[0] == opening[0] &&
+            market.stocks[1][lot.good] == 0 &&
+            frontier::MoneySupply(market) == money,
+        "Road fees settle on loading; inbound cargo invalidates the old offer");
+    Run(world, market, 650);
+    Check(market.stocks[1][lot.good] == lot.quantity &&
+              market.treasury[0] == opening[0] + lot.payment &&
+              frontier::MoneySupply(market) == money,
+          "Pay the seller once after unloading");
+    auto autonomous = interrupted;
+    autonomous.roads = merchant.roads;
+    autonomous.owners[0] = 1;
+    frontier::MatchRoadMarket(autonomous);
+    Check(autonomous.freight_carts.size() == 1 &&
+              autonomous.freight_carts[0].to == 1 &&
+              frontier::MoneySupply(autonomous) == money,
+          "Independent buyers select one funded lot");
+    auto competition = interrupted;
+    competition.owners[0] = 1;
+    competition.relations[3] = {50, frontier::Treaty::kPeace, true};
+    competition.city_opinions[3][0] = competition.city_opinions[0][3] = 50;
+    competition.roads = merchant.roads;
+    competition.roads.push_back({1, 3, {{2000, 700}, {3600, 700}}});
+    for (int x = 0; x < 100; ++x) {
+      for (int y = 0; y < 40; ++y) {
+        competition.explored.insert({x, y});
+      }
+    }
+    competition.stocks[3][2] = competition.stocks[3][4] = 0;
+    const auto direct = frontier::RoadMarket(competition, 0, 1);
+    const auto transit = frontier::RoadMarket(competition, 0, 3);
+    Check(!direct.empty() && !transit.empty() &&
+              transit.front().freight > direct.front().freight,
+          "Transit distance changes the landed price");
+    auto blocked = competition;
+    blocked.relations[1].treaty = frontier::Treaty::kWar;
+    Check(frontier::RoadMarket(blocked, 0, 3).empty(),
+          "Hostile transit closes market access");
+    frontier::MatchRoadMarket(competition);
+    Check(competition.freight_carts.size() == 1 &&
+              frontier::MoneySupply(competition) == money,
+          "Competing orders share one supplier slot");
+    auto rare = competition;
+    auto mill = competition;
+    mill.turn = 4;
+    mill.stocks[3][2] = 60;
+    mill.stocks[3][6] = 6;
+    mill.stocks[3][7] = 1;
+    mill.stocks[3][10] = 0;
+    auto smith =
+        std::find_if(mill.local_artisans.begin(), mill.local_artisans.end(),
+                     [](const auto& worker) { return worker.city == 3; });
+    Check(smith != mill.local_artisans.end(), "Native smith");
+    const auto bench = smith->position;
+    smith->position = {0, 0};
+    Check(!frontier::InspectLocalCraft(mill, 3).ready,
+          "Steel needs the smith on site");
+    smith->position = bench;
+    auto charcoal = mill;
+    charcoal.stocks[3][6] = 3;
+    const int wood = charcoal.stocks[3][0];
+    frontier::PlanIndependentWorkshops(charcoal);
+    Check(frontier::InspectLocalCraft(charcoal, 3).job &&
+              charcoal.stocks[3][6] == 0 && charcoal.stocks[3][7] == 0 &&
+              charcoal.stocks[3][0] == wood - 2,
+          "Short iron charge needs an extra charcoal firing");
+    frontier::PlanIndependentWorkshops(mill);
+    auto job = frontier::InspectLocalCraft(mill, 3).job;
+    Check(job && job->recipe == "steel" && mill.stocks[3][6] == 2 &&
+              mill.stocks[3][7] == 0,
+          "Reserve ore before the finished piece");
+    mill.turn_steps = 1;
+    frontier::TickProduction(mill, 1800);
+    mill.turn_steps = 0;
+    Check(mill.stocks[3][10] == 3, "Smelt one physical batch");
+    frontier::PlanIndependentWorkshops(mill);
+    job = frontier::InspectLocalCraft(mill, 3).job;
+    Check(job && job->recipe == "specialty_forge" && mill.stocks[3][6] == 0 &&
+              mill.stocks[3][10] == 2,
+          "The same forge uses the resulting steel for a seal");
+    rare.stocks[1][2] = rare.stocks[3][2] = 60;
+    rare.city_products[3]["specialty:forge"] = 2;
+    rare.city_products[1]["specialty:forge"] = 0;
+    rare.city_opinions[1][3] = rare.city_opinions[3][1] = 50;
+    rare.treasury[1] += 100;
+    rare.exchange.accounts[1].latest.sales = 54;
+    rare.region_fund -= 100;
+    for (int turn = 12; turn <= 1200; turn += 12) {
+      rare.turn = turn;
+      if (!frontier::RoadMarket(rare, 3, 1).empty()) {
+        break;
+      }
+    }
+    frontier::MatchRoadMarket(rare);
+    Check(rare.freight_carts.size() == 2 &&
+              rare.freight_carts.back().product == "specialty:forge" &&
+              rare.city_products[3]["specialty:forge"] == 1 &&
+              frontier::MoneySupply(rare) == money,
+          "Collectors pay for one surplus regional piece at crossing quotes");
+    auto households = rare;
+    const int residents =
+        frontier::PlanForeignEconomy(households, 1, natives).workers;
+    households.turn = frontier::HouseholdPeriod(residents) - 1;
+    households.turn_steps = 1;
+    const auto local_count =
+        households.city_products[1].at("specialty:village");
+    Check(
+        frontier::PlanForeignEconomy(households, 1, natives)
+            .household.slot.empty(),
+        "Neither incoming imports nor native pieces satisfy household demand");
+    Run(world, households, 1200);
+    Check(households.city_products[1].at("specialty:forge") == 1,
+          "The imported piece reaches the buyer before distribution");
+    frontier::FinishForeignEconomies(households);
+    Check(households.city_products[1].at("specialty:forge") == 0 &&
+              households.city_products[1].at("scrap:6") == 2 &&
+              households.city_products[1].at("scrap:10") == 1 &&
+              households.city_products[1].at("specialty:village") ==
+                  local_count &&
+              frontier::SpecialtyPrice(households, 1, "specialty:forge",
+                                       false) > 0 &&
+              frontier::MoneySupply(households) == money,
+          "Household consumption reopens demand without selling native stock "
+          "or minting money");
     auto buyer = merchant;
     buyer.strategy_mode = true;
     buyer.stocks[0][3] = 0;
@@ -211,6 +567,61 @@ int main(int argc, char** argv) {
               !frontier::ExhibitSpecialty(gallery, 0, item, false).ok &&
               gallery.city_products[0].at(item) == 1,
           "Taking down a saved exhibit returns exactly one piece");
+    auto homes = gallery;
+    homes.strategy_mode = true;
+    const int period =
+        frontier::HouseholdPeriod(frontier::CityPopulation(homes, 0));
+    const std::string slot = "issue:" + item;
+    Check(frontier::ReserveHouseholdPiece(homes, 0, item, true).ok &&
+              !frontier::ExhibitSpecialty(homes, 0, item, true).ok &&
+              !frontier::IsFreightProduct(slot) &&
+              frontier::ReserveHouseholdPiece(homes, 0, item, false).ok &&
+              homes.city_products[0].at(item) == 1 &&
+              !frontier::ReserveHouseholdPiece(homes, 1, item, true).ok,
+          "Household reservations are exclusive, reversible and local");
+    for (int i = 1; i < period; ++i) {
+      frontier::ApproveTowns(homes, true);
+      Check(frontier::BeginStrategyTurn(
+                homes, nullptr,
+                [](const auto&, int) { return frontier::DayConditions{}; })
+                .ok,
+            "Advance household calendar");
+      homes.turn_steps = 1;
+      frontier::FinishTurnEconomy(homes);
+    }
+    homes.stocks[0][2] = 100;
+    homes.city_morale[0] = 50;
+    Check(frontier::ReserveHouseholdPiece(homes, 0, item, true).ok,
+          "Reserve on distribution eve");
+    auto hungry = homes;
+    hungry.stocks[0][2] = hungry.stocks[0][4] = 0;
+    hungry.turn_steps = 1;
+    frontier::ResolveStrategyUpkeep(hungry);
+    Check(hungry.city_products[0].at(slot) == 1 && hungry.city_morale[0] == 40,
+          "Hunger postpones household use");
+    const auto quote =
+        frontier::PreviewTown(homes, 0, frontier::CivicPlan::kBalanced);
+    Check(quote.household.slot == slot && homes.city_products[0].at(slot) == 1,
+          "Preview does not consume stock");
+    frontier::ApproveTowns(homes, true);
+    Check(frontier::BeginStrategyTurn(
+              homes, nullptr,
+              [](const auto&, int) {
+                return frontier::DayConditions{};
+              }).ok &&
+              !frontier::ReserveHouseholdPiece(homes, 0, item, false).ok,
+          "Committed issue cannot be cancelled");
+    const auto issue_path = directory / "issue.json";
+    frontier::WriteSave(issue_path, homes);
+    homes = frontier::LoadSave(issue_path);
+    homes.turn_steps = 1;
+    frontier::FinishTurnEconomy(homes);
+    frontier::FinishTurnEconomy(homes);
+    Check(homes.city_products[0].at(slot) == 0 &&
+              homes.city_products[0].at(item) == 0 &&
+              homes.city_morale[0] == 57 && homes.turn == period &&
+              frontier::MoneySupply(homes) == money,
+          "Mid-turn reload issues one piece with one morale bonus");
     const int ask = frontier::SpecialtyPrice(pieces, 1, item, true);
     const int original = pieces.treasury[1];
     Check(ask > 0 && frontier::TradeSpecialty(pieces, 0, 1, item, true).ok &&

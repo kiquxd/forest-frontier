@@ -21,6 +21,7 @@
 
 #include "adventure.hpp"
 #include "input.hpp"
+#include "nation.hpp"
 #include "rlgl.h"
 #include "settings_ui.hpp"
 
@@ -34,17 +35,100 @@ constexpr Color kGold{231, 191, 114, 255};
 bool Button(Renderer& renderer, Rectangle box, const std::string& label,
             bool active = true, bool chosen = false) {
   bool hover = CheckCollisionPointRec(GetMousePosition(), box);
-  DrawRectangleRounded({box.x, box.y + 3, box.width, box.height}, .65f, 16,
+  DrawRectangleRounded({box.x, box.y + 3, box.width, box.height}, .2f, 8,
                        {7, 15, 14, 100});
-  DrawRectangleRounded(box, .65f, 16,
-                       chosen            ? Color{81, 99, 64, 255}
-                       : hover && active ? Color{58, 76, 54, 255}
-                                         : Color{36, 51, 44, 255});
-  renderer.Wrapped(
-      label, box.x + 16,
-      box.y + std::round((box.height - Renderer::TextSize(18)) * .5f),
-      box.width - 32, 18, active ? kInk : kMuted, 1);
+  DrawRectangleRounded(box, .2f, 8,
+                       chosen || (hover && active) ? Color{49, 104, 94, 255}
+                                                   : Color{22, 53, 56, 255});
+  DrawRectangleRoundedLinesEx(box, .2f, 8, 1,
+                              active ? kGold : Color{73, 92, 86, 255});
+  const auto suffix = label.find(" · F");
+  auto caption = Tr(label);
+  if (caption == label && suffix != std::string::npos) {
+    caption = Tr(label.substr(0, suffix)) + label.substr(suffix);
+  }
+  renderer.LedgerText(caption, {box.x + 8, box.y, box.width - 16, box.height},
+                      18, active ? kInk : kMuted);
   return UiActivate(box, active, label);
+}
+struct Heraldry {
+  Skyline landscape;
+  const char* badge;
+  Color cloth;
+};
+Heraldry Arms(const std::string& id) {
+  if (id == "artisan") {
+    return {Skyline::kMill, "crafting", {138, 65, 41, 255}};
+  }
+  if (id == "envoy") {
+    return {Skyline::kHarbor, "trading", {42, 79, 115, 255}};
+  }
+  if (id == "warden") {
+    return {Skyline::kNightWatch, "militia", {112, 49, 61, 255}};
+  }
+  if (id == "scout") {
+    return {Skyline::kMill, "navigation_school", {42, 90, 64, 255}};
+  }
+  return {Skyline::kCastle, "gathering", {28, 87, 83, 255}};
+}
+void Banner(Renderer& renderer, Rectangle box, const std::string& id) {
+  auto arms = Arms(id);
+  Renderer::LandscapePanel(box, arms.landscape);
+  const float mid = box.x + box.width / 2;
+  const float r = std::min(box.width * .24f, box.height * .19f);
+  const float y = box.y + box.height * .66f;
+  DrawRectangleGradientV(mid - r, box.y, r * 2, y - box.y,
+                         ColorBrightness(arms.cloth, -.42f), arms.cloth);
+  DrawTriangle({mid - r, y}, {mid, y + r * 1.35f}, {mid + r, y}, arms.cloth);
+  for (float sign : {-1.f, 1.f}) {
+    float x = mid + sign * (r - 5);
+    DrawLineEx({x, box.y}, {x, y}, 2, kGold);
+    DrawLineEx({x, y}, {mid, y + r * 1.25f}, 2, kGold);
+    DrawPoly({mid + sign * r * .56f, box.y + box.height * .14f}, 4, 4, 0,
+             kGold);
+  }
+  renderer.Badge(arms.badge, {mid, y - r * .38f}, r * .83f);
+  DrawRectangleLinesEx(box, 2, kGold);
+}
+std::string UpdatedAt(std::filesystem::file_time_type value);
+void ArchivePage(Renderer& renderer, const SaveSlot& slot, Rectangle page) {
+  const auto& save = *slot.save;
+  renderer.Stationery(page);
+  const Color ink{52, 45, 33, 255};
+  float map_size = std::min(page.height - 46, page.width * .45f);
+  float span = page.width - map_size - 60;
+  const float mid = page.x + 25 + span * .5f;
+  renderer.Badge(Arms(save.state_trait).badge,
+                 {mid, page.y + page.height * .19f}, page.height * .115f);
+  int population = 0;
+  for (int city = 0; city < static_cast<int>(save.owners.size()); ++city) {
+    if (save.owners[city] == 0) {
+      population += CityPopulation(save, city);
+    }
+  }
+  const std::array<std::string, 5> labels = {
+      Tr(Character(save.state_trait).name),
+      Tr("Turn") + "  " + std::to_string(save.turn),
+      Tr("Towns") + "  " + std::to_string(slot.owned) + "   ·   " +
+          Tr("Residents") + "  " + std::to_string(population),
+      Tr("Skills") + "  " + std::to_string(save.skills.size()),
+      UpdatedAt(slot.modified)};
+  for (int i = 0; i < 5; ++i) {
+    renderer.LedgerText(
+        labels[i],
+        {mid - span / 2, page.y + page.height * (.32f + i * .108f), span,
+         page.height * .1f},
+        i == 0 ? 25 : 18, ink);
+  }
+  const Rectangle map{page.x + page.width - map_size - 23,
+                      page.y + (page.height - map_size) / 2, map_size,
+                      map_size};
+  if (save.explored.empty()) {
+    Banner(renderer, map, save.state_trait);
+  } else {
+    renderer.DrawSavedMap(save, map, 0);
+    DrawRectangleLinesEx(map, 2, ink);
+  }
 }
 void EditField(std::string& text, bool& selected, size_t limit,
                bool digits = false) {
@@ -506,7 +590,7 @@ void Renderer::DrawMenuEntry(Rectangle box, MenuMark mark,
       break;
   }
   DrawLineEx({x + 25, y - 12}, {x + 25, y + 12}, 1, Fade(accent, .4f));
-  LedgerText(label, {x + 43, box.y, box.width - 116, box.height}, 22, ink,
+  LedgerText(Tr(label), {x + 43, box.y, box.width - 116, box.height}, 22, ink,
              false);
   if (highlight || (hover && enabled)) {
     DrawPoly({box.x + box.width - 23, y}, 4, 5, 0, accent);
@@ -565,7 +649,7 @@ int Renderer::DrawHome(int scene, const SaveSlot* slot, int& choice) {
       result = i;
     }
   }
-  LedgerText("Arrows / Tab   Navigate    ·    Enter   Select",
+  LedgerText(Tr("Arrows / Tab   Navigate    ·    Enter   Select"),
              {pad, top + 660 * scale, span, 32}, 16, kMuted);
   if (slot) {
     const auto& save = *slot->save;
@@ -576,17 +660,17 @@ int Renderer::DrawHome(int scene, const SaveSlot* slot, int& choice) {
     DrawRectangleRec({left, y, width, height}, {11, 31, 36, 242});
     DrawRectangleLinesEx({left, y, width, height}, 1, kGold);
     const float text_width = width - height - 24;
-    LedgerText("LAST WORLD    /    TURN " + std::to_string(save.turn),
+    LedgerText(Tr("LAST WORLD") + "    /    " + Tr("TURN") + " " +
+                   std::to_string(save.turn),
                {left + 19, y + height * .09f, text_width, height * .18f}, 16,
                kGold, false);
     LedgerText(slot->path.stem().string(),
                {left + 19, y + height * .29f, text_width, height * .33f}, 27,
                kInk, false);
-    LedgerText(std::to_string(slot->discovered) +
-                   (slot->discovered == 1 ? " known town   ·   "
-                                          : " known towns   ·   ") +
-                   std::to_string(slot->owned) + " owned   ·   " +
-                   std::to_string(save.skills.size()) + " skills",
+    LedgerText(Tr("Towns") + ": " + std::to_string(slot->discovered) +
+                   "   ·   " + Tr("Your state") + ": " +
+                   std::to_string(slot->owned) + "   ·   " + Tr("Skills") +
+                   ": " + std::to_string(save.skills.size()),
                {left + 19, y + height * .66f, text_width, height * .22f}, 16,
                kMuted, false);
     if ((save.submerged ? save.explored_underwater : save.explored).empty()) {
@@ -610,10 +694,11 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
     }
   }
   enum class Page { kHome, kSaves, kNew, kSettings, kRecovery };
-  Page page = options.preview == "newgame"    ? Page::kNew
-              : options.preview == "saves"    ? Page::kSaves
-              : options.preview == "settings" ? Page::kSettings
-                                              : Page::kHome;
+  Page page = options.preview == "newgame" ? Page::kNew
+              : options.preview == "saves" ? Page::kSaves
+              : options.preview == "settings" || options.preview == "controls"
+                  ? Page::kSettings
+                  : Page::kHome;
   int home_choice = 0, frames = 0;
   bool confirm_delete = false, edit_seed = false;
   bool expanded_summary = false;
@@ -626,6 +711,7 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
     }
   }
   SettingsPanel settings_panel;
+  settings_panel.controls = options.preview == "controls";
   settings_panel.draft = options.settings;
   std::vector<SaveSlot> recovered;
   int recovered_choice = 0;
@@ -704,8 +790,10 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
       }
     }
     if (frame_page == Page::kSaves) {
-      renderer.Text("Saved worlds", left, top, 24, kInk);
-      int visible = std::max(1, static_cast<int>((h - top - 115) / 58));
+      renderer.PanelFrame({left - 12, top - 12, w - 56, h - top - 126});
+      renderer.LedgerText(Tr("Saved worlds"), {left, top, list_width, 38}, 24,
+                          kGold);
+      int visible = std::max(1, static_cast<int>((h - top - 192) / 74));
       if (!confirm_delete && operation.empty() && !expanded_summary) {
         if (MenuUp() && !slots.empty()) {
           selected = (selected + static_cast<int>(slots.size()) - 1) %
@@ -727,19 +815,43 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
       int first = selected / visible * visible;
       for (int i = first;
            i < std::min(first + visible, static_cast<int>(slots.size())); i++) {
-        if (Button(renderer,
-                   {left, top + 43 + (i - first) * 58, list_width, 48},
-                   slots[i].path.stem().string() +
-                       (slots[i].save ? "" : " [invalid]"),
-                   !confirm_delete && operation.empty() && !expanded_summary,
-                   selected == i)) {
+        const auto& volume = slots[i];
+        const auto arms = Arms(volume.save ? volume.save->state_trait : "");
+        Rectangle spine{left, top + 44 + (i - first) * 74, list_width, 66};
+        const bool lit =
+            selected == i || CheckCollisionPointRec(GetMousePosition(), spine);
+        DrawRectangleGradientV(left, spine.y, list_width, 66, arms.cloth,
+                               ColorBrightness(arms.cloth, -.51f));
+        DrawRectangleLinesEx(spine, lit ? 2 : 1, lit ? kGold : kMuted);
+        for (float x : {left + 7, left + list_width - 9}) {
+          DrawRectangle(x, spine.y, 2, 66, kGold);
+        }
+        renderer.Badge(arms.badge, {left + 38, spine.y + 33}, 22);
+        renderer.LedgerText(volume.path.stem().string(),
+                            {left + 69, spine.y + 5, list_width - 85, 29}, 19,
+                            kInk, false);
+        renderer.LedgerText(
+            volume.save ? Tr("Turn") + " " + std::to_string(volume.save->turn)
+                        : "[invalid]",
+            {left + 69, spine.y + 34, list_width - 85, 24}, 15, kGold, false);
+        if (UiActivate(
+                spine,
+                !confirm_delete && operation.empty() && !expanded_summary,
+                "volume:" + volume.path.string())) {
           selected = i;
           summary.scroll = summary.horizontal = 0;
         }
       }
       if (slots.empty()) {
-        renderer.Wrapped("No saved worlds. Create a new game to get started.",
-                         left, top + 50, list_width, 18, kMuted, 4);
+        Banner(renderer,
+               {right + detail_width * .23f, top + 10, detail_width * .54f,
+                h - top - 172},
+               "traveler");
+        renderer.Badge("apprenticeship", {left + list_width / 2, top + 111},
+                       51);
+        renderer.Wrapped(
+            Tr("No saved worlds. Create a new game to get started."), left,
+            top + 187, list_width, 18, kInk, 4);
       }
       if (Button(renderer, {left, h - 76, list_width, 44}, "New game",
                  !confirm_delete && operation.empty() && !expanded_summary)) {
@@ -747,10 +859,9 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
       }
       if (!slots.empty()) {
         auto& slot = slots[selected];
-        DrawRectangleRounded({right, top, detail_width, h - top - 90}, .03f, 6,
-                             kPanel);
-        renderer.Text(slot.path.stem().string(), right + 20, top + 17, 26,
-                      kGold);
+        renderer.LedgerText(slot.path.stem().string(),
+                            {right, top, detail_width - 138, 50}, 26, kGold,
+                            false);
         if (valid() && operation.empty() && !confirm_delete &&
             (Button(renderer, {right + detail_width - 122, top + 15, 110, 34},
                     "Expand · F2", !expanded_summary) ||
@@ -764,15 +875,10 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
           auto& save = *slot.save;
           ConfigureWorld(save.seed);
           summary.caption = "Updated: " + UpdatedAt(slot.modified);
-          Rectangle summary_box{right + 20, top + 57, detail_width - 40,
-                                h - top - 215};
-          if (!confirm_delete && operation.empty() && !expanded_summary) {
-            renderer.SummaryInput(summary, summary_box, false);
+          if (!expanded_summary) {
+            ArchivePage(renderer, slot,
+                        {right, top + 59, detail_width, h - top - 215});
           }
-          summary.keyboard = false;
-          renderer.DrawSummary(
-              save, summary, summary_box,
-              !confirm_delete && operation.empty() && !expanded_summary);
         }
         if (Button(renderer, {right, h - 76, 170, 44}, "Load world",
                    valid() && !confirm_delete && operation.empty() &&
@@ -791,32 +897,34 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
       }
     }
     if (frame_page == Page::kNew) {
-      float available = std::min(w - 80, 1150.f);
-      DrawRectangleRounded({left, top, available, h - top - 85}, .03f, 6,
-                           kPanel);
-      renderer.Text("Choose your state's trait", left + 20, top + 12, 24,
+      float available = w - 80;
+      renderer.PanelFrame({left, top, available, h - top - 86});
+      renderer.Text(Tr("Choose your state's trait"), left + 20, top + 12, 24,
                     kGold);
       const float label_y = top + 24 + Renderer::TextSize(24);
       const float field_y = label_y + Renderer::TextSize(16) + 8;
       const float field_height = Renderer::TextSize(18) + 16;
       const float field_width = (available - 60) * .5f;
-      renderer.Text("World name", left + 20, label_y, 16, kMuted);
-      renderer.Text("Seed · empty = random", left + 40 + field_width, label_y,
-                    16, kMuted);
+      renderer.Text(Tr("World name"), left + 20, label_y, 16, kMuted);
+      renderer.Text(Tr("Seed · empty = random"), left + 40 + field_width,
+                    label_y, 16, kMuted);
       Rectangle name_box{left + 20, field_y, field_width, field_height},
           seed_box{left + 40 + field_width, field_y, field_width, field_height};
-      if (UiActivate(name_box)) {
+      if (UiActivate(name_box, true, "found:name")) {
         edit_seed = false;
       }
-      if (UiActivate(seed_box)) {
+      if (UiActivate(seed_box, true, "found:seed")) {
         edit_seed = true;
       }
-      DrawRectangleRounded(name_box, .1f, 4, {40, 55, 45, 255});
-      DrawRectangleRounded(seed_box, .1f, 4, {40, 55, 45, 255});
-      renderer.Text(world_name + (!edit_seed ? "|" : ""), name_box.x + 10,
-                    name_box.y + 7, 18, kInk);
-      renderer.Text(seed_text + (edit_seed ? "|" : ""), seed_box.x + 10,
-                    seed_box.y + 7, 18, kInk);
+      for (bool seed : {false, true}) {
+        const auto field = seed ? seed_box : name_box;
+        DrawRectangleRec(field, {9, 30, 35, 255});
+        DrawRectangleLinesEx(field, 1, edit_seed == seed ? kGold : kMuted);
+        renderer.LedgerText(
+            (seed ? seed_text : world_name) + (edit_seed == seed ? "|" : ""),
+            {field.x + 10, field.y, field.width - 20, field.height}, 18, kInk,
+            false);
+      }
 
       auto& input = edit_seed ? seed_text : world_name;
       EditField(input, field_selected, edit_seed ? 20u : 48u, edit_seed);
@@ -829,7 +937,11 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
       }
       const float card_y = field_y + field_height + 16;
       Rectangle card{left + 20, card_y, available - 40, h - 101 - card_y};
-      DrawRectangleRounded(card, .05f, 10, {36, 51, 44, 255});
+      const float art = std::min(card.width * .335f, card.height * .95f);
+      const Rectangle painting{card.x, card.y, art, card.height};
+      card.x += art + 12;
+      card.width -= art + 12;
+      renderer.Stationery(card);
       const float heading_height = Renderer::TextSize(22) + 22;
       if (Button(renderer, {card.x + 12, card.y + 10, 48, heading_height},
                  "<")) {
@@ -843,20 +955,28 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
         trait_scroll = 0;
       }
       const auto& trait = GetContent().characters[trait_choice];
-      renderer.Text(trait.name + " · " + std::to_string(trait_choice + 1) +
-                        " / " + std::to_string(count),
-                    card.x + 76, card.y + 18, 22, kGold);
-      const float padding = 18;
+      Banner(renderer, painting, trait.id);
+      renderer.LedgerText(
+          Tr(trait.name) + " · " + std::to_string(trait_choice + 1) + " / " +
+              std::to_string(count),
+          {card.x + 68, card.y + 10, card.width - 136, heading_height}, 27,
+          {90, 44, 21, 255});
+      const float padding = std::max(22.f, card.width * .055f);
+      const float rule = card.y + heading_height + 16;
+      DrawLine(card.x + padding, rule, card.x + card.width - padding, rule,
+               {135, 86, 40, 255});
+      DrawPoly({card.x + card.width / 2, rule}, 4, 5, 0, {110, 60, 28, 255});
       Rectangle body{card.x + padding, card.y + heading_height + 24,
                      card.width - 2 * padding,
                      card.height - heading_height - 42};
       const float line_height = Renderer::TextSize(17) + 6;
       const std::vector<std::pair<std::string, Color>> sections = {
-          {trait.lore, kInk},
-          {"Benefits: " + trait.pros, Color{178, 211, 154, 255}},
-          {"Drawbacks: " + trait.cons, Color{224, 166, 146, 255}},
-          {"Applies to every resident in your state, including new arrivals.",
-           kMuted}};
+          {Tr(trait.lore), Color{46, 41, 31, 255}},
+          {Tr("Benefits") + ": " + Tr(trait.pros), Color{22, 82, 57, 255}},
+          {Tr("Drawbacks") + ": " + Tr(trait.cons), Color{135, 47, 29, 255}},
+          {Tr("Applies to every resident in your state, including new "
+              "arrivals."),
+           Color{89, 65, 41, 255}}};
       float content_height = 0;
       for (const auto& [text, color] : sections) {
         content_height +=
@@ -880,7 +1000,8 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
       BeginScissorMode(static_cast<int>(body.x), static_cast<int>(body.y),
                        static_cast<int>(body.width),
                        static_cast<int>(body.height));
-      float text_y = body.y - trait_scroll;
+      float text_y = body.y - trait_scroll +
+                     std::max(0.f, (body.height - content_height) * .3f);
       for (const auto& [text, color] : sections) {
         const auto lines = renderer.WrapLines(text, body.width - 12, 17);
         for (const auto& line : lines) {
@@ -900,15 +1021,27 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
             .8f, 6, kGold);
       }
       const float create_width =
-          std::max(240.f, renderer.Measure("Create and play", 18) + 36);
+          std::max(240.f, renderer.Measure(Tr("Create and play"), 18) + 36);
       if (max_scroll > 0) {
-        renderer.Wrapped("Wheel / PgUp / PgDn: read description",
-                         left + create_width + 40, h - 70,
-                         available - create_width - 60, 16, kMuted, 2);
+        renderer.LedgerText(Tr("PgUp / PgDn: read description"),
+                            {left + create_width + 74, h - 78,
+                             available - create_width - 85, 40},
+                            16, kInk, false);
       }
-      if (Button(renderer, {left + 20, h - 76, create_width, 44},
-                 "Create and play") ||
-          MenuConfirm()) {
+      const Rectangle stamp{left + 20, h - 80, create_width + 36, 46};
+      const bool lit =
+          UiFocused(stamp) || CheckCollisionPointRec(GetMousePosition(), stamp);
+      DrawRectangleRounded(
+          stamp, .22f, 8,
+          lit ? Color{172, 62, 38, 255} : Color{119, 40, 29, 255});
+      DrawRectangleRoundedLinesEx(stamp, .22f, 8, 2, kGold);
+      Vector2 center{stamp.x + 26, stamp.y + 23};
+      DrawPoly(center, 14, 24, 0, {153, 40, 25, 255});
+      DrawCrest(center, 17);
+      renderer.LedgerText(
+          Tr("Create and play"),
+          {stamp.x + 52, stamp.y, stamp.width - 60, stamp.height}, 19, kInk);
+      if (UiActivate(stamp, true, "found:create") || MenuConfirm()) {
         try {
           uint64_t seed =
               seed_text.empty()
@@ -1011,7 +1144,8 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
     if (frame_page != Page::kHome) {
       renderer.Text("FOREST FRONTIER", 40, 30, 36, kGold);
     }
-    if (frame_page != Page::kHome && page != Page::kHome &&
+    if (frame_page != Page::kHome && frame_page != Page::kSettings &&
+        page != Page::kHome &&
         Button(renderer, {w - 155, 32, 115, 44}, "Back",
                !confirm_delete && operation.empty() && !expanded_summary)) {
       page = Page::kHome;
@@ -1022,7 +1156,7 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
                     {0, 0, 0, 185});
       Rectangle box{(w - 560) * .5f, (h - 230) * .5f, 560, 230};
       DrawRectangleRounded(box, .06f, 8, kPanel);
-      renderer.Text("Delete this saved world?", box.x + 24, box.y + 24, 24,
+      renderer.Text(Tr("Delete this saved world?"), box.x + 24, box.y + 24, 24,
                     kGold);
       renderer.Wrapped(
           slots[selected].path.stem().string() +
@@ -1164,10 +1298,10 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
     if (frame_page != Page::kHome) {
       DrawRectangle(30, static_cast<int>(h - 32), static_cast<int>(w - 60), 27,
                     kPanel);
-      renderer.Wrapped(
-          "Arrows: choose · Enter: activate · Tab / Shift+Tab: focus · Esc: "
-          "back",
-          40, h - 29, w - 80, 16, kMuted, 1);
+      renderer.LedgerText(
+          Tr("Arrows: choose · Enter: activate · Tab / Shift+Tab: focus · Esc: "
+             "back"),
+          {40, h - 32, w - 80, 27}, 16, kMuted, false);
     }
     EndUiNavigation();
     if (!notice.empty() && GetTime() < notice_until) {

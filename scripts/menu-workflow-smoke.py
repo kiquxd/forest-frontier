@@ -77,11 +77,11 @@ if __name__ == '__main__':
                 for _ in range(3):
                     ui.key(process, 'Down')
                 ui.key(process, 'Return')
-                for _ in range(7):
-                    ui.key(process, 'Down')
+                ui.key(process, 'Prior')  # Language -> Controls.
                 ui.key(process, 'Return')
-                for _ in range(5):
-                    ui.key(process, 'Down')  # Talk primary.
+                for _ in range(3):
+                    ui.key(process, 'Tab')
+                ui.key(process, 'Return')  # Alt shortcuts: Talk primary.
                 ui.key(process, 'Return')
                 ui.key(process, 'p')  # Conflict with hall.
                 capture(process, 'menu-binding-conflict.png')

@@ -1,8 +1,10 @@
+#include <algorithm>
 #include <iostream>
 #include <stdexcept>
 
 #include "adventure.hpp"
 #include "exchange.hpp"
+#include "mine_fixture.hpp"
 #include "nation.hpp"
 #include "sea_trade.hpp"
 #include "strategy.hpp"
@@ -14,9 +16,9 @@ void Check(bool ok, const char* why) {
     throw std::runtime_error(why);
   }
 }
-frontier::Save Start() {
+frontier::Save Start(uint64_t seed = 503) {
   frontier::Save s;
-  s.seed = 503;
+  s.seed = seed;
   frontier::ConfigureWorld(s.seed);
   frontier::InitializeCampaign(s, false);
   frontier::InitializeAdventure(s);
@@ -35,12 +37,105 @@ void Settle(frontier::Save& s, int turn) {
   ++s.turn;
   Check(frontier::MoneySupply(s) == s.money_supply, "Ledger mismatch");
 }
+void Recovery() {
+  auto town = Start();
+  const int c = town.home_city == 0 ? 1 : 0;
+  town.turn = 71;
+  town.relations[c].treaty = frontier::Treaty::kPeace;
+  town.cabinets[c].allow_exports = true;
+  town.stocks[c][0] = 30;
+  town.region_fund += town.treasury[c];
+  town.treasury[c] = 0;
+  town.facilities.push_back({c, "forge", {}, town.next_entity++, true});
+  frontier::PlanExchange(town, c);
+  Check(town.facilities.back().mothballed &&
+            !town.exchange.accounts[c].loan.balance,
+        "An insolvent town closes idle additions without borrowing against "
+        "imaginary income");
+  auto& report = town.exchange.accounts[c].latest;
+  report.sales = 40;
+  report.running = 18;
+  report.billed = 10;
+  frontier::PlanExchange(town, c);
+  Check(town.treasury[c] == 22 && town.stocks[c][0] == 24 &&
+            town.exchange.accounts[c].loan.balance == 25 &&
+            frontier::MoneySupply(town) == town.money_supply,
+        "A recent operating surplus supports one secured bridge loan");
+}
+void RegionalSurveys(uint64_t seed) {
+  auto s = Start(seed);
+  frontier::World world(s.seed);
+  world.SyncInfrastructure(s);
+  for (int round = 0; round < 2; ++round) {
+    s.turn = 60 + 120 * round;
+    for (int city = 0; city < static_cast<int>(s.stocks.size()); ++city) {
+      s.stocks[city][0] = 80;
+      s.stocks[city][2] = 50;
+      for (int good : {6, 7, 8, 10}) {
+        s.stocks[city][good] = 10;
+      }
+      frontier::PlanExchange(s, city);
+      Check(s.exchange.accounts[city].deposit.steps > 0,
+            "Place regional claim");
+    }
+    for (int i = 0; i < 8; ++i) {
+      s.turn_steps = 300;
+      frontier::RunMineTravel(world, s);
+      Settle(s, s.turn + 1);
+    }
+    for (int city = 0; city < static_cast<int>(s.stocks.size()); ++city) {
+      const auto& d = s.exchange.accounts[city].deposit;
+      if (d.steps || d.remaining < 0 ||
+          (round && d.mined[frontier::PrimaryOre(s, city) - 6] != 3)) {
+        for (const auto& worker : s.local_artisans) {
+          if (worker.city == city && d.target >= 6) {
+            const auto& site = d.sites[d.target - 6];
+            std::cerr << seed << " " << worker.order.status
+                      << " worker=" << worker.position.x << ","
+                      << worker.position.y
+                      << " clear=" << world.Clear(worker.position, s)
+                      << " claim=" << site.x << "," << site.y
+                      << " origin=" << d.origin[0] << "," << d.origin[1]
+                      << " clear=" << world.Clear({d.origin[0], d.origin[1]}, s)
+                      << " returning=" << d.returning
+                      << " town=" << frontier::Settlements()[city].pos.x << ","
+                      << frontier::Settlements()[city].pos.y << '\n';
+          }
+        }
+        throw std::runtime_error(
+            "Regional claim stalled in town " + std::to_string(city) +
+            " steps " + std::to_string(d.steps) + " load " +
+            std::to_string(d.load) + " round " + std::to_string(round) +
+            " left " + std::to_string(d.remaining));
+      }
+    }
+  }
+}
 void Survey() {
   auto s = Start();
+  frontier::World world(s.seed);
+  world.SyncInfrastructure(s);
+  auto advance = [&] {
+    s.turn_steps = 300;
+    frontier::RunMineTravel(world, s);
+    Settle(s, s.turn + 1);
+  };
   const int c = s.home_city;
   auto& f = s.exchange.accounts[c].deposit;
+  auto missing = [&](const std::string& profession) {
+    auto other = s;
+    for (auto& resident : other.citizens) {
+      resident.practice.erase(profession);
+    }
+    Check(!frontier::ExchangeOrder(other, c, "field").ok &&
+              other.stocks == s.stocks && other.treasury == s.treasury &&
+              !other.exchange.accounts[c].deposit.steps,
+          "A missing specialist must block the order before reservation");
+  };
+  missing("geology");
   Check(frontier::ExchangeOrder(s, c, "field").ok && f.steps == 3,
         "Survey begins");
+  const int surveyor = f.worker;
   auto corrupt = frontier::WriteExchange(s.exchange);
   corrupt["accounts"][c]["trade"] = 50;
   bool rejected = false;
@@ -52,19 +147,33 @@ void Survey() {
   }
   Check(rejected, "Reject cash flows not backed by outside balances");
   s.cabinets[c].day = {frontier::Hazard::kFlood, true};
-  Settle(s, 1);
+  advance();
   Check(f.steps == 3, "Flood suspends field work");
   s.cabinets[c].day = {};
   for (int t = 2; t <= 4; ++t) {
-    Settle(s, t);
+    advance();
   }
   const int reserve = f.remaining;
   const auto stock = s.stocks[c];
   Check(reserve >= 6, "Finite deposit");
+  missing("mining");
+  const auto* trained = frontier::GetCitizen(s, surveyor);
+  Check(trained && trained->practice.at("geology") == 1 &&
+            trained->practice.at("mining") == 0,
+        "Survey practice does not count towards mining");
   while (f.remaining > 0) {
     Check(frontier::ExchangeOrder(s, c, "field").ok, "Extract");
     for (int i = 0; i < 5; ++i) {
-      Settle(s, s.turn + 1);
+      advance();
+      if (i == 3) {
+        Check(f.load > 0 && f.steps == 1 &&
+                  !frontier::ExchangeOrder(s, c, "stop").ok,
+              "Loaded ore stays with the miner");
+        auto copy = s;
+        frontier::ReadExchange(frontier::WriteExchange(s.exchange), copy);
+        Check(copy.exchange.accounts[c].deposit.load == f.load,
+              "Save the loaded cart");
+      }
     }
   }
   int mined = 0;
@@ -73,6 +182,143 @@ void Survey() {
   }
   Check(mined == reserve && !frontier::ExchangeOrder(s, c, "field").ok,
         "No extra extraction");
+  s.stocks[c][0] = 200;
+  const int primary = static_cast<int>(
+      std::find(f.mined.begin(), f.mined.end(), reserve) - f.mined.begin());
+  Check(primary < 3, "Only the surveyed seam produced ore");
+  const auto action = "ore" + std::to_string(primary + 6);
+  const int before = s.stocks[c][primary + 6];
+  const int cash = s.treasury[c];
+  Check(frontier::ExchangeOrder(s, c, action).ok && f.steps == 12 &&
+            !frontier::ExchangeOrder(s, c, action).ok,
+        "Fund one shaft at a time");
+  auto loaded = s;
+  frontier::ReadExchange(frontier::WriteExchange(s.exchange), loaded);
+  Check(loaded.exchange.accounts[c].deposit.target == primary + 6,
+        "Retain shaft target");
+  auto complete = [&] {
+    for (int i = 0; f.steps && i < 20; ++i) {
+      advance();
+    }
+    Check(!f.steps, "Miner returned");
+  };
+  complete();
+  Check(f.shaft[primary] && s.stocks[c][primary + 6] == before,
+        "Opening a shaft yields no metal");
+  for (int i = 0; i < 2; ++i) {
+    Check(frontier::ExchangeOrder(s, c, action).ok && f.steps == 9,
+          "Paid deep extraction");
+    complete();
+  }
+  Check(s.treasury[c] == cash - 19 && s.stocks[c][primary + 6] == before + 4 &&
+            f.remaining == 0 && frontier::MoneySupply(s) == s.money_supply,
+        "Deep mining charges equipment and upkeep without refilling surface "
+        "stock");
+  const int next = (primary + 1) % 3;
+  for (int i = 0; i < 2 && f.secondary[next] < 0; ++i) {
+    Check(frontier::ExchangeOrder(s, c, "ore" + std::to_string(next + 6)).ok &&
+              f.steps == 6,
+          "Targeted survey");
+    complete();
+  }
+  Check(f.secondary[next] >= 6 && !f.remaining,
+        "A new vein is independent of the depleted seam");
+  auto bad = frontier::WriteExchange(s.exchange);
+  bad["accounts"][c]["deposit"]["remaining"] = 1;
+  rejected = false;
+  try {
+    auto other = s;
+    frontier::ReadExchange(bad, other);
+  } catch (const std::runtime_error&) {
+    rejected = true;
+  }
+  Check(rejected, "Reject a refilled surface seam over an open shaft");
+  s.turn += 360;
+  const int wood = s.stocks[c][0];
+  Check(frontier::Disused(s, f.sites[primary]) &&
+            frontier::ExchangeOrder(s, c, action).ok && f.steps == 11 &&
+            s.stocks[c][0] == wood - 6,
+        "Idle shaft requires timber and two restoring shifts");
+  advance();
+  auto repaired = s;
+  frontier::ReadExchange(frontier::WriteExchange(s.exchange), repaired);
+  complete();
+  Check(!frontier::Disused(s, f.sites[primary]) &&
+            s.stocks[c][primary + 6] == before + 6,
+        "Repaired shaft delivers just one batch");
+}
+void Recycling() {
+  auto s = Start();
+  const int c = s.home_city;
+  auto& store = s.city_products[c];
+  const auto key = frontier::ScrapKey(6);
+  store[key] = 4;
+  auto& worker =
+      *std::find_if(s.citizens.begin(), s.citizens.end(),
+                    [&](const auto& w) { return w.npc == s.controlled_npc; });
+  const auto id = s.next_entity++;
+  s.facilities.push_back({c, "forge", s.player, id, true});
+  worker.workplace = id;
+  worker.practice["forge"] = 4;
+  const int iron = s.stocks[c][6];
+  const int fuel = s.stocks[c][0];
+  Check(frontier::ExchangeOrder(s, c, "recycle6").ok && store.at(key) == 0 &&
+            !frontier::ExchangeOrder(s, c, "close:" + std::to_string(id)).ok &&
+            frontier::ExchangeOrder(s, c, "stop").ok && store.at(key) == 4 &&
+            s.stocks[c][0] == fuel - 2,
+        "Cancel restores reserved scrap but not fuel");
+  Check(frontier::ExchangeOrder(s, c, "recycle6").ok, "Restart remelt");
+  auto copy = s;
+  frontier::ReadExchange(frontier::WriteExchange(s.exchange), copy);
+  Check(copy.exchange.accounts[c].deposit.scrap == 4 &&
+            copy.exchange.accounts[c].deposit.furnace == id,
+        "Remelt reservations persist");
+  s.player.x += 200;
+  Settle(s, 1);
+  s.player.x -= 200;
+  Check(s.exchange.accounts[c].deposit.steps == 4, "No unattended recycling");
+  for (int t = 2; t <= 5; ++t) {
+    Settle(s, t);
+  }
+  const auto& d = s.exchange.accounts[c].deposit;
+  Check(s.stocks[c][6] == iron + 3 && d.lost[0] == 1 && d.recovered[0] == 3 &&
+            store.at(key) == 0 && s.stocks[c][0] == fuel - 4 &&
+            frontier::MoneySupply(s) == s.money_supply,
+        "Account for metal, slag and fuel");
+}
+void PortOrders() {
+  auto s = Start();
+  const int c = s.home_city;
+  const int rival = c == 1 ? 2 : 1;
+  const int cash = s.treasury[c];
+  const int stock = s.stocks[c][10];
+  Check(frontier::ExchangeOrder(s, c, "import6").ok &&
+            frontier::ExchangeOrder(s, c, "withdraw-import").ok &&
+            frontier::ExchangeOrder(s, c, "import10").ok,
+        "Select a single port request");
+  s.exchange.accounts[rival].import_request = 6;
+  s.relations[rival].treaty = frontier::Treaty::kPeace;
+  const int other = s.treasury[rival];
+  Settle(s, 12);
+  Check(s.treasury[c] == cash - 18 && s.treasury[rival] == other &&
+            frontier::IncomingImport(s, c, 10) == 3 &&
+            s.stocks[c][10] == stock &&
+            !frontier::ExchangeOrder(s, c, "import6").ok,
+        "Only the winning request is prepaid");
+  auto saved = frontier::WriteExchange(s.exchange);
+  frontier::ReadExchange(saved, s);
+  s.relations[c].treaty = frontier::Treaty::kWar;
+  Settle(s, 13);
+  s.relations[c].treaty = frontier::Treaty::kPeace;
+  for (int turn = 14; turn <= 20; ++turn) {
+    Settle(s, turn);
+  }
+  Check(s.stocks[c][10] == stock, "War suspends paid deliveries");
+  Settle(s, 21);
+  Settle(s, 22);
+  Check(s.stocks[c][10] == stock + 3 && !frontier::IncomingImport(s, c, 10) &&
+            s.treasury[c] == cash - 18,
+        "One paid port delivery after eight working turns");
 }
 void Lending() {
   auto s = Start();
@@ -417,7 +663,16 @@ int main() {
     TenderPolicy();
     Factories();
     Lending();
+    Recovery();
     Survey();
+    for (auto seed : {42, 742019, 814013, 12233, 90321, 503}) {
+      RegionalSurveys(seed);
+    }
+    for (int i = 1; i <= 24; ++i) {
+      RegionalSurveys(100000 + i);
+    }
+    Recycling();
+    PortOrders();
     Markets();
     Maritime();
   } catch (const std::exception& e) {

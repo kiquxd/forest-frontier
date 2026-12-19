@@ -198,7 +198,8 @@ void ResolveStrategyUpkeep(Save& save) {
       save.stocks[city][good] -= consumed;
     }
     int& morale = save.city_morale[city];
-    morale = std::clamp(morale + (remaining == 0 ? 3 : -10), 0, 100);
+    const int bonus = remaining ? 0 : IssueHouseholdPiece(save, city, demand);
+    morale = std::clamp(morale + bonus + (remaining == 0 ? 3 : -10), 0, 100);
     if (remaining > 0) {
       RecordHistory(save, "food_shortage",
                     "Food shortage: " + std::to_string(remaining) +

@@ -56,6 +56,8 @@ with tempfile.TemporaryDirectory(prefix='frontier-keyboard-') as temporary:
             ui.key(process, 'Escape')
             for key in ['Down', 'Down', 'Down', 'Return']:
                 ui.key(process, key)
+            for _ in range(3):
+                ui.key(process, 'Next')  # Audio.
             ui.key(process, 'Tab')  # Visible Music toggle.
             ui.key(process, 'Return')
             ui.key(process, 'Right')  # Apply.

@@ -66,7 +66,7 @@ std::string CanonicalProduct(const std::string& result) {
   return result == "armor" ? "outfit:leather_armor" : result;
 }
 int Incoming(const Save& save, int city, int good) {
-  int amount = 0;
+  int amount = IncomingImport(save, city, good);
   for (const auto& shipment : save.shipments) {
     if (shipment.to == city && shipment.good == good) {
       amount += shipment.quantity;
@@ -314,10 +314,17 @@ void SeedWorkshopTeachers(Save& save, const std::vector<Settlement>& locations,
     if (!recipe || teacher == npcs.end()) {
       continue;
     }
-    const int practice = 4 * (RequiredLevel(*recipe) - 1);
+    const auto& steel = Recipes()[RecipeIndex("steel")];
+    const int level =
+        type.technology == steel.technology
+            ? std::max(RequiredLevel(*recipe), RequiredLevel(steel))
+            : RequiredLevel(*recipe);
+    const int practice = 4 * (level - 1);
     if (auto* c = GetCitizen(save, teacher->id)) {
       if (founding && c->state == "active" && c->city == city) {
         c->practice[recipe->workshop] = practice;
+        c->practice.try_emplace("geology", 0);
+        c->practice.try_emplace("mining", 0);
       }
       continue;
     }
@@ -339,6 +346,8 @@ void SeedWorkshopTeachers(Save& save, const std::vector<Settlement>& locations,
     master.workplace = site->id;
     master.position = site->position + Vec{0, 55};
     master.practice[site->kind] = practice;
+    master.practice["geology"] = 0;
+    master.practice["mining"] = 0;
     save.local_artisans.push_back(std::move(master));
   }
 }
@@ -381,7 +390,9 @@ void SyncNationActors(World& world, const Save& save) {
     if (master.npc >= 0 && master.npc < static_cast<int>(world.npcs.size()) &&
         !GetCitizen(save, master.npc)) {
       auto& npc = world.npcs[master.npc];
-      npc.home = npc.pos = npc.previous = master.position;
+      npc.previous = npc.pos;
+      npc.walk += Length(master.position - npc.pos) / 10;
+      npc.home = npc.pos = master.position;
     }
   }
   for (const auto& c : save.citizens) {
@@ -447,6 +458,99 @@ Action TransferGoods(Save& save, int city, int good, int amount, bool deposit) {
   RememberResources(save);
   return {true, deposit ? "Cargo deposited" : "Cargo withdrawn"};
 }
+int HouseholdPeriod(int population) {
+  // One piece per 450 resident-days at a stable population, bounded for
+  // small outposts and large capitals. The calendar survives turn reloads.
+  return std::clamp(450 / std::max(1, population), 36, 180);
+}
+int HouseholdMorale(const Recipe& item) {
+  return 4 + 2 * RecipeRarity(item);
+}
+namespace {
+HouseholdUse QuoteHouseholdUse(const Save& save, int city, int population) {
+  if (!save.strategy_mode || population <= 0 ||
+      (save.turn + 1) % HouseholdPeriod(population) != 0) {
+    return {};
+  }
+  const bool owned = OwnsCity(save, city);
+  HouseholdUse use;
+  int best = 0;
+  for (const auto& [key, count] : save.city_products[city]) {
+    const bool reserved = key.starts_with("issue:");
+    if (count < 1 || (!reserved && owned)) {
+      continue;
+    }
+    const auto* item = Specialty(reserved ? key.substr(6) : key);
+    if (!item ||
+        (!reserved && TownType(item->origin) == Settlements()[city].type)) {
+      continue;
+    }
+    const auto& store = save.city_products[city];
+    if (std::any_of(kSalvageGoods.begin(), kSalvageGoods.end(), [&](int good) {
+          const auto it = store.find(ScrapKey(good));
+          return it != store.end() && it->second > 1000000 - item->cost[good];
+        })) {
+      continue;
+    }
+    // Distribute the most plentiful import first, independent of hash order.
+    if (reserved || count > best || (count == best && key < use.slot)) {
+      best = count;
+      use = {key, HouseholdMorale(*item)};
+      if (reserved) {
+        break;
+      }
+    }
+  }
+  return use;
+}
+int ApplyHouseholdUse(Save& save, int city, const HouseholdUse& use) {
+  if (save.turn_steps != 1 || use.slot.empty()) {
+    return 0;
+  }
+  auto& count = save.city_products[city].at(use.slot);
+  const auto product =
+      use.slot.starts_with("issue:") ? use.slot.substr(6) : use.slot;
+  --count;
+  const auto* item = Specialty(product);
+  for (int good : kSalvageGoods) {
+    if (item->cost[good]) {
+      save.city_products[city][ScrapKey(good)] += item->cost[good];
+    }
+  }
+  RecordHistory(save, "consumption", "Households received one " + item->name,
+                city);
+  return use.morale;
+}
+}  // namespace
+int IssueHouseholdPiece(Save& save, int city, int population) {
+  return ApplyHouseholdUse(save, city,
+                           QuoteHouseholdUse(save, city, population));
+}
+Action ReserveHouseholdPiece(Save& save, int city, const std::string& product,
+                             bool reserve) {
+  if (!save.strategy_mode || save.turn_steps || !OwnsCity(save, city) ||
+      !Specialty(product)) {
+    return {false, "Choose a regional piece in an owned town during planning"};
+  }
+  auto& store = save.city_products[city];
+  if (reserve && std::any_of(store.begin(), store.end(), [](const auto& entry) {
+        return entry.first.starts_with("issue:") && entry.second > 0;
+      })) {
+    return {false, "Cancel the current household allocation first"};
+  }
+  const std::string slot = "issue:" + product;
+  const auto& from = reserve ? product : slot;
+  const auto& to = reserve ? slot : product;
+  if (!store.contains(from) || store.at(from) < 1 ||
+      (store.contains(to) && store.at(to) >= 1000000)) {
+    return {false, "No available piece or warehouse space"};
+  }
+  --store.at(from);
+  ++store[to];
+  MarkTownOrder(save, city);
+  return {true, reserve ? "One piece reserved for households"
+                        : "Returned to trade stock"};
+}
 Action ExhibitSpecialty(Save& save, int city, const std::string& product,
                         bool display) {
   const auto* item = Specialty(product);
@@ -479,7 +583,8 @@ Action TransferProduct(Save& save, int city, const std::string& raw,
   StoreControlled(save);
   auto* c = GetCitizen(save, save.controlled_npc);
   std::string product = CanonicalProduct(raw);
-  if (Specialty(product) || product.starts_with("exhibit:")) {
+  if (Specialty(product) || ScrapGood(product) >= 0 ||
+      product.starts_with("exhibit:") || product.starts_with("issue:")) {
     return {false, "Use warehouse freight for regional goods"};
   }
   if (deposit && save.strategy_mode &&
@@ -563,6 +668,25 @@ Action TransferProduct(Save& save, int city, const std::string& raw,
   StoreControlled(save);
   return {true, "Equipment transferred"};
 }
+namespace {
+std::array<int, kGoodTypes> ProductionInputs(const Save& save, int city,
+                                             const Recipe& recipe) {
+  auto cost = recipe.cost;
+  const auto& stock = save.stocks[city];
+  // A second charcoal firing recovers the otherwise lost iron. Use it
+  // only when the ordinary charge is short by one, never to skip a branch.
+  if (save.strategy_mode && recipe.id == "steel" && stock[6] == cost[6] - 1 &&
+      stock[0] >= 2 + save.cabinets[city].rules.targets[0] &&
+      (OwnsCity(save, city)
+           ? ResearchBranchKnown(save, recipe.technology)
+           : GetContent().towns[Settlements()[city].type].technology ==
+                 recipe.technology)) {
+    --cost[6];
+    cost[0] += 2;
+  }
+  return cost;
+}
+}  // namespace
 ProductionStatus CheckProduction(const Save& save, int recipe, int source,
                                  uint64_t facility) {
   ProductionStatus status;
@@ -586,6 +710,7 @@ ProductionStatus CheckProduction(const Save& save, int recipe, int source,
     return status;
   }
   const auto& recipe_def = Recipes()[recipe];
+  const auto cost = ProductionInputs(save, source, recipe_def);
   if (!recipe_def.origin.empty()) {
     const int origin = TownType(recipe_def.origin);
     const auto& type = GetContent().towns[origin];
@@ -684,14 +809,14 @@ ProductionStatus CheckProduction(const Save& save, int recipe, int source,
         staffed);
   }
   for (int good = 0; good < kGoodTypes; ++good) {
-    if (recipe_def.cost[good] <= 0) {
+    if (cost[good] <= 0) {
       continue;
     }
     const std::string quantity = std::to_string(save.stocks[source][good]) +
-                                 "/" + std::to_string(recipe_def.cost[good]);
+                                 "/" + std::to_string(cost[good]);
     require("good_" + std::to_string(good), quantity,
             std::string(GoodName(good)) + ": " + quantity + " city resources",
-            save.stocks[source][good] >= recipe_def.cost[good]);
+            save.stocks[source][good] >= cost[good]);
   }
   if (status.fee) {
     const std::string quantity =
@@ -704,12 +829,13 @@ ProductionStatus CheckProduction(const Save& save, int recipe, int source,
 namespace {
 void ReserveJob(Save& save, const Recipe& definition, int source,
                 const ProductionStatus& status, int artisan) {
+  const auto cost = ProductionInputs(save, source, definition);
   for (int good = 0; good < kGoodTypes; ++good) {
-    save.stocks[source][good] -= definition.cost[good];
+    save.stocks[source][good] -= cost[good];
   }
   save.coins -= status.fee;
   save.production.push_back({save.next_entity++, status.facility, source,
-                             source, definition.id, status.due, definition.cost,
+                             source, definition.id, status.due, cost,
                              status.fee, artisan});
   RecordHistory(save, "production", "Queued " + definition.name, source,
                 artisan);
@@ -1474,6 +1600,7 @@ CivicOrder NextProject(const Save& save, int city) {
     return {};
   }
   const auto status = CheckProduction(save, index, city, 0);
+  const auto cost = ProductionInputs(save, city, recipe);
   if (status.fee > budget || save.production.size() >= 2048) {
     return {};
   }
@@ -1489,16 +1616,15 @@ CivicOrder NextProject(const Save& save, int city) {
       return {};
     }
     for (int g = 0; g < kGoodTypes; ++g) {
-      if (recipe.cost[g] > stock[g]) {
+      if (cost[g] > stock[g]) {
         return FindSupplier(save, city, g,
-                            recipe.cost[g] + rules.targets[g] - stock[g],
-                            budget);
+                            cost[g] + rules.targets[g] - stock[g], budget);
       }
     }
     return {};
   }
   for (int g = 0; g < kGoodTypes; ++g) {
-    if (recipe.cost[g] && stock[g] - recipe.cost[g] < rules.targets[g]) {
+    if (cost[g] && stock[g] - cost[g] < rules.targets[g]) {
       return {};
     }
   }
@@ -1537,7 +1663,8 @@ ForeignPlan PlanEconomy(const Save& save, int city,
   if (owned && !save.turn_steps && policy > CivicPlan::kHold) {
     plan.order = NextProject(save, city);
     if (!plan.order.recipe.empty()) {
-      const auto& cost = Recipes()[RecipeIndex(plan.order.recipe)].cost;
+      const auto cost = ProductionInputs(
+          save, city, Recipes()[RecipeIndex(plan.order.recipe)]);
       for (int g = 0; g < kGoodTypes; ++g) {
         stock[g] -= cost[g];
       }
@@ -1553,7 +1680,8 @@ ForeignPlan PlanEconomy(const Save& save, int city,
   plan.available = static_cast<int>(plan.crew.size());
   for (const auto& npc : natives) {
     if (!OwnsCity(save, city) && npc.settlement == city && !npc.ruler &&
-        npc.origin_city < 0 && !GetCitizen(save, npc.id)) {
+        npc.origin_city < 0 && !GetCitizen(save, npc.id) &&
+        ResidentActive(save, npc.id)) {
       ++plan.workers;
       if (!FieldWorker(save, city, npc.id) &&
           std::none_of(
@@ -1592,9 +1720,13 @@ ForeignPlan PlanEconomy(const Save& save, int city,
   const bool supplied = stock[0] >= timber && stock[3] >= 1;
   stock[0] = std::max(0, stock[0] - timber);
   stock[3] = std::max(0, stock[3] - 1);
-  plan.morale = std::clamp(plan.morale + (plan.unfed ? -10
-                                          : supplied ? 3
-                                                     : -2),
+  if (!plan.unfed) {
+    plan.household = QuoteHouseholdUse(save, city, plan.workers);
+  }
+  plan.morale = std::clamp(plan.morale + plan.household.morale +
+                               (plan.unfed ? -10
+                                : supplied ? 3
+                                           : -2),
                            0, 100);
   if (!plan.available) {
     plan.priority = "No idle local workers";
@@ -1794,7 +1926,8 @@ LocalCraft InspectLocalCraft(const Save& save, int city) {
     }
   }
   for (const auto& job : save.production) {
-    if (job.source == city && job.recipe == recipe->id) {
+    if (job.source == city &&
+        (job.recipe == recipe->id || job.recipe == "steel")) {
       quote.job = &job;
       break;
     }
@@ -1810,7 +1943,8 @@ LocalCraft InspectLocalCraft(const Save& save, int city) {
     }
   }
   if (quote.job) {
-    quote.status = GetProductionProgress(save, *quote.job).state;
+    quote.status = (quote.job->recipe == "steel" ? "Smelting steel · " : "") +
+                   GetProductionProgress(save, *quote.job).state;
   } else if (save.relations[city].treaty == Treaty::kWar) {
     quote.status = "Suspended during war";
   } else if (!quote.artisan) {
@@ -1825,17 +1959,31 @@ LocalCraft InspectLocalCraft(const Save& save, int city) {
              save.production.size() >= 2048) {
     quote.status = "Workshop busy";
   } else {
+    const auto& steel = Recipes()[RecipeIndex("steel")];
+    if (recipe->cost[10] > stock[10] + Incoming(save, city, 10) &&
+        type.technology == steel.technology && recipe->workshop == "forge") {
+      const auto site = std::find_if(
+          save.facilities.begin(), save.facilities.end(),
+          [&](const auto& f) { return f.id == quote.artisan->workplace; });
+      if (site != save.facilities.end() && Artisan(save, *site, steel)) {
+        quote.intermediate = &steel;
+        recipe = &steel;
+      }
+    }
+    const auto cost = ProductionInputs(save, city, *recipe);
     for (int good = 0; good < kGoodTypes; ++good) {
-      if (stock[good] < recipe->cost[good]) {
+      if (stock[good] < cost[good]) {
         quote.missing = good;
-        quote.status = "Needs " +
-                       std::to_string(recipe->cost[good] - stock[good]) + " " +
-                       GoodName(good);
+        quote.status =
+            std::string(quote.intermediate ? "Steel needs " : "Needs ") +
+            std::to_string(cost[good] - stock[good]) + " " + GoodName(good);
         return quote;
       }
     }
     quote.ready = true;
-    quote.status = pieces ? "Next market day" : "Ready to replenish";
+    quote.status = quote.intermediate ? "Ready to smelt steel"
+                   : pieces           ? "Next market day"
+                                      : "Ready to replenish";
   }
   return quote;
 }
@@ -1883,7 +2031,8 @@ CivicOrder FindSupplier(const Save& save, int city, int good, int quantity,
       continue;
     }
     const int surplus =
-        save.stocks[from][good] - ((good == 2 || good == 4) ? 12 : 2);
+        save.stocks[from][good] - std::max((good == 2 || good == 4) ? 12 : 2,
+                                           MineralFloor(save, from, good));
     const int count = std::min({quantity, surplus, limit / unit, capacity});
     if (count <= 0 || save.treasury[from] > 10000000 - count * unit) {
       continue;
@@ -1937,7 +2086,7 @@ void PlanIndependentWorkshops(Save& save) {
     if (!quote.recipe) {
       continue;
     }
-    const auto* recipe = quote.recipe;
+    const auto* recipe = quote.intermediate ? quote.intermediate : quote.recipe;
     const int missing = quote.missing;
     if (quote.ready && (!quote.stock || save.turn % 4 == 0)) {
       ProductionStatus order;
@@ -2051,6 +2200,7 @@ void FinishForeignEconomies(Save& save) {
                           ? PreviewTown(save, city, policy)
                           : PlanForeignEconomy(save, city, natives);
     save.stocks[city] = plan.stock;
+    ApplyHouseholdUse(save, city, plan.household);
     save.city_morale[city] = plan.morale;
     if (plan.build_sawmill) {
       save.treasury[city] -= 20;
@@ -2308,6 +2458,9 @@ Action AcceptTraveler(Save& save, int npc) {
 Action MoveResident(Save& save, int npc, int city) {
   StoreControlled(save);
   auto* c = GetCitizen(save, npc);
+  if (c && FieldWorker(save, c->city, npc)) {
+    return {false, "Recall the field worker first"};
+  }
   if (!c || c->state != "active" || !OwnsCity(save, c->city) ||
       !OwnsCity(save, city) || city == c->city ||
       CityAt(save, c->npc == save.controlled_npc ? save.player : c->position) !=
@@ -2471,6 +2624,9 @@ Action AssignNationCitizen(Save& save, int npc, const std::string& job,
                            const std::string& outfit) {
   StoreControlled(save);
   auto* c = GetCitizen(save, npc);
+  if (c && FieldWorker(save, c->city, npc)) {
+    return {false, "Recall the field worker first"};
+  }
   if (!c || c->state != "active" || !OwnsCity(save, c->city)) {
     return {false, "Resident unavailable"};
   }
@@ -2657,6 +2813,12 @@ int TickProduction(Save& save, double elapsed_seconds) {
         ++save.weapon_copies[product.substr(7)];
       } else if (product.starts_with("outfit:")) {
         ++save.outfit_copies[product.substr(7)];
+      }
+    }
+    if (save.strategy_mode) {
+      auto& field = save.exchange.accounts[it->source].deposit;
+      for (int good : kSalvageGoods) {
+        field.used[good == 10 ? 3 : good - 6] += it->materials[good];
       }
     }
     save.region_fund += it->fee;

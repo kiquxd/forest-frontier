@@ -6,6 +6,7 @@
 #include <tuple>
 #include <vector>
 
+#include "localization.hpp"
 #include "raylib.h"
 namespace frontier {
 namespace {
@@ -87,6 +88,9 @@ std::string PadName(InputAction action) {
 }  // namespace
 const Settings& ActiveSettings() {
   return active_settings;
+}
+std::string Tr(const std::string& source) {
+  return Translate(source, LanguageIndex(active_settings.language));
 }
 void SetActiveSettings(const Settings& settings) {
   active_settings = settings;
