@@ -83,6 +83,49 @@ Terrain TerrainAt(Vec position, uint64_t seed) {
     }
   }
   float variation = static_cast<float>(seed % 97) * .025f;
+  // A band of deep water separates the three larger northern landmasses
+  // from the original island routes. All samples use world coordinates,
+  // including the river, so the worker and the chart agree at chunk seams.
+  if (position.y < -22500) {
+    const int region = std::clamp(int(std::round(position.x / 18000)), -1, 1);
+    const auto key = ObjectId(region, -6, seed);
+    const float x = position.x - 18000 * region;
+    const float y = position.y + 35000;
+    const float rx = 6100 + key % 1200;
+    const float ry = 5700 + (key >> 12) % 1500;
+    const float shore = (std::hypot(x / rx, y / ry) - 1) * 6200 +
+                        390 * std::sin(x / 693 + variation) +
+                        240 * std::cos(y / 617) + 100 * std::sin((x + y) / 183);
+    const float river =
+        80 - std::abs(x - 1930 - 310 * std::sin(y / 690 + variation));
+    const float lake = 1 - std::hypot((x - 1800) / 1420, (y + 550) / 1040);
+    const float water = std::max({shore, river, lake * 900});
+    if (water > 220) {
+      return Terrain::kDeep;
+    }
+    if (water > 0) {
+      return Terrain::kShallow;
+    }
+    return water > -105 ? Terrain::kSand : Terrain::kForest;
+  }
+  // The outer ocean has one irregular island per sector.
+  if (position.y < -13000) {
+    const int column = std::lround(position.x / 6000);
+    const int row = std::lround(position.y / 6000);
+    const auto key = ObjectId(column, row, seed);
+    const Vec delta = position - Vec{column * 6000.f, row * 6000.f};
+    const float radius = 1050 + (key % 850) +
+                         175 * std::sin(delta.x / 310 + variation) +
+                         125 * std::cos(delta.y / 200);
+    const float edge = Length({delta.x, delta.y * 1.25f}) - radius;
+    if (row > -3 || edge > 340) {
+      return Terrain::kDeep;
+    }
+    if (edge > 0) {
+      return Terrain::kShallow;
+    }
+    return edge > -135 ? Terrain::kSand : Terrain::kForest;
+  }
   float ripple = std::sin(position.x * .006f + variation) * .01f +
                  std::cos(position.y * .009f) * .01f;
   auto lake = [&](Vec center, float rx, float ry) {
@@ -134,6 +177,13 @@ Biome BiomeAt(Vec position, uint64_t seed) {
   }
   if (terrain == Terrain::kSand) {
     return Biome::kCoast;
+  }
+  if (position.y < -13000) {
+    const Biome zones[] = {Biome::kTundra, Biome::kHighlands, Biome::kMarsh,
+                           Biome::kSteppe, Biome::kWoodland};
+    return zones[ObjectId(std::lround(position.x / 6000),
+                          std::lround(position.y / 6000), seed) %
+                 5];
   }
   const float moisture = Climate(position, seed, 0x974aULL);
   const float elevation = ElevationAt(position, seed);
@@ -374,6 +424,24 @@ Chunk GenerateChunk(Coord coord, uint64_t seed) {
         auto kind = chance < 14   ? ResourceKind::kTree
                     : chance < 18 ? ResourceKind::kStone
                                   : ResourceKind::kBerry;
+        if (center.y < -13000) {
+          const auto zone = BiomeAt(center, seed);
+          if (zone == Biome::kHighlands && chance < 5) {
+            kind = ResourceKind::kOre;
+          }
+          if (zone == Biome::kMarsh && chance < 10) {
+            kind = ResourceKind::kReed;
+          }
+          if (zone == Biome::kSteppe && chance < 9) {
+            kind = ResourceKind::kBerry;
+          }
+          if (zone == Biome::kTundra && chance < 10) {
+            kind = ResourceKind::kStone;
+          }
+          if (zone == Biome::kWoodland && chance >= 14) {
+            kind = ResourceKind::kTree;
+          }
+        }
         Vec position = center + Vec{static_cast<float>((n >> 16) % 21) - 10,
                                     static_cast<float>((n >> 24) % 21) - 10};
         out.resources.push_back(

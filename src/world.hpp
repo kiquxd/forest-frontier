@@ -67,7 +67,7 @@ enum class Biome {
   kCoast,
   kOcean
 };
-// Beyond the northern sea, even the south rim of an island is polar.
+// The inner northern sea is polar. Outer islands have individual climates.
 inline constexpr float kPolarLatitude = -3800;
 Biome BiomeAt(Vec position, uint64_t seed);
 float ElevationAt(Vec position, uint64_t seed);
@@ -521,7 +521,143 @@ struct Traveler {
   bool accepted{};
   bool declined{};
 };
+// Survey hulls are distinct products, never a refit on a merchant ship.
+constexpr int kFirstSurveyHull = 10;
+constexpr int kLastHull = 15;
+constexpr bool SurveyHull(int model) {
+  return model >= kFirstSurveyHull && model <= kLastHull;
+}
+struct DockedHull {
+  int model{};
+  uint64_t ship_id{};
+  int hull{};
+  int64_t launched{};
+  int voyages{};
+  bool merchant{};
+};
+struct MerchantLine {
+  int good{};
+  int amount{};
+  int back_good{};
+  int back_amount{};
+  int trips{};
+};
+struct PortWorks {
+  int level{};
+  bool upgrading{};
+  bool exchanging{};
+  DockedHull reserve;
+  DockedHull inner;
+  int annexes{};
+  int building{-1};
+  bool rotating{};
+  int repairer{-1};
+  int repair_turns{};
+  std::vector<Vec> charts;
+  // One bonded lot, either in the shed or on the port cart.
+  int good{};
+  int stored{};
+  int load{};
+  int worker{-1};
+  Vec home{}, cart{};
+  std::string trip;
+  bool from_store{};
+  bool to_store{};
+};
+struct SeaContract {
+  int client{-1};
+  int owner{-1};
+  int berth{};
+  int pickup{};
+  int quantity{};
+  int escrow{};
+  int preparation{};
+  int fee{};
+  int goods{};
+  int advance_percent{20};
+  bool departed{};
+};
+struct FreightLot {
+  int good{};
+  int quantity{};
+  int price{};
+  int fee{};
+  int transit_turns{};
+  bool operator==(const FreightLot&) const = default;
+};
+struct FreightNotice {
+  int source{-1};
+  int buyer{-1};
+  int source_owner{};
+  int buyer_owner{};
+  FreightLot outward, back;
+  int64_t expires{};
+  bool operator==(const FreightNotice&) const = default;
+};
+struct FreightJob {
+  FreightNotice terms;
+  int pickup{};
+  int rounds{};
+  int64_t due{};
+  bool returning{};
+  int escrow{};
+  int advance_percent{20};
+  bool departed{};
+};
+struct Port {
+  int city{};
+  Vec dock{};
+  int construction{};
+  int builder{-1};
+  int model{};
+  uint64_t ship_id{};
+  int hull{};
+  int64_t launched{};
+  int voyages{};
+  int captain{-1};
+  int sailor{-1};
+  Vec captain_home{}, sailor_home{};
+  Vec position{};
+  int destination{-1};
+  int good{};
+  int cargo{};
+  int rations{};
+  std::string phase = "berth";
+  std::vector<Vec> course;
+  int leg{};
+  Vec consignment{};
+  bool storm{};
+  PortWorks works;
+  SeaContract contract;
+  bool merchant{};
+  bool fitting{};
+  MerchantLine line;
+  FreightJob freight;
+  int64_t sail_turn{-1};
+  float allowance{};
+  float sailed{};
+  bool stopped{};
+  bool IsSurvey() const {
+    return SurveyHull(model);
+  }
+  std::vector<int> stations;
+  int spares{};
+  int water_turns{};
+  int specialist{-1};
+  Vec specialist_home{};
+  int soundings{};
+};
 struct Save {
+  // West, central and east northern coast. Keep the first captain's ID
+  // even after death, dismissal or loss of the returning ship.
+  std::array<int, 3> discoverers{-1, -1, -1};
+  std::array<Vec, 3> survey_camps{};
+  std::array<Vec, 3> freshwater{};
+  std::vector<Port> ports;
+  std::vector<Port> wrecks;
+  std::vector<FreightNotice> freight_board;
+  int freight_rating{};
+  int64_t next_freight_board{};
   Exchange exchange;
   bool strategy_mode{};
   int64_t turn{};

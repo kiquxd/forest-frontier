@@ -28,6 +28,7 @@
 #include "settlement_system.hpp"
 #include "state_queries.hpp"
 #include "summary.hpp"
+#include "vessels.hpp"
 
 namespace frontier {
 namespace {
@@ -1423,7 +1424,8 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
         "axe",    "pickaxe", "rod",      "sonar", "oxygen", "ammo",
         "potion", "repair",  "campfire", "boat",  "ship",   "submarine"};
     for (const auto& recipe : Recipes()) {
-      if (recipe.result.starts_with("vessel:")) {
+      if (recipe.result.starts_with("vessel:") &&
+          !SurveyHull(Vessel(recipe.result.substr(7)).number)) {
         supplies.push_back(recipe.result);
       }
     }
@@ -2041,14 +2043,31 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
         rows.back().id =
             "workplace:" + std::to_string(id) + ":" + std::to_string(npc);
         if (site.kind == "school" && !learning) {
-          for (std::string course : {"geology", "mining"}) {
+          for (std::string course :
+               {"geology", "mining", "captain", "sailor", "docker", "navigator",
+                "cartographer", "naturalist", "ship_doctor",
+                "ship_carpenter"}) {
             rows.push_back(
                 {Tr(Profession(course)) + " · " + Tr("Level") + " " +
                      std::to_string(Proficiency(*c, course)),
-                 Tr(course == "geology" ? "Survey and prospect for seams."
-                                        : "Build shafts and haul ore.") +
-                     " " + Tr("Requires") + ": " + Tr(SkillName(course)) +
-                     " · " + Tr("Report"),
+                 Tr(course == "cartographer"
+                        ? "Extend the range of a research brig."
+                    : course == "naturalist"
+                        ? "Study habitats aboard a floating laboratory."
+                    : course == "ship_doctor"
+                        ? "Protect a barque crew from shortages."
+                    : course == "ship_carpenter"
+                        ? "Repair a polar schooner at sea."
+                    : course == "navigator"
+                        ? "Chart routes as a survey captain."
+                    : course == "docker" ? "Move cargo between depot and pier."
+                    : course == "captain"
+                        ? "Command freight and survey voyages."
+                    : course == "sailor"  ? "Crew large vessels."
+                    : course == "geology" ? "Survey and prospect for seams."
+                                          : "Build shafts and haul ore.") +
+                     " " + Tr("Requires") + ": " +
+                     Tr(SkillName(CourseBranch(course))) + " · " + Tr("Report"),
                  course == "geology" ? "good_8" : "pickaxe", "Study",
                  [&, npc, id, course] { act(Study(save, npc, id, course)); }});
             rows.back().id = "study:" + course + ":" + std::to_string(id) +

@@ -1,0 +1,5 @@
+{
+  "number": 12, "id": "research_brig", "name": "Research Brig",
+  "speed": 1.4, "view": 1750, "length": 100, "width": 32,
+  "prestige": 6, "coins": 75
+}

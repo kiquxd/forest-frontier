@@ -606,7 +606,8 @@ Action LoseResident(Save& save, int npc, bool captured, int captor) {
   }
   c->health = 0;
   c->order = {};
-  if (FieldWorker(save, c->city, npc)) {
+  if (FieldWorker(save, c->city, npc) &&
+      save.exchange.accounts[c->city].deposit.worker == npc) {
     auto& d = save.exchange.accounts[c->city].deposit;
     if (!d.scrap) {
       if (d.load) {

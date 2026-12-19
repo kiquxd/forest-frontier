@@ -10,6 +10,7 @@
 #include "adventure.hpp"
 #include "conditions.hpp"
 #include "exchange.hpp"
+#include "maritime.hpp"
 #include "nation.hpp"
 #include "progress.hpp"
 #include "settlement_system.hpp"
@@ -707,6 +708,9 @@ Action CancelResidentOrder(Save& save, int npc) {
   auto* c = GetCitizen(save, npc);
   if (!save.nation || save.turn_steps > 0 || !c || !OwnsCity(save, c->city)) {
     return {false, "Resident is unavailable"};
+  }
+  if (SeaDuty(save, npc)) {
+    return {false, "Finish the yard shift or voyage first"};
   }
   if (FieldWorker(save, c->city, npc)) {
     return ExchangeOrder(save, c->city, "stop");

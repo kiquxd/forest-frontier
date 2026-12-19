@@ -20,6 +20,7 @@ GROUPS = [
     ("#28648f", "sailing navigation_school shipbuilding submarine diving geology crystallurgy ancient"),
     ("#78516a", "trading town_orders diplomacy commerce_school civic_charter guild_charter diplomatic_corps"),
     ("#427577", "apprenticeship militia citizen_engineering fortification"),
+    ("#21567b", "cartography astronomy meteorology preservation marine_medicine oceanography"),
 ]
 
 
@@ -322,6 +323,53 @@ def roundel(key, backdrop):
         if key=="civic_charter":
             poly([(63,107),(101,41),(123,26),(119,59)],ICE)
             line([(66,110),(111,49)],SLATE,4)
+    elif key == "cartography":
+        poly([(32,48),(67,38),(91,48),(125,38),(125,110),(91,122),(67,111),(32,123)],LIGHT)
+        line([(67,41),(67,110)],OCHRE)
+        line([(91,50),(91,118)],OCHRE)
+        poly([(38,56),(59,48),(73,78),(58,82),(47,107),(38,108)],GREEN)
+        disk(101,83,27,SEA)
+        star(101,83,23)
+        poly([(89,98),(103,77),(114,68),(101,90)],RED,INK,2)
+    elif key == "astronomy":
+        disk(55,49,18,GOLD,None)
+        disk(63,42,16,"#21567b",None)
+        for x,y in [(86,35),(42,80),(120,97)]:
+            star(x,y,10)
+        line([(53,126),(82,84),(104,126)],INK,12)
+        line([(53,126),(82,84),(104,126)],WOOD,6)
+        poly([(37,94),(108,42),(124,70),(44,106)],GOLD)
+        line([(103,45),(120,74)],ICE,7)
+        disk(81,87,9,OCHRE)
+    elif key == "meteorology":
+        disk(99,57,25,GOLD)
+        for x,y,r in [(48,77,18),(73,65,24),(101,77,20)]:
+            disk(x,y,r,ICE)
+        bar(48,70,53,21,ICE,None)
+        poly([(79,83),(60,110),(76,110),(68,135),(106,96),(88,96),(96,83)],GOLD)
+        for x in [46,117]:
+            line([(x,103),(x-7,117)],SEA,6)
+    elif key == "preservation":
+        bar(49,44,62,81,WOOD)
+        for x in [60,77,94]:
+            line([(x,48),(x,121)],OCHRE,6)
+        for y in [57,103]:
+            bar(46,y,68,10,SILVER)
+        d.ellipse((48,32,112,54),GOLD,INK,4)
+        poly([(43,85),(65,70),(98,82),(116,69),(116,98),(98,87),(65,99)],ICE)
+        disk(64,83,4,INK)
+    elif key == "marine_medicine":
+        disk(80,80,46,ICE)
+        bar(69,45,22,70,RUST,None)
+        bar(45,69,70,22,RUST,None)
+        line([(32,103),(59,115),(80,105),(103,115),(127,103)],SEA,9)
+    elif key == "oceanography":
+        for y in [52,81,110]:
+            line([(35,y),(56,y-10),(80,y),(103,y-10),(125,y)],ICE,6)
+        line([(80,32),(80,115)],GOLD,5)
+        for y in range(40,100,12):
+            line([(80,y),(91,y)],GOLD,3)
+        poly([(80,93),(94,117),(80,128),(66,117)],GOLD)
     else:
         raise ValueError(key)
     return tile
@@ -357,7 +405,7 @@ def parchment():
 
 if __name__ == "__main__":
     keys = [key for _, group in GROUPS for key in group.split()]
-    atlas = Image.new("RGBA",(SIZE*6,SIZE*6))
+    atlas = Image.new("RGBA",(SIZE*6,SIZE*math.ceil(len(keys)/6)))
     for color,group in GROUPS:
         for key in group.split():
             index=keys.index(key)

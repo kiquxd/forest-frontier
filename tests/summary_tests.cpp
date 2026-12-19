@@ -90,8 +90,8 @@ int main() {
       Check(state_cells.emplace(node.column, node.row).second,
             "State knowledge nodes must not overlap");
     }
-    Check(keys == state_ids && keys.size() == atlas.size() && keys.size() <= 36,
-          "Each state node needs a distinct seal in the 6x6 atlas");
+    Check(keys == state_ids && keys.size() == atlas.size() && keys.size() <= 42,
+          "Each state node needs a distinct seal in the 6x7 atlas");
     const auto find_card = [&](const std::string& id) {
       return static_cast<int>(
           std::find_if(cards.begin(), cards.end(),

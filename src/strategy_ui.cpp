@@ -6,11 +6,14 @@
 #include <vector>
 
 #include "adventure.hpp"
+#include "careers.hpp"
 #include "conditions.hpp"
 #include "construction.hpp"
+#include "content.hpp"
 #include "fleet_art.hpp"
 #include "geometry.hpp"
 #include "input.hpp"
+#include "maritime.hpp"
 #include "nation.hpp"
 #include "politics.hpp"
 #include "progress.hpp"
@@ -490,6 +493,18 @@ void Renderer::UpdateStrategy(World& world, Save& save, Gameplay& game, Ui& ui,
           ui.strategy_camera -
           Unproject({delta.x / camera.zoom, delta.y / camera.zoom});
     }
+    if (ui.follow_ship) {
+      const auto it = std::find_if(save.ports.begin(), save.ports.end(),
+                                   [&](const Port& ship) {
+                                     return ship.ship_id == ui.follow_ship &&
+                                            ship.captain == save.controlled_npc;
+                                   });
+      if (it == save.ports.end()) {
+        ui.follow_ship = 0;
+      } else {
+        ui.strategy_camera = it->position;
+      }
+    }
     // Active local simulation remains anchored to the selected resident.
     // The atlas supplies the unrestricted strategic overview.
     Vec offset = ui.strategy_camera - save.player;
@@ -544,10 +559,26 @@ void Renderer::UpdateStrategy(World& world, Save& save, Gameplay& game, Ui& ui,
       ui.strategy_status = !won && save.charter_victory
                                ? "Victory! See State history for your route."
                                : TurnReport(save, ui);
+      for (const auto& port : save.ports) {
+        if (port.phase == "visiting" && !OwnsCity(save, port.destination)) {
+          ui.strategy_status =
+              Settlements()[port.destination].name +
+              " · Captain ashore · Realm / Fleet / Port & voyages";
+          break;
+        }
+      }
       if (!save.dispatches.empty()) {
         ui.strategy_status = "State / Towns · " +
                              std::to_string(save.dispatches.size()) +
                              " dispatches · " + ui.strategy_status;
+      }
+      if (!save.freight_board.empty() &&
+          save.next_freight_board == save.turn + 20) {
+        const auto& notice = save.freight_board.front();
+        ui.strategy_status = Tr("Fleet") + " / " + Tr("Jobs") + " · " +
+                             Settlements()[notice.buyer].name + " · " +
+                             std::to_string(notice.outward.fee) + " " +
+                             Tr("Gold") + " · " + ui.strategy_status;
       }
       ui.report_city = -1;
     }
@@ -1492,6 +1523,26 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
   const bool planning = save.turn_steps == 0;
   const auto* selected_person = GetCitizen(save, save.controlled_npc);
   const int city = selected_person ? selected_person->city : save.home_city;
+  auto duty = [&](const Citizen& c) {
+    for (const auto& p : save.ports) {
+      if (p.builder == c.npc || p.works.repairer == c.npc) {
+        return Tr("Shipwright");
+      }
+      if (p.works.worker == c.npc) {
+        return Tr("Dockworker");
+      }
+      if (p.captain == c.npc) {
+        return Tr("Captain");
+      }
+      if (p.sailor == c.npc) {
+        return Tr("Sailor");
+      }
+      if (p.specialist == c.npc) {
+        return Tr(Profession(SurveySpecialty(p.model)));
+      }
+    }
+    return std::string{};
+  };
   const bool narrow = w < 1120;
   ShortcutAnchors layout;
   using enum ShortcutAnchors::Destination;
@@ -1737,14 +1788,15 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
                                          ui.strategy_roster_page * rows);
     const bool list = !ui.realm_open && !ui.strategy_goals;
     const bool compact = list && ui.roster_folded;
-    ui.roster_bounds = {12, 70,
-                        compact         ? 48.f
-                        : ui.realm_open ? 318.f
-                                        : 196.f,
-                        list ? 52.f + shown * 46 + (pages > 1 ? 38 : 0)
-                        : ui.roster_folded ? 46.f
-                        : ui.realm_open    ? 318.f
-                                           : 370.f};
+    ui.roster_bounds = {
+        12, 70,
+        compact         ? 48.f
+        : ui.realm_open ? 318.f
+                        : 196.f,
+        list               ? 52.f + shown * 46 + (pages > 1 ? 38 : 0)
+        : ui.roster_folded ? 46.f
+        : ui.realm_open    ? (ui.port_open && ui.vessel_preview ? 360.f : 318.f)
+                           : 370.f};
     if (compact) {
       Medallion({36, 93}, 20, kSlate, kBrass);
     } else if (list) {
@@ -1797,23 +1849,985 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
       }
       if (ui.vessel_preview) {
         const int count = static_cast<int>(Vessels().size());
-        if (button("<", {22, 119, 32, 31}, "prev-vessel")) {
+        const int city =
+            selected_person ? selected_person->city : save.home_city;
+        if (ui.berth_city != city) {
+          ui.berth_city = city;
+          ui.freight_board_open = false;
+          ui.line_open = false;
+          ui.freight_offer = false;
+          ui.berth = 0;
+          ui.quay_source = false;
+          ui.quay_target = false;
+          ui.port_works = false;
+        }
+        const auto* port = Harbor(save, city, ui.berth);
+        const bool works = ui.port_open && port && ui.port_works;
+        const bool hiring = ui.port_open && port && ui.freight_offer;
+        const bool jobs = ui.port_open && port && ui.freight_board_open;
+        const bool fixed =
+            ui.port_open && port && (port->model || works || hiring || jobs);
+        if (button("<", {22, 119, 32, 31}, "prev-vessel", !fixed)) {
           ui.vessel_preview = (ui.vessel_preview + count - 2) % count + 1;
         }
-        if (button(">", {287, 119, 32, 31}, "next-vessel")) {
+        if (button(">", {287, 119, 32, 31}, "next-vessel", !fixed)) {
           ui.vessel_preview = ui.vessel_preview % count + 1;
         }
-        const auto& vessel = Vessel(ui.vessel_preview);
-        label(vessel.name, 56, 134, 229, 19, kPaper, true);
-        DrawVesselProfile({22, 158, 298, 162}, vessel, ui.time);
-        DrawRectangleRounded({26, 163, 55, 22}, 1, 8, kSlate);
-        label(std::to_string(vessel.number) + " / " + std::to_string(count), 30,
-              174, 48, 14, kPaper);
-        label(OwnsVessel(save, vessel.number) ? "Owned" : "Catalogue", 26, 339,
-              110, 15, kAccent);
+        const auto& vessel =
+            Vessel(fixed && port->model ? port->model : ui.vessel_preview);
+        label(jobs     ? Tr("Freight jobs") + " · " + Tr("Rating") + " " +
+                             std::to_string(save.freight_rating)
+              : hiring ? Tr("Hire carrier")
+              : works  ? Tr("Port works") + " · " +
+                             std::to_string(port->works.level) + "/4"
+                       : Tr(vessel.name),
+              56, 134, 229, 19, kPaper, true);
+        if (button(ui.port_open ? "Catalogue" : "Port & voyages",
+                   {26, 158, ui.port_open ? 96.f : 144.f, 28}, "open-port")) {
+          ui.port_open = !ui.port_open;
+          ui.freight_board_open = false;
+          ui.line_open = false;
+          ui.port_works = false;
+          ui.freight_offer = false;
+          return;
+        }
+        if (ui.port_open) {
+          const auto model = vessel.number;
+          const auto id =
+              std::to_string(city) + ":" + std::to_string(ui.berth) + ":";
+          label(Settlements().at(city).name, 125, 172, 84, 15, kAccent, true);
+          const int built = BerthCount(save, city);
+          for (int i = 0; i < kMaxBerths; ++i) {
+            const auto title = i < built    ? std::to_string(i + 1)
+                               : i == built ? "+"
+                                            : "–";
+            if (button(
+                    title, {213.f + 35 * i, 158, 31, 28},
+                    "berth:" + std::to_string(city) + ":" + std::to_string(i),
+                    i <= built, i == ui.berth)) {
+              ui.berth = i;
+              ui.line_open = false;
+              ui.quay_source = false;
+              ui.quay_target = false;
+              ui.port_works = works && i < built;
+              ui.annex_open = false;
+              ui.freight_offer = hiring && i < built;
+              ui.freight_board_open = jobs && i < built;
+              ui.carrier_bid = 0;
+              return;
+            }
+          }
+          if (port && button(works ? "Voyages" : "Port works",
+                             {26, 389, 98, 30}, "port-works:" + id)) {
+            ui.freight_board_open = false;
+            ui.port_works = !works;
+            ui.annex_open = false;
+            ui.line_open = false;
+            ui.freight_offer = false;
+            return;
+          }
+          const bool expanded = works && port->works.level == kDryDock;
+          if (expanded && button(ui.annex_open ? "Dry dock" : "Facilities",
+                                 {129, 389, 103, 30}, "annexes:" + id, true,
+                                 ui.annex_open)) {
+            ui.annex_open = !ui.annex_open;
+            return;
+          }
+          if (!expanded && port &&
+              button(hiring ? "Voyages" : "Hire carrier", {129, 389, 103, 30},
+                     "hire:" + id)) {
+            ui.freight_board_open = false;
+            ui.freight_offer = !hiring;
+            ui.line_open = false;
+            ui.port_works = false;
+            ui.carrier_bid = 0;
+            return;
+          }
+          if (port &&
+              button(jobs ? Tr("Voyages")
+                          : Tr("Jobs") + " " +
+                                std::to_string(save.freight_board.size()),
+                     {237, 389, 77, 30}, "jobs:" + id, true,
+                     !jobs && !save.freight_board.empty())) {
+            ui.freight_board_open = !jobs;
+            ui.negotiating.clear();
+            ui.freight_offer = ui.port_works = ui.line_open = false;
+            ui.freight_extra = 0;
+            ui.freight_rounds = 1;
+            ui.backhaul = true;
+            return;
+          }
+          if (jobs) {
+            const auto& active = port->freight;
+            if (!active.rounds && save.freight_board.empty()) {
+              label(Tr("No freight offers"), 26, 235, 288, 18, kAccent, true);
+              label(Tr("Learn Trading"), 26, 277, 288, 16, kPaper, true);
+              label(Tr("Visit two foreign ports"), 26, 310, 288, 16, kPaper,
+                    true);
+              return;
+            }
+            if (ui.freight_index >= int(save.freight_board.size())) {
+              ui.freight_index = 0;
+            }
+            const auto terms = active.rounds
+                                   ? active.terms
+                                   : save.freight_board[ui.freight_index];
+            const auto key = id + std::to_string(terms.source) + ":" +
+                             std::to_string(terms.buyer) + ":" +
+                             std::to_string(terms.expires);
+            const auto route = Settlements()[terms.source].name + " → " +
+                               Settlements()[terms.buyer].name;
+            if (button(route + (save.freight_board.size() > 1 && !active.rounds
+                                    ? "  >"
+                                    : ""),
+                       {26, 191, 288, 28}, "job:" + key,
+                       !active.rounds && save.freight_board.size() > 1)) {
+              ++ui.freight_index;
+              ui.freight_extra = 0;
+              ui.freight_rounds = 1;
+              return;
+            }
+            auto lot_text = [&](const FreightLot& lot) {
+              return Tr(GoodName(lot.good)) + " ×" +
+                     std::to_string(lot.quantity) + " · " +
+                     std::to_string(lot.fee) + " " + Tr("Gold") + " · " +
+                     std::to_string(lot.transit_turns) + " " + Tr("turns");
+            };
+            if (active.rounds) {
+              const auto& lot = active.returning ? terms.back : terms.outward;
+              label(lot_text(active.returning ? terms.back : terms.outward), 26,
+                    239, 288, 16, kAccent, true);
+              label(Tr(port->phase) + " · " + Tr("Frozen") + " " +
+                        std::to_string(active.escrow),
+                    26, 267, 288, 16, kPaper, true);
+              label(
+                  Tr("Advance") + " " + std::to_string(active.advance_percent) +
+                      "% · " + Tr("Paid") + " " +
+                      std::to_string(
+                          !active.escrow ? lot.fee
+                          : active.departed
+                              ? FreightAdvance(lot.fee, active.advance_percent)
+                              : 0),
+                  26, 296, 288, 16, kTeal, true);
+              label(Tr("Round trips") + " · " + std::to_string(active.rounds) +
+                        (active.due ? " · " + Tr("Due turn") + " " +
+                                          std::to_string(active.due)
+                                    : ""),
+                    26, 326, 288, 16, kPaper, true);
+              if (button("Finish trip", {26, 349, 288, 30}, "finish:" + key,
+                         planning && active.rounds > 1)) {
+                ui.strategy_status = StopLine(save, city, ui.berth).message;
+              }
+              return;
+            }
+            const bool back = ui.backhaul && terms.back.quantity;
+            const bool editing = ui.negotiating == key;
+            if (!editing) {
+              ui.freight_extra = ui.freight_extension = 0;
+              ui.freight_percent = 20;
+            }
+            const int fee = terms.outward.fee + ui.freight_extra +
+                            (back ? terms.back.fee : 0);
+            const int advance =
+                FreightAdvance(terms.outward.fee + ui.freight_extra,
+                               ui.freight_percent) +
+                (back ? FreightAdvance(terms.back.fee, ui.freight_percent) : 0);
+            if (editing) {
+              auto adjust = [&](const std::string& title, int& value, int low,
+                                int high, int step, float y) {
+                if (button("-", {26, y, 32, 28}, "less:" + title + key,
+                           value > low)) {
+                  value -= step;
+                  return true;
+                }
+                if (button("+", {282, y, 32, 28}, "more:" + title + key,
+                           value < high)) {
+                  value += step;
+                  return true;
+                }
+                label(Tr(title) + " · " +
+                          std::to_string(title == "Freight fee" ? fee : value) +
+                          (title == "Advance" ? "%" : ""),
+                      60, y + 14, 220, 15, kAccent, true);
+                return false;
+              };
+              if (adjust("Freight fee", ui.freight_extra, 0, 10, 1, 222) ||
+                  adjust("Advance", ui.freight_percent, 10, MaxAdvance(save),
+                         10, 253) ||
+                  adjust("Extra turns", ui.freight_extension, 0, 10, 5, 284)) {
+                return;
+              }
+              label(Tr("On departure") + " " + std::to_string(advance) + " · " +
+                        Tr("On delivery") + " " + std::to_string(fee - advance),
+                    26, 328, 288, 15, kPaper, true);
+              if (button("Back", {26, 344, 103, 34}, "back:" + key)) {
+                ui.negotiating.clear();
+                return;
+              }
+            } else {
+              label(lot_text(terms.outward), 26, 233, 288, 15, kAccent, true);
+              if (button(back ? "← " + lot_text(terms.back)
+                              : Tr("Return cargo") + " · " + Tr("Empty"),
+                         {26, 247, 288, 27}, "backhaul:" + key,
+                         terms.back.quantity, back)) {
+                ui.backhaul = !back;
+                return;
+              }
+              label(Tr("Advance") + " 20% · " + std::to_string(fee) + " " +
+                        Tr("Gold") + " · " + Tr("Offer ends") + " " +
+                        std::to_string(terms.expires),
+                    26, 287, 288, 15, kPaper, true);
+              if (button("Negotiate", {26, 303, 141, 30}, "negotiate:" + key,
+                         planning)) {
+                ui.negotiating = key;
+                return;
+              }
+              if (button(Tr("Round trips") + " ×" +
+                             std::to_string(ui.freight_rounds),
+                         {173, 303, 141, 30}, "rounds:" + key)) {
+                ui.freight_rounds = 1 + ui.freight_rounds % 5;
+                return;
+              }
+            }
+            const bool decline =
+                !editing && button("Decline", {26, 344, 103, 34},
+                                   "decline:" + key, planning);
+            if (decline ||
+                button(editing ? "Counteroffer" : "Accept", {135, 344, 179, 34},
+                       "sign:" + key + ":" + std::to_string(fee) + ":" +
+                           std::to_string(ui.freight_rounds) + ":" +
+                           std::to_string(ui.freight_percent) + ":" +
+                           std::to_string(ui.freight_extension),
+                       planning && port->model && !port->construction &&
+                           port->phase == "berth",
+                       true)) {
+              ui.strategy_status =
+                  AnswerFreight(save, city, ui.berth, terms, ui.freight_extra,
+                                decline ? 0 : ui.freight_rounds, back,
+                                ui.freight_percent, ui.freight_extension)
+                      .message;
+            }
+            return;
+          }
+          if (hiring) {
+            std::vector<int> carriers, targets{city};
+            for (const auto& other : save.ports) {
+              if (&other != Harbor(save, other.city)) {
+                continue;
+              }
+              if (OwnsCity(save, other.city)) {
+                if (other.city != city) {
+                  targets.push_back(other.city);
+                }
+              } else if (save.relations[other.city].discovered) {
+                carriers.push_back(other.city);
+              }
+            }
+            if (carriers.empty()) {
+              label(Tr("Visit a foreign shipyard"), 26, 249, 288, 17, kAccent,
+                    true);
+              label(Tr("Learn Trading"), 26, 284, 288, 16, kPaper, true);
+              return;
+            }
+            auto cycle = [&](const std::vector<int>& choices, int& selected,
+                             float y, const std::string& key) {
+              auto it = std::find(choices.begin(), choices.end(), selected);
+              if (it == choices.end()) {
+                it = choices.begin();
+                selected = *it;
+              }
+              const auto name =
+                  key == "carrier"
+                      ? Tr("Carrier") + " · " + Settlements()[selected].name
+                  : selected == city
+                      ? Tr("Import to") + " " + Settlements()[city].name
+                      : Tr("Ship to") + " " + Settlements()[selected].name;
+              if (button(name + "  >", {26, y, 288, 28}, key + ":" + id,
+                         choices.size() > 1)) {
+                selected = ++it == choices.end() ? choices.front() : *it;
+                ui.carrier_bid = 0;
+                return true;
+              }
+              return false;
+            };
+            if (cycle(carriers, ui.carrier_city, 192, "carrier")) {
+              return;
+            }
+            const auto& carrier = *Harbor(save, ui.carrier_city);
+            const auto& job = carrier.contract;
+            if (job.client >= 0) {
+              label(ResidentName(save, carrier.captain) + " · #" +
+                        std::to_string(carrier.ship_id),
+                    26, 245, 288, 16, kAccent, true);
+              label(Tr(GoodName(carrier.good)) + " ×" +
+                        std::to_string(job.quantity) + " → " +
+                        Settlements()[carrier.destination].name,
+                    26, 275, 288, 16, kPaper, true);
+              label(job.preparation ? Tr("Shipyard") + " · " +
+                                          std::to_string(job.preparation) +
+                                          " " + Tr("turns")
+                                    : Tr(carrier.phase) + " · " +
+                                          std::to_string(carrier.hull) + "%",
+                    26, 305, 288, 16, kTeal, true);
+              label(Tr("Frozen") + " " + std::to_string(job.escrow) + " · " +
+                        Tr("Advance") + " " +
+                        std::to_string(job.advance_percent) + "%",
+                    26, 342, 288, 17, kAccent, true);
+              return;
+            }
+            if (cycle(targets, ui.carrier_target, 224, "carrier-target")) {
+              return;
+            }
+            const bool purchase = ui.carrier_target == city;
+            if (!purchase && port->works.stored) {
+              ui.carrier_good = port->works.good;
+            }
+            const auto key = id + std::to_string(ui.carrier_city) + ":" +
+                             std::to_string(ui.carrier_target);
+            if (button(GoodName(ui.carrier_good), {26, 256, 140, 28},
+                       "carrier-good:" + key, purchase)) {
+              ui.carrier_good = (ui.carrier_good + 1) % kGoodTypes;
+            }
+            const int limit = HoldSize(1) / FreightWeight(ui.carrier_good);
+            if (button("-", {172, 256, 31, 28}, "carrier-less:" + key,
+                       ui.carrier_amount > 1)) {
+              --ui.carrier_amount;
+            }
+            if (button("+", {283, 256, 31, 28}, "carrier-more:" + key,
+                       ui.carrier_amount < limit)) {
+              ++ui.carrier_amount;
+            }
+            ui.carrier_amount = std::clamp(ui.carrier_amount, 1, limit);
+            label(
+                std::to_string(ui.carrier_amount) + "/" + std::to_string(limit),
+                204, 270, 78, 15, kPaper, true);
+            CarrierOffer offer{ui.carrier_city, city,
+                               ui.berth,        ui.carrier_target,
+                               ui.carrier_good, ui.carrier_amount};
+            const auto quote = QuoteCarrier(save, offer);
+            if (!quote.refusal.empty()) {
+              label(Tr(quote.refusal), 26, 321, 288, 15, kAccent, true);
+              return;
+            }
+            if (button("-", {26, 289, 31, 28}, "bid-less:" + key,
+                       quote.minimum + ui.carrier_bid > 1)) {
+              --ui.carrier_bid;
+            }
+            if (button("+", {283, 289, 31, 28}, "bid-more:" + key,
+                       ui.carrier_bid < 100)) {
+              ++ui.carrier_bid;
+            }
+            offer.fee = std::max(1, quote.minimum + ui.carrier_bid);
+            offer.advance_percent = ui.hire_percent;
+            label(Tr("Freight fee") + " · " + std::to_string(offer.fee), 60,
+                  303, 220, 16, kAccent, true);
+            if (button(
+                    Tr("Advance") + " " + std::to_string(ui.hire_percent) + "%",
+                    {26, 319, 140, 26}, "hire-advance:" + key)) {
+              ui.hire_percent = ui.hire_percent % 80 + 10;
+              return;
+            }
+            label(Tr("Goods") + " " + std::to_string(quote.goods), 170, 332,
+                  144, 15, kPaper, true);
+            if (button(Tr("Propose") + " · " +
+                           std::to_string(offer.fee + quote.goods),
+                       {26, 348, 288, 32},
+                       "carrier-offer:" + key + ":" +
+                           std::to_string(offer.good) + ":" +
+                           std::to_string(offer.quantity) + ":" +
+                           std::to_string(offer.fee) + ":" +
+                           std::to_string(offer.advance_percent),
+                       planning, true)) {
+              ui.strategy_status = HireCarrier(save, offer).message;
+            }
+            return;
+          }
+          if (works) {
+            const auto& yard = port->works;
+            const auto plan = NextPierPlan(*port);
+            const bool idle =
+                planning && !port->construction && port->phase == "berth";
+            if (expanded && ui.annex_open) {
+              const auto facility = static_cast<Annex>(ui.annex_index);
+              const auto design = AnnexPlan(facility);
+              const auto key = id + std::to_string(ui.annex_index);
+              if (button("<", {26, 196, 32, 28}, "previous-annex:" + id)) {
+                ui.annex_index =
+                    (ui.annex_index + kAnnexCount - 1) % kAnnexCount;
+                return;
+              }
+              if (button(">", {282, 196, 32, 28}, "next-annex:" + id)) {
+                ui.annex_index = (ui.annex_index + 1) % kAnnexCount;
+                return;
+              }
+              label(Tr(design.name), 60, 210, 220, 17, kAccent, true);
+              label(Tr(AnnexEffect(facility)), 26, 243, 288, 15, kPaper, true);
+              if (!HasAnnex(*port, facility)) {
+                label(std::to_string(design.wood) + " " + Tr("Wood") + " · " +
+                          std::to_string(design.stone) + " " + Tr("Stone") +
+                          " · " + std::to_string(design.iron) + " " +
+                          Tr("Iron"),
+                      26, 272, 288, 15, kPaper, true);
+                label(facility == kChartRoom ? "Navigation school + Cartography"
+                      : facility == kGreatYard
+                          ? "Navigation school + Shipbuilding"
+                          : "Navigation school · Shipwright",
+                      26, 302, 288, 15, kTeal, true);
+                if (button(yard.building == facility
+                               ? Tr("Building") + " · " +
+                                     std::to_string(port->construction)
+                               : Tr("Build") + " · " +
+                                     std::to_string(design.turns) + " " +
+                                     Tr("turns"),
+                           {26, 343, 288, 32}, "annex-build:" + key, idle,
+                           true)) {
+                  ui.strategy_status =
+                      BuildAnnex(save, city, ui.berth, facility).message;
+                }
+                return;
+              }
+              label(Tr("Complete"), 26, 270, 288, 15, kTeal, true);
+              if (facility == kRepairShop || facility == kInnerHarbor) {
+                auto ship = [](const DockedHull& hull) {
+                  return hull.model ? Tr(Vessel(hull.model).name) + " #" +
+                                          std::to_string(hull.ship_id) + " · " +
+                                          std::to_string(hull.hull) + "%"
+                                    : Tr("Empty");
+                };
+                label(Tr("Dry dock") + " · " + ship(yard.reserve), 26, 298, 288,
+                      15, kPaper, true);
+                if (facility == kInnerHarbor) {
+                  label(Tr("Inner harbor") + " · " + ship(yard.inner), 26, 322,
+                        288, 15, kPaper, true);
+                  if (button("Move reserves", {26, 343, 288, 32},
+                             "rotate:" + id,
+                             idle && !yard.repair_turns &&
+                                 (yard.inner.model || yard.reserve.model))) {
+                    ui.strategy_status =
+                        RotateReserve(save, city, ui.berth).message;
+                  }
+                } else if (button(
+                               yard.repair_turns
+                                   ? Tr("Repair") + " · " +
+                                         std::to_string(yard.repair_turns)
+                                   : Tr("Repair") + " · " +
+                                         std::to_string(
+                                             yard.reserve.model
+                                                 ? (109 - yard.reserve.hull) /
+                                                       10
+                                                 : 0) +
+                                         " " + Tr("Wood"),
+                               {26, 343, 288, 32}, "reserve-repair:" + id,
+                               planning && !yard.repair_turns &&
+                                   yard.reserve.model &&
+                                   yard.reserve.hull < 100 && !yard.rotating &&
+                                   !yard.exchanging)) {
+                  ui.strategy_status =
+                      RepairReserve(save, city, ui.berth).message;
+                }
+              } else if (facility == kAdmiralty) {
+                if (button("Recall expeditions", {26, 343, 288, 32},
+                           "recall-all:" + id, planning)) {
+                  ui.strategy_status =
+                      RecallFleet(save, city, ui.berth).message;
+                }
+              } else if (facility == kChartRoom) {
+                label(Tr("Charts") + " · " +
+                          std::to_string(yard.charts.size()) + "/64",
+                      26, 300, 288, 16, kPaper, true);
+                if (!yard.charts.empty()) {
+                  ui.chart_index %= int(yard.charts.size());
+                  const auto pos = yard.charts[ui.chart_index];
+                  if (button(std::to_string(int(pos.x)) + ", " +
+                                 std::to_string(int(pos.y)) + " · " +
+                                 std::to_string(ChartDepth(pos, save.seed)) +
+                                 " m  >",
+                             {26, 343, 288, 32}, "chart:" + id)) {
+                    ++ui.chart_index;
+                  }
+                }
+              }
+              return;
+            }
+            if (port->construction) {
+              label((yard.upgrading ? Tr(plan.name) : Tr("Shipyard")) + " · " +
+                        std::to_string(port->construction) + " " + Tr("turns"),
+                    26, 208, 288, 16, kAccent, true);
+              label(ResidentName(save, port->builder), 26, 239, 288, 16, kPaper,
+                    true);
+            } else if (yard.level < kDryDock) {
+              label(std::to_string(plan.wood) + " " + Tr("Wood") + " · " +
+                        std::to_string(plan.stone) + " " + Tr("Stone") + " · " +
+                        std::to_string(plan.iron) + " " + Tr("Iron"),
+                    26, 204, 288, 15, kPaper, true);
+              if (button(Tr(plan.name) + " · " + std::to_string(plan.turns) +
+                             " " + Tr("turns"),
+                         {26, 219, 137, 30},
+                         "upgrade:" + id + std::to_string(yard.level),
+                         idle && yard.trip.empty(), true)) {
+                ui.strategy_status = UpgradePier(save, city, ui.berth).message;
+                return;
+              }
+            } else {
+              const auto& reserve = yard.reserve;
+              label(Tr("Dry dock") + " · " +
+                        (reserve.model
+                             ? Tr(Vessel(reserve.model).name) + " #" +
+                                   std::to_string(reserve.ship_id) + " · " +
+                                   std::to_string(reserve.hull) + "%"
+                             : Tr("Empty")),
+                    26, 204, 288, 15, kAccent, true);
+              if (button(!reserve.model ? "Lay up ship"
+                         : port->model  ? "Swap ships"
+                                        : "Launch reserve",
+                         {26, 219, 137, 30},
+                         "dock:" + id + std::to_string(reserve.ship_id),
+                         idle && !yard.repair_turns &&
+                             (port->model || reserve.model))) {
+                ui.strategy_status = ExchangeHull(save, city, ui.berth).message;
+                return;
+              }
+              if (button(port->merchant ? "Merchant hold" : "Fit hold +50%",
+                         {168, 219, 146, 30}, "merchant:" + id,
+                         idle && port->model && !port->merchant &&
+                             !port->IsSurvey())) {
+                ui.strategy_status = FitMerchant(save, city, ui.berth).message;
+                return;
+              }
+            }
+            const int capacity = PierCapacity(*port);
+            if (!capacity) {
+              label(Tr("Port road") + " · 360 → 540", 26, 276, 288, 16, kTeal,
+                    true);
+              label(Tr("Quay warehouse") + " · 20", 26, 304, 288, 16, kPaper,
+                    true);
+              label(Tr("Cargo crane") + " · 60", 26, 332, 288, 16, kPaper,
+                    true);
+              label(Tr("Dry dock") + " · " + Tr("Swap ships"), 26, 360, 288, 16,
+                    kPaper, true);
+              return;
+            }
+            label(Tr("Warehouse") + " · " +
+                      std::to_string(yard.stored * FreightWeight(yard.good)) +
+                      "/" + std::to_string(capacity) + " · " +
+                      (yard.stored ? Tr(GoodName(yard.good)) + " ×" +
+                                         std::to_string(yard.stored)
+                                   : Tr("Empty")),
+                  26, 268, 288, 15, kAccent, true);
+            if (PierBooked(save, *port)) {
+              label(Tr("Reserved for carrier"), 26, 325, 288, 16, kTeal, true);
+              return;
+            }
+            if (!yard.trip.empty()) {
+              label(Tr("Dockworker") + " · " + ResidentName(save, yard.worker),
+                    26, 302, 288, 16, kTeal, true);
+              label(!yard.load
+                        ? Tr(yard.trip == "fetch" ? "Collecting cargo"
+                                                  : "Returning to yard")
+                        : Tr(yard.trip == "send" ? "To pier" : "To town") +
+                              " · " + Tr(GoodName(yard.good)) + " ×" +
+                              std::to_string(yard.load),
+                    26, 337, 288, 16, kPaper, true);
+              return;
+            }
+            if (yard.stored) {
+              ui.cart_good = yard.good;
+            }
+            if (button(GoodName(ui.cart_good), {26, 285, 126, 30},
+                       "cart-good:" + id, !yard.stored)) {
+              ui.cart_good = (ui.cart_good + 1) % kGoodTypes;
+              ui.cart_amount = 1;
+            }
+            const int free =
+                capacity / FreightWeight(ui.cart_good) - yard.stored;
+            if (button("-", {158, 285, 32, 30}, "cart-less:" + id,
+                       ui.cart_amount > 1)) {
+              --ui.cart_amount;
+            }
+            if (button("+", {282, 285, 32, 30}, "cart-more:" + id,
+                       ui.cart_amount < free)) {
+              ++ui.cart_amount;
+            }
+            ui.cart_amount = std::clamp(ui.cart_amount, 1, std::max(1, free));
+            label(std::to_string(free ? ui.cart_amount : 0) + "/" +
+                      std::to_string(free),
+                  192, 300, 88, 16, kPaper, true);
+            label(Tr("Dockworker") + " · " + Tr("Shipyard"), 26, 332, 288, 15,
+                  kTeal, true);
+            if (button("To pier", {26, 348, 140, 30}, "to-pier:" + id,
+                       planning && !port->construction && free > 0)) {
+              ui.strategy_status =
+                  HaulPierGoods(save, city, ui.berth, ui.cart_good,
+                                ui.cart_amount, false)
+                      .message;
+            } else if (button("To town", {174, 348, 140, 30}, "to-town:" + id,
+                              planning && !port->construction && yard.stored)) {
+              ui.strategy_status = HaulPierGoods(save, city, ui.berth,
+                                                 yard.good, yard.stored, true)
+                                       .message;
+            }
+            return;
+          }
+          const bool visiting = port && port->phase == "visiting";
+          const int hold =
+              port && port->model ? ShipCapacity(*port) : HoldSize(model);
+          if (!visiting) {
+            label((SurveyHull(model)
+                       ? Tr("Survey ship")
+                       : Tr("Hold") + " " +
+                             std::to_string(port ? ShipLoad(*port) : 0) + "/" +
+                             std::to_string(hold)) +
+                      (!SurveySpecialty(model).empty() ? " · 3 crew"
+                       : hold >= 20                    ? " · 2 crew"
+                                                       : " · 1 crew"),
+                  26, 202, 290, 15, kPaper);
+          }
+          if (!port) {
+            label("Pier · 20 wood + 8 stone · 4 turns", 26, 232, 290, 15,
+                  kAccent);
+            label("Seamanship + staffed shipyard", 26, 257, 290, 15, kPaper);
+            label("First coast within 3900 of depot", 26, 282, 290, 15, kPaper);
+            if (button("Build pier", {26, 347, 288, 32}, "pier:" + id, planning,
+                       true)) {
+              ui.strategy_status = BuildPort(save, city, ui.berth).message;
+            }
+            return;
+          }
+          if (!visiting) {
+            label("#" + std::to_string(port->ship_id) + " · Hull " +
+                      std::to_string(port->hull) + "% · " +
+                      (port->construction
+                           ? "Yard: " + std::to_string(port->construction)
+                       : port->storm ? "Storm"
+                                     : port->phase),
+                  26, 225, 290, 16, kAccent);
+          }
+          auto landfall = [&](int target) {
+            if (target <= -7) {
+              const int region = -target - 7;
+              return Tr("Northern crossing") + " " +
+                     std::to_string(region + 1) +
+                     (save.survey_camps.at(region).y ? " · " + Tr("Camp") : "");
+            }
+            if (target == -6) {
+              return Tr("Custom survey");
+            }
+            if (target < 0) {
+              return Tr("Survey sector") + " " + std::to_string(-target);
+            }
+            if (OwnsCity(save, target) || save.relations[target].discovered) {
+              return Settlements()[target].name;
+            }
+            int number = 0;
+            for (int i = 0; i <= target; ++i) {
+              if (IslandTown(i)) {
+                ++number;
+              }
+            }
+            return Tr("Uncharted island") + " " + std::to_string(number);
+          };
+          if (visiting) {
+            const int island = port->destination;
+            const auto& relation = save.relations[island];
+            const auto key = "island:" + id + std::to_string(island) + ":";
+            const auto& town = Settlements()[island];
+            const auto& type = GetContent().towns[town.type];
+            label(landfall(island) + " · " + Tr(type.name), 26, 204, 290, 18,
+                  kAccent, true);
+            std::string resources;
+            for (int good : type.goods) {
+              if (!resources.empty()) {
+                resources += " · ";
+              }
+              resources += Tr(GoodName(good));
+            }
+            label(resources, 26, 226, 290, 15, kTeal, true);
+            if (OwnsCity(save, island)) {
+              label(Tr("Joined your state"), 26, 280, 290, 16, kTeal, true);
+              label(Tr("Residents") + " " +
+                        std::to_string(CityPopulation(save, island)) + " · " +
+                        Tr("Gold") + " " +
+                        std::to_string(save.treasury[island]),
+                    26, 310, 290, 16, kPaper, true);
+            } else {
+              const bool war = relation.treaty == Treaty::kWar;
+              const bool allied = relation.treaty == Treaty::kAlliance;
+              label(Tr(TreatyName(relation.treaty)) + " · " + Tr("Gold") + " " +
+                        std::to_string(save.coins),
+                    26, 248, 290, 15, kPaper, true);
+              label(Tr("Trust") + " " + std::to_string(relation.opinion) +
+                        (war      ? ""
+                         : allied ? " / 70"
+                                  : " / 30"),
+                    26, 272, 290, 15, kPaper, true);
+              if (button(war ? "Truce · 25" : "Gift · 20", {26, 290, 116, 36},
+                         key + (war ? "truce" : "gift"), planning)) {
+                ui.strategy_status =
+                    Diplomacy(save, island, war ? 1 : 0).message;
+                return;
+              }
+              if (button(allied ? "Union · 40" : "Alliance · 10",
+                         {146, 290, 168, 36}, key + (allied ? "union" : "ally"),
+                         planning && !war, true)) {
+                ui.strategy_status =
+                    Diplomacy(save, island, allied ? 4 : 3).message;
+                return;
+              }
+            }
+            if (button("Sail home", {26, 343, 288, 34}, key + "home",
+                       planning)) {
+              ui.strategy_status = SailHome(save, city, ui.berth).message;
+            }
+            return;
+          }
+          if (port->construction || port->phase != "berth") {
+            label((port->IsSurvey()
+                       ? Tr("Water") + " " + std::to_string(port->water_turns) +
+                             " · " + Tr("Wood") + " " +
+                             std::to_string(port->spares)
+                       : "Cargo " + std::to_string(port->cargo) + " " +
+                             GoodName(port->good)) +
+                      " · " + Tr("Fish") + " " + std::to_string(port->rations),
+                  26, 254, 290, 16, kPaper);
+            label("Run " + std::to_string(int(port->sailed)) + "/" +
+                      std::to_string(int(port->allowance)) + " · Depth " +
+                      std::to_string(ChartDepth(port->position, save.seed)) +
+                      " m",
+                  26, 279, 290, 16, kPaper);
+            if (port->captain >= 0) {
+              label("Captain: " + ResidentName(save, port->captain), 26, 306,
+                    290, 16, kPaper);
+              label(landfall(port->destination), 26, 332, 290, 16, kAccent);
+              const bool following = ui.follow_ship == port->ship_id;
+              if (button(following ? "Unfollow" : "Follow", {26, 348, 130, 30},
+                         "follow:" + id, planning, following)) {
+                if (following) {
+                  ui.follow_ship = 0;
+                } else if (SelectResident(save, port->captain).ok) {
+                  ui.follow_ship = port->ship_id;
+                  ui.strategy_camera = port->position;
+                }
+                return;
+              }
+              if (port->IsSurvey() &&
+                  button("Recall", {162, 348, 152, 30}, "recall:" + id,
+                         planning && port->phase == "outbound")) {
+                ui.strategy_status = RecallSurvey(save, city, ui.berth).message;
+              }
+              if (port->line.trips &&
+                  button(Tr("Finish trip") + " · " +
+                             std::to_string(port->line.trips),
+                         {162, 348, 152, 30}, "stop-line:" + id,
+                         planning && port->line.trips > 1)) {
+                ui.strategy_status = StopLine(save, city, ui.berth).message;
+              }
+            }
+            return;
+          }
+          if (!port->model) {
+            label("Choose a surface hull above.", 26, 260, 290, 16, kPaper);
+            label(HasAnnex(*port, kGreatYard) && hold >= 20
+                      ? "Uses 1 warehouse copy · 1 turn"
+                      : "Uses 1 warehouse copy · 2 turns",
+                  26, 288, 290, 16, kPaper);
+            if (button("Commission " + vessel.name, {26, 347, 288, 32},
+                       "launch:" + id + vessel.id, planning && model != 3,
+                       true)) {
+              ui.strategy_status = FitHull(save, city, model, ui.berth).message;
+            }
+            return;
+          }
+          std::vector<int> targets;
+          if (port->IsSurvey()) {
+            targets = {-1, -2, -3, -4, -5};
+            if (model != 10 && ResearchBranchKnown(save, "astronomy")) {
+              targets.insert(targets.end(), {-7, -8, -9});
+            }
+          } else {
+            for (int i = 0; i < int(save.relations.size()); ++i) {
+              if (IslandTown(i) && !OwnsCity(save, i)) {
+                targets.push_back(i);
+              }
+            }
+            for (const auto& other : save.ports) {
+              if (other.city != city && OwnsCity(save, other.city) &&
+                  &other == Harbor(save, other.city)) {
+                targets.push_back(other.city);
+              }
+            }
+          }
+          if (targets.empty()) {
+            label("No reachable ports", 26, 275, 288, 16, kAccent, true);
+            return;
+          }
+          auto it = std::find(targets.begin(), targets.end(), ui.sea_target);
+          if (it == targets.end()) {
+            ui.sea_target = targets.front();
+          }
+          if (ui.line_open && OwnsCity(save, ui.sea_target) &&
+              ui.sea_target != city) {
+            const auto key = id + std::to_string(ui.sea_target);
+            label(landfall(ui.sea_target) + " · " + Tr(GoodName(ui.sea_good)) +
+                      " ×" + std::to_string(ui.sea_quantity),
+                  26, 250, 288, 16, kAccent, true);
+            auto adjust = [&](int& value, int low, int high, float y,
+                              const std::string& action) {
+              value = std::clamp(value, low, high);
+              if (button("-", {174, y, 30, 30}, action + "-:" + key,
+                         value > low)) {
+                --value;
+              }
+              if (button("+", {284, y, 30, 30}, action + "+:" + key,
+                         value < high)) {
+                ++value;
+              }
+              label(std::to_string(value), 205, y + 15, 78, 15, kPaper, true);
+            };
+            if (button(
+                    Tr("Return cargo") + " · " + Tr(GoodName(ui.return_good)),
+                    {26, 274, 141, 30}, "back-good:" + key)) {
+              ui.return_good = (ui.return_good + 1) % kGoodTypes;
+            }
+            adjust(ui.return_amount, 0, hold / FreightWeight(ui.return_good),
+                   274, "back-load");
+            label(Tr("Round trips"), 26, 325, 141, 16, kPaper, true);
+            adjust(ui.round_trips, 1, 10, 310, "rounds");
+            if (button("Voyages", {26, 347, 100, 32}, "back:" + key)) {
+              ui.line_open = false;
+            }
+            if (button("Start line", {132, 347, 182, 32}, "start-line:" + key,
+                       planning, true)) {
+              auto result =
+                  StartLine(save, city, ui.berth, ui.sea_target,
+                            {ui.sea_good, ui.sea_quantity, ui.return_good,
+                             ui.return_amount, ui.round_trips});
+              ui.strategy_status = result.message;
+              ui.line_open = !result.ok;
+            }
+            return;
+          }
+          if (button(landfall(ui.sea_target) + "  >", {26, 241, 288, 30},
+                     "destination:" + id)) {
+            ui.sea_target = it == targets.end() || ++it == targets.end()
+                                ? targets.front()
+                                : *it;
+            ui.quay_target = false;
+          }
+          const bool visit =
+              ui.sea_target >= 0 && !OwnsCity(save, ui.sea_target);
+          const bool lot = ui.sea_target >= 0 && !visit && port->works.stored &&
+                           port->works.trip.empty();
+          if (!lot) {
+            ui.quay_source = false;
+          }
+          const auto* arrival = Harbor(save, ui.sea_target);
+          const bool shed = arrival && !visit && PierCapacity(*arrival);
+          if (!shed) {
+            ui.quay_target = false;
+          }
+          if ((lot || shed) &&
+              button(ui.quay_source ? "From pier" : "From town",
+                     {26, 313, 140, 28}, "source:" + id, lot)) {
+            ui.quay_source = !ui.quay_source;
+          }
+          if ((lot || shed) &&
+              button(ui.quay_target ? "To pier" : "To town",
+                     {174, 313, 140, 28}, "arrival:" + id, shed)) {
+            ui.quay_target = !ui.quay_target;
+          }
+          if (port->IsSurvey()) {
+            if (button("Plot survey", {26, 278, 288, 30}, "plot-survey:" + id,
+                       planning)) {
+              ui.survey_city = city;
+              ui.survey_berth = ui.berth;
+              ui.survey_points.clear();
+              ui.road_status.clear();
+              ui.cartography = true;
+              ui.map_layer_override = 0;
+              ui.map_center = port->dock + Vec{0, -7000};
+              ui.map_range = 10000;
+              ClearUiFocus();
+              return;
+            }
+          } else if (visit) {
+            label(Tr("Land and meet the ruler"), 26, 293, 290, 16, kAccent);
+          } else if (ui.sea_target >= 0) {
+            if (ui.quay_source) {
+              ui.sea_good = port->works.good;
+            }
+            if (button(GoodName(ui.sea_good), {26, 278, 141, 30},
+                       "commodity:" + id, !ui.quay_source)) {
+              ui.sea_good = (ui.sea_good + 1) % kGoodTypes;
+            }
+            int limit = hold / FreightWeight(ui.sea_good);
+            if (ui.quay_source) {
+              limit = std::min(limit, port->works.stored);
+            }
+            if (button("-", {174, 278, 30, 30}, "less:" + id)) {
+              --ui.sea_quantity;
+            }
+            if (button("+", {284, 278, 30, 30}, "more:" + id)) {
+              ++ui.sea_quantity;
+            }
+            ui.sea_quantity = std::clamp(ui.sea_quantity, 1, limit);
+            label(std::to_string(ui.sea_quantity) + "/" + std::to_string(limit),
+                  205, 293, 78, 15, kPaper, true);
+          } else {
+            label("Outer islands · return voyage", 26, 293, 290, 16, kPaper);
+          }
+          if (!lot && !shed) {
+            label(!SurveySpecialty(model).empty()
+                      ? Tr("Navigator") + " + " + Tr("Sailor") + " + " +
+                            Tr(Profession(SurveySpecialty(model)))
+                  : port->IsSurvey() ? "Captain + Navigator training"
+                                     : "Report trained crew to shipyard",
+                  26, 325, 290, 15, kPaper);
+          }
+          if (button("Repair", {26, 347, 100, 32}, "refit:" + id,
+                     planning && port->hull < 100)) {
+            ui.strategy_status = FitHull(save, city, model, ui.berth).message;
+          }
+          const bool line =
+              arrival && !visit && !ui.quay_source && !ui.quay_target;
+          if (line &&
+              button("Line", {132, 347, 74, 32}, "line:" + id, planning)) {
+            ui.line_open = true;
+            return;
+          }
+          if (button("Set sail",
+                     {line ? 212.f : 132.f, 347, line ? 102.f : 182.f, 32},
+                     "sail:" + id + std::to_string(ui.sea_target), planning,
+                     true)) {
+            ui.strategy_status =
+                DispatchShip(save, city, ui.sea_target, ui.sea_good,
+                             ui.sea_target < 0 || visit ? 0 : ui.sea_quantity,
+                             ui.berth, !port->IsSurvey() && ui.quay_source,
+                             !port->IsSurvey() && ui.quay_target)
+                    .message;
+          }
+          return;
+        }
+        DrawVesselProfile({22, 188, 298, 132}, vessel, ui.time);
+        label(std::to_string(vessel.number) + " / " + std::to_string(count),
+              252, 174, 48, 14, kPaper);
+        label(SurveyHull(vessel.number)         ? Tr("Survey ship")
+              : OwnsVessel(save, vessel.number) ? "Owned"
+                                                : "Catalogue",
+              26, 339, 110, 15, kAccent);
         label("View " + std::to_string(static_cast<int>(vessel.view)) +
                   "   ·   Prestige " + std::to_string(vessel.prestige),
               131, 339, 190, 15, kPaper, true);
+        if (SurveyHull(vessel.number)) {
+          label("Production → Commission at pier", 26, 368, 288, 15, kAccent,
+                true);
+          const auto role = SurveySpecialty(vessel.number);
+          label(!role.empty() ? Tr("Navigator") + " + " + Tr("Sailor") + " + " +
+                                    Tr(Profession(role))
+                : HoldSize(vessel.number) >= 20 ? "Navigator captain + sailor"
+                                                : "Navigator captain",
+                26, 400, 288, 15, kPaper, true);
+          return;
+        }
         const bool aboard = OpenWater(save, save.player);
         const bool survey = aboard && vessel.number == 3 && save.vehicle == 3;
         const bool owned =
@@ -2049,8 +3063,10 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
               Settlements()[resident->city].name + "   ·   " +
               ResidentName(save, npc) + "   ·   " +
               std::to_string(resident->health) + " HP   ·   " +
-              (resident->state == "active" ? ResidentOrderLabel(*resident)
-                                           : resident->state);
+              (resident->state == "active"
+                   ? (SeaDuty(save, npc) ? duty(*resident)
+                                         : ResidentOrderLabel(*resident))
+                   : resident->state);
         }
         if (!ui.shortcuts_open &&
             UiActivate(box, planning && resident->state == "active",
@@ -2333,11 +3349,14 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
                            save.health < 30 ? Color{244, 114, 89, 255} : kTeal);
     }
   }
-  label(resident ? ShortOrder(*resident) : Tr("Choose a resident"), 90,
-        middle + 18, text_width, 16,
+  const auto port_role = resident ? duty(*resident) : std::string{};
+  label(resident ? (port_role.empty() ? ShortOrder(*resident) : port_role)
+                 : Tr("Choose a resident"),
+        90, middle + 18, text_width, 16,
         resident && resident->order.retry > 0 ? kAccent : kSoft);
   if (resident && CheckCollisionPointRec(mouse, ui.subject_bounds)) {
-    ui.strategy_hint = ResidentOrderLabel(*resident);
+    ui.strategy_hint =
+        port_role.empty() ? ResidentOrderLabel(*resident) : port_role;
   }
   ui.dock_bounds = {left, middle - 38, width, 76};
   Panel(ui.dock_bounds, 38);

@@ -6,6 +6,7 @@
 
 #include "atlas_notes.hpp"
 #include "gameplay.hpp"
+#include "maritime.hpp"
 #include "render.hpp"
 #include "settlement_system.hpp"
 #include "terrain_art.hpp"
@@ -23,6 +24,9 @@ Color LandColor(Vec position, const Save& save, bool submerged) {
   }
   if (terrain == Terrain::kForest && PathAt(position)) {
     return {154, 127, 81, 255};
+  }
+  if (terrain == Terrain::kShallow && ChartDepth(position, save.seed) == 1) {
+    return {119, 180, 158, 255};
   }
   return SurfaceColor(terrain, terrain == Terrain::kForest
                                    ? BiomeAt(position, save.seed)
@@ -241,6 +245,52 @@ void Renderer::DrawMap(const Save& save, const Ui& ui, const Camera2D&,
                                           : Color{195, 158, 104, 210});
         }
       }
+    }
+  }
+  if (!submerged) {
+    for (const auto water : save.freshwater) {
+      if (water.y) {
+        DrawCircleV(map_pos(water), 5, SKYBLUE);
+      }
+    }
+    for (const auto camp : save.survey_camps) {
+      if (!camp.y) {
+        continue;
+      }
+      const auto site = map_pos(camp);
+      DrawTriangle({site.x, site.y - 8}, {site.x - 7, site.y + 5},
+                   {site.x + 7, site.y + 5}, GOLD);
+    }
+    for (const auto& p : save.ports) {
+      if (!OwnsCity(save, p.city) && !ExploredAt(save.explored, p.dock)) {
+        continue;
+      }
+      if (!p.construction || p.hull) {
+        const auto berth = map_pos(p.dock);
+        DrawRectangleV({berth.x - 4, berth.y - 4}, {8, 8}, {219, 165, 83, 255});
+      }
+      if (p.hull) {
+        const auto ship = map_pos(p.position);
+        if (large && p.IsSurvey() && OwnsCity(save, p.city)) {
+          for (int index : p.stations) {
+            // Only show ordered stations, not hidden shoreline detours.
+            DrawCircleV(map_pos(p.course.at(index)), 4, {248, 196, 86, 255});
+          }
+        }
+        DrawTriangle({ship.x, ship.y - 7}, {ship.x - 5, ship.y + 4},
+                     {ship.x + 5, ship.y + 4},
+                     p.IsSurvey() ? Color{248, 196, 86, 255}
+                                  : Color{133, 229, 226, 255});
+      }
+      if (p.cargo && (p.phase == "loading" || p.phase == "unloading" ||
+                      p.phase == "ashore" || p.phase == "recall")) {
+        DrawCircleV(map_pos(p.consignment), 3, {254, 220, 117, 255});
+      }
+    }
+    for (const auto& wreck : save.wrecks) {
+      const auto site = map_pos(wreck.position);
+      DrawLineEx({site.x - 4, site.y - 4}, {site.x + 4, site.y + 4}, 2, RED);
+      DrawLineEx({site.x + 4, site.y - 4}, {site.x - 4, site.y + 4}, 2, RED);
     }
   }
   auto player = map_pos(save.player);

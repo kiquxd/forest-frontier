@@ -10,11 +10,35 @@
 #include "exchange.hpp"
 #include "freight.hpp"
 #include "management_actions.hpp"
+#include "maritime.hpp"
 #include "nation.hpp"
 #include "settlement_system.hpp"
 #include "vessels.hpp"
 
 namespace frontier {
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Vec, x, y)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FreightLot, good, quantity, price, fee,
+                                   transit_turns)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FreightNotice, source, buyer, source_owner,
+                                   buyer_owner, outward, back, expires)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FreightJob, terms, pickup, rounds, due,
+                                   returning, escrow, advance_percent, departed)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(SeaContract, client, owner, berth, pickup,
+                                   quantity, escrow, preparation, fee, goods,
+                                   advance_percent, departed)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(DockedHull, model, ship_id,
+                                                hull, launched, voyages,
+                                                merchant)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(MerchantLine, good, amount, back_good,
+                                   back_amount, trips)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(PortWorks, level, upgrading, exchanging,
+                                   reserve, good, stored, load, worker, home,
+                                   cart, trip, from_store, to_store)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Port, city, dock, construction, builder,
+                                   model, ship_id, hull, launched, voyages,
+                                   captain, sailor, captain_home, sailor_home,
+                                   position, destination, good, cargo, rations,
+                                   phase, course, leg, consignment, storm)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(CivicOrder, recipe, facility, artisan,
                                    supplier, good, quantity, price, building, x,
                                    y)
@@ -140,6 +164,47 @@ nlohmann::json WriteNation(const Save& save) {
   j["region_fund"] = save.region_fund;
   j["money_supply"] = save.money_supply;
   j["exchange"] = WriteExchange(save.exchange);
+  j["ports"] = save.ports;
+  j["discoverers"] = save.discoverers;
+  j["survey_camps"] = save.survey_camps;
+  j["freshwater"] = save.freshwater;
+  j["freight_board"] = save.freight_board;
+  j["freight_rating"] = save.freight_rating;
+  j["next_freight_board"] = save.next_freight_board;
+  for (size_t i = 0; i < save.ports.size(); ++i) {
+    j["ports"][i]["works"] = save.ports[i].works;
+    const auto& yard = save.ports[i].works;
+    j["ports"][i]["annexes"] = {
+        {"mask", yard.annexes},      {"building", yard.building},
+        {"inner", yard.inner},       {"rotating", yard.rotating},
+        {"repairer", yard.repairer}, {"turns", yard.repair_turns},
+        {"charts", yard.charts},     {"soundings", save.ports[i].soundings}};
+    const auto& ship = save.ports[i];
+    j["ports"][i]["sailing"] = {ship.sail_turn, ship.allowance, ship.sailed,
+                                ship.stopped};
+    if (save.ports[i].freight.rounds) {
+      j["ports"][i]["freight"] = save.ports[i].freight;
+    }
+    j["ports"][i]["merchant"] = save.ports[i].merchant;
+    j["ports"][i]["stations"] = ship.stations;
+    j["ports"][i]["spares"] = ship.spares;
+    j["ports"][i]["water_turns"] = ship.water_turns;
+    j["ports"][i]["specialist"] = ship.specialist;
+    j["ports"][i]["specialist_home"] = ship.specialist_home;
+    j["ports"][i]["fitting"] = save.ports[i].fitting;
+    if (save.ports[i].line.trips) {
+      j["ports"][i]["line"] = save.ports[i].line;
+    }
+    if (save.ports[i].contract.client >= 0) {
+      j["ports"][i]["contract"] = save.ports[i].contract;
+    }
+  }
+  j["wrecks"] = save.wrecks;
+  for (size_t i = 0; i < save.wrecks.size(); ++i) {
+    j["wrecks"][i]["merchant"] = save.wrecks[i].merchant;
+    j["wrecks"][i]["spares"] = save.wrecks[i].spares;
+    j["wrecks"][i]["specialist"] = save.wrecks[i].specialist;
+  }
   j["next_entity"] = save.next_entity;
   j["economy_cycle"] = save.economy_cycle;
   j["production_time"] = save.production_time;
@@ -427,7 +492,8 @@ void ReadNation(const nlohmann::json& j, Save& save) {
               "Invalid resident clothing count");
     }
     for (const auto& id : c->vessels) {
-      (void)Vessel(id);
+      Require(!SurveyHull(Vessel(id).number),
+              "Research hull issued as personal gear");
     }
     c->underwater = row.at("underwater");
     c->air = row.at("air");
@@ -1037,6 +1103,67 @@ void ReadNation(const nlohmann::json& j, Save& save) {
   Require(j.contains("exchange") && j.at("exchange").contains("tender"),
           "World predates staged tenders; start a new world");
   ReadExchange(j.at("exchange"), save);
+  save.ports = j.value("ports", std::vector<Port>{});
+  save.freight_board = j.value("freight_board", std::vector<FreightNotice>{});
+  save.freight_rating = j.value("freight_rating", 0);
+  save.next_freight_board = j.value("next_freight_board", int64_t{});
+  save.wrecks = j.value("wrecks", std::vector<Port>{});
+  save.discoverers = j.value("discoverers", std::array<int, 3>{-1, -1, -1});
+  save.survey_camps = j.value("survey_camps", std::array<Vec, 3>{});
+  save.freshwater = j.value("freshwater", std::array<Vec, 3>{});
+  for (size_t i = 0; i < save.ports.size(); ++i) {
+    auto& port = save.ports[i];
+    port.works = j.at("ports").at(i).value("works", PortWorks{});
+    port.contract = j.at("ports").at(i).value("contract", SeaContract{});
+    const auto& row = j.at("ports").at(i);
+    if (row.contains("annexes")) {
+      const auto& extra = row.at("annexes");
+      auto& yard = port.works;
+      yard.annexes = extra.at("mask");
+      yard.building = extra.at("building");
+      yard.inner = extra.at("inner").get<DockedHull>();
+      yard.rotating = extra.at("rotating");
+      yard.repairer = extra.at("repairer");
+      yard.repair_turns = extra.at("turns");
+      yard.charts = extra.at("charts").get<std::vector<Vec>>();
+      port.soundings = extra.at("soundings");
+      if (yard.inner.ship_id) {
+        entity(yard.inner.ship_id);
+      }
+    }
+    if (row.contains("sailing")) {
+      const auto& sailing = row.at("sailing");
+      port.sail_turn = sailing.at(0);
+      port.allowance = sailing.at(1);
+      port.sailed = sailing.at(2);
+      port.stopped = sailing.at(3);
+    }
+    port.merchant = row.value("merchant", false);
+    Require(!row.value("outfitting", false) && !row.value("survey", false),
+            "Obsolete survey conversion");
+    port.stations = row.value("stations", std::vector<int>{});
+    port.spares = row.value("spares", 0);
+    port.water_turns = row.value("water_turns", 0);
+    port.specialist = row.value("specialist", -1);
+    port.specialist_home = row.value("specialist_home", Vec{});
+    port.fitting = row.value("fitting", false);
+    port.line = row.value("line", MerchantLine{});
+    port.freight = row.value("freight", FreightJob{});
+    if (port.works.reserve.ship_id) {
+      entity(port.works.reserve.ship_id);
+    }
+    if (port.model) {
+      entity(port.ship_id);
+    }
+  }
+  for (size_t i = 0; i < save.wrecks.size(); ++i) {
+    auto& wreck = save.wrecks[i];
+    wreck.merchant = j.at("wrecks").at(i).value("merchant", false);
+    wreck.spares = j.at("wrecks").at(i).value("spares", 0);
+    wreck.specialist = j.at("wrecks").at(i).value("specialist", -1);
+    entity(wreck.ship_id);
+  }
+  ValidatePorts(save);
   Require(MoneySupply(save) == save.money_supply, "Money ledger mismatch");
 }
 }  // namespace frontier

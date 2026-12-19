@@ -16,8 +16,11 @@
 
 #include "adventure.hpp"
 #include "construction.hpp"
+#include "fleet_art.hpp"
+#include "freight.hpp"
 #include "input.hpp"
 #include "json.hpp"
+#include "maritime.hpp"
 #include "mine_art.hpp"
 #include "nation.hpp"
 #include "progress.hpp"
@@ -144,6 +147,356 @@ void DrawArmament(const Gameplay& game, const Citizen& resident, Vec position) {
     const float degrees = angle * 57.29578f;
     DrawRing(ToVector2(shoulder), 32, 35, degrees - 57, degrees, 12,
              {255, 216, 130, static_cast<unsigned char>(190 * (1 - phase))});
+  }
+}
+void DrawSeaLife(Vec at, uint64_t id, float time, bool coast, bool polar) {
+  const float phase = time * .7f + float(id % 47);
+  if (coast) {
+    for (int i = 0; i < 3; ++i) {
+      const float x = at.x + std::sin(phase + i) * 32,
+                  y = at.y - 53 + i * 12 + std::cos(phase + i) * 6;
+      const float flap = std::sin(phase * 6 + i) * 5;
+      for (int side : {-1, 1}) {
+        DrawLineEx({x, y}, {x + side * 5, y - 3 + flap}, 1.7f, WHITE);
+        DrawLineEx({x + side * 5, y - 3 + flap}, {x + side * 10, y - 2 + flap},
+                   1.4f, {59, 71, 79, 230});
+      }
+    }
+    return;
+  }
+  if (polar && id % 3 == 0) {
+    const float x = at.x, y = at.y + std::sin(phase) * 2;
+    DrawEllipse(x, y, 32, 8, {169, 226, 240, 111});
+    DrawTriangle({x - 10, y - 39}, {x - 27, y}, {x + 3, y + 4},
+                 {218, 246, 246, 255});
+    DrawTriangle({x - 10, y - 39}, {x + 3, y + 4}, {x + 25, y - 1},
+                 {99, 165, 199, 255});
+    DrawTriangle({x + 10, y - 24}, {x - 4, y + 2}, {x + 22, y + 1},
+                 {161, 215, 230, 255});
+    return;
+  }
+  const bool whale = id % 2;
+  for (int i = 0; i < (whale ? 1 : 3); ++i) {
+    const float size = whale ? 1 : .42f;
+    const float x = at.x + std::sin(phase + i * .6f) * 26, y = at.y + i * 14;
+    const float lift = std::max(0.f, std::sin(phase * 2 + i));
+    const Color skin =
+        whale ? Color{40, 71, 86, 220} : Color{97, 158, 174, 225};
+    DrawEllipse(x, y, 32 * size, 7 * size, {23, 63, 79, 110});
+    const float back = y - lift * 7 * size;
+    DrawEllipse(x, back, 26 * size, 8 * size, skin);
+    DrawTriangle({x - 10 * size, back - 15 * size}, {x - 7 * size, back},
+                 {x + 5 * size, back}, skin);
+    DrawLineEx({x - 32 * size, y}, {x - 14 * size, back}, 6 * size, skin);
+    DrawLineEx({x - 18 * size, back - 3 * size},
+               {x + 12 * size, back - 6 * size}, 2 * size,
+               {155, 208, 210, 136});
+    DrawEllipseLines(x, y + 3, 31 * size, 5 * size, {203, 244, 244, 161});
+    if (whale && lift > .6f) {
+      for (int j = -3; j <= 3; ++j) {
+        DrawLineEx({x + 14, back - 6},
+                   {x + 14 + j * 3, back - 6 - (lift - .6f) * (69 - j * j * 3)},
+                   1.4f, {216, 245, 245, 187});
+      }
+    }
+  }
+}
+int ApronEnd(const Port& p) {
+  if (HasAnnex(p, kSupplyDepot) || HasAnnex(p, kAdmiralty)) {
+    return 415;
+  }
+  if (HasAnnex(p, kChartRoom) || HasAnnex(p, kGreatYard)) {
+    return 325;
+  }
+  if (HasAnnex(p, kRepairShop)) {
+    return 235;
+  }
+  return 165;
+}
+struct PierFootprint {
+  Vec dock;
+  Vec axis;
+  float end;
+  float edge;
+  bool Covers(Vec pos) const {
+    const auto delta = pos - dock;
+    const float along = delta.x * axis.x + delta.y * axis.y;
+    const float across = delta.x * axis.y - delta.y * axis.x;
+    return along >= 32 && along <= end + 6 && across >= -107 &&
+           across <= edge + 6;
+  }
+};
+void DrawPierWorks(const Port& p, float time) {
+  const auto& w = p.works;
+  const auto axis = Normalized(FreightDepot(p.city) - p.dock);
+  const Vec across{axis.y, -axis.x};
+  auto point = [&](float x, float y, float z = 0.f) {
+    return ToVector2(Project(p.dock + axis * x + across * y) - Vec{0, z});
+  };
+  constexpr Color kBeam{76, 46, 33, 255}, kBoard{171, 104, 57, 255},
+      kTile{43, 94, 102, 255}, kShade{22, 49, 61, 255};
+  auto line = [](Vector2 a, Vector2 b, float width, Color color) {
+    DrawLineEx(a, b, width, color);
+  };
+  auto triangle = [](Vector2 a, Vector2 b, Vector2 c, Color color) {
+    if ((b.x - a.x) * (c.y - a.y) > (b.y - a.y) * (c.x - a.x)) {
+      std::swap(b, c);
+    }
+    DrawTriangle(a, b, c, color);
+  };
+  auto quad = [&](Vector2 a, Vector2 b, Vector2 c, Vector2 d, Color color) {
+    triangle(a, b, c, color);
+    triangle(a, c, d, color);
+  };
+  if (w.level < 2) {
+    return;
+  }
+  auto draw_annex = [&](Annex annex, float x, float y) {
+    const float height = annex == kAdmiralty   ? 61
+                         : annex == kGreatYard ? 49
+                                               : 31;
+    const Color roof = annex == kRepairShop    ? Color{158, 69, 44, 255}
+                       : annex == kSupplyDepot ? Color{106, 106, 52, 255}
+                                               : kTile;
+    // Only the two walls facing the camera can be visible.
+    const int near_side = Project(axis).y > 0 ? 1 : -1;
+    const int near_end = Project(across).y > 0 ? 1 : -1;
+    {
+      const float side = x + near_side * 20;
+      const float end = y + near_end * 30;
+      quad(point(side, y - 30, 4), point(side, y + 30, 4),
+           point(side, y + 30, height), point(side, y - 30, height), kBoard);
+      quad(point(x - 20, end, 4), point(x + 20, end, 4),
+           point(x + 20, end, height), point(x - 20, end, height), kBeam);
+      triangle(point(x - 20, end, height), point(x + 20, end, height),
+               point(x, end, height + 17), kBeam);
+      for (int i : {-12, 0, 12}) {
+        line(point(side, y + i, 12), point(side, y + i, 23), 6, kGold);
+        line(point(x + i, end, 12), point(x + i, end, 23), 6, kGold);
+      }
+    }
+    for (int sign : {-near_side, near_side}) {
+      quad(point(x + sign * 23, y - 34, height),
+           point(x + sign * 23, y + 34, height), point(x, y + 34, height + 18),
+           point(x, y - 34, height + 18), ColorBrightness(roof, .14f * sign));
+      for (int i = -30; i <= 30; i += 10) {
+        line(point(x + sign * 23, y + i, height), point(x, y + i, height + 18),
+             1.2f, kShade);
+      }
+    }
+    line(point(x, y - 34, height + 18), point(x, y + 34, height + 18), 3,
+         kGold);
+    if (annex == kChartRoom) {
+      DrawObservatory(point(x, y, height + 26), .7f, kTile);
+    }
+    if (annex == kRepairShop) {
+      line(point(x + 10, y, 40), point(x + 10, y, 68), 9, kBeam);
+    }
+    if (annex == kAdmiralty) {
+      const auto top = point(x, y, height + 55);
+      line(point(x, y, height + 18), top, 2, kBeam);
+      triangle(top, {top.x + 27, top.y + 6}, {top.x, top.y + 14}, kGold);
+    }
+  };
+  auto draw_lighthouse = [&](float x, float y) {
+    const auto lantern = point(x, y, 126);
+    for (int i = 0; i < 12; ++i) {
+      const auto a = point(x, y, 5 + i * 10), b = point(x, y, 15 + i * 10);
+      line(a, b, 30 - i,
+           i / 3 % 2 ? Color{167, 58, 33, 255} : Color{245, 223, 174, 255});
+      line({a.x - 9 + i * .35f, a.y}, {b.x - 9 + i * .35f, b.y}, 4,
+           {78, 51, 43, 100});
+    }
+    DrawEllipse(lantern.x, lantern.y, 19, 6, kShade);
+    DrawRectangle(lantern.x - 10, lantern.y - 20, 20, 19, kGold);
+    for (int i : {-10, 0, 10}) {
+      line({lantern.x + i, lantern.y}, {lantern.x + i, lantern.y - 20}, 2,
+           kBeam);
+    }
+    triangle({lantern.x - 17, lantern.y - 19}, {lantern.x + 17, lantern.y - 19},
+             {lantern.x, lantern.y - 36}, kTile);
+    DrawCircleGradient(lantern.x, lantern.y - 10, 32 + 4 * std::sin(time * 2),
+                       {255, 242, 158, 195}, {255, 202, 92, 0});
+  };
+  // A timber apron flanks the original pier. Its two wings carry the
+  // bonded shed and the slipway without displacing the moored vessel.
+  const float edge = w.level == kDryDock ? 112 : 26;
+  const int apron_end = ApronEnd(p);
+  // Support the two camera-facing edges. Draw the feet and braces before
+  // the boards so the deck caps each pile whichever way the pier faces.
+  auto supports = [&](float x0, float y0, float x1, float y1) {
+    const int bays =
+        std::max(1, int(std::round(std::hypot(x1 - x0, y1 - y0) / 48)));
+    auto joint = [&](int i, float depth) {
+      const float t = float(i) / bays;
+      return point(std::lerp(x0, x1, t), std::lerp(y0, y1, t), -depth);
+    };
+    line(joint(0, 23), joint(bays, 23), 15, {37, 29, 25, 84});
+    quad(joint(0, 0), joint(bays, 0), joint(bays, 17), joint(0, 17),
+         {48, 33, 27, 210});
+    for (int i = 0; i < bays; ++i) {
+      line(joint(i, 21), joint(i + 1, 4), 5, kBeam);
+      line(joint(i, 4), joint(i + 1, 21), 5, kBeam);
+      line(joint(i, 3), joint(i + 1, 20), 2, kBoard);
+    }
+    for (int i = 0; i <= bays; ++i) {
+      const auto foot = joint(i, 24);
+      DrawEllipse(foot.x, foot.y, 11, 4, {31, 28, 21, 116});
+      line(joint(i, 0), foot, 10, kBeam);
+      line({foot.x - 2, foot.y - 20}, {foot.x - 2, foot.y - 1}, 3, kBoard);
+      line({foot.x - 5, foot.y - 5}, {foot.x + 5, foot.y - 5}, 3, kShade);
+      DrawCircleV(joint(i, 8), 1.6f, kGold);
+    }
+    line(joint(0, 4), joint(bays, 4), 7, kBeam);
+    line(joint(0, 2), joint(bays, 2), 2, kBoard);
+  };
+  const float front = Project(axis).y > 0 ? apron_end : 38;
+  const float side = Project(across).y > 0 ? edge : -101;
+  supports(front, -101, front, edge);
+  supports(38, side, apron_end, side);
+  if (HasAnnex(p, kLighthouse)) {
+    supports(-10, -98, -10, -42);
+    supports(-10, side > 0 ? -42 : -98, 38, side > 0 ? -42 : -98);
+    for (int x = -10; x < 38; x += 6) {
+      line(point(x, -98, 3), point(x, -42, 3), 7, x % 4 ? kBoard : kBeam);
+    }
+  }
+  for (int x = 38; x <= apron_end; x += 6) {
+    line(point(x, -101), point(x, edge), 8, kBeam);
+    line(point(x, -101, 3), point(x, edge, 3), 6.5f,
+         x % 4 ? kBoard : Color{192, 131, 77, 255});
+  }
+  for (float y : {-101.f, edge}) {
+    line(point(34, y, 4), point(apron_end + 3, y, 4), 5, kBeam);
+    for (int x = 38; x <= apron_end; x += 24) {
+      line(point(x, y), point(x, y, 15), 7, kBeam);
+      DrawCircleV(point(x, y, 15), 3, kGold);
+    }
+  }
+  if (w.level == kDryDock) {
+    quad(point(40, 38, 4), point(160, 38, 4), point(160, 102, 4),
+         point(40, 102, 4), kShade);
+    for (int x = 46; x < 160; x += 13) {
+      line(point(x, 37, 5), point(x, 103, 5), 6, kBoard);
+      for (int y : {39, 101}) {
+        line(point(x, y, 4), point(x, y, 16), 5, kBeam);
+      }
+    }
+    for (int y : {49, 91}) {
+      line(point(40, y, 7), point(160, y, 7), 3, kGold);
+    }
+  }
+  auto draw_warehouse = [&] {
+    for (int x : {90, 156}) {
+      quad(point(x, -90, 4), point(x, -24, 4), point(x, -24, 45),
+           point(x, -90, 45), kBeam);
+      triangle(point(x, -90, 45), point(x, -24, 45), point(x, -57, 72), kBoard);
+    }
+    for (int y : {-90, -24}) {
+      quad(point(90, y, 4), point(156, y, 4), point(156, y, 45),
+           point(90, y, 45), kBoard);
+      for (int x = 92; x < 156; x += 8) {
+        line(point(x, y, 4), point(x, y, 45), 2, kBeam);
+      }
+      for (int x : {102, 143}) {
+        line(point(x, y, 22), point(x, y, 37), 13, kBeam);
+        line(point(x, y, 24), point(x, y, 35), 8, kGold);
+        line(point(x, y, 24), point(x, y, 35), 1, kBeam);
+      }
+    }
+    const int face = Project(axis).y > 0 ? 156 : 90;
+    for (int y = -88; y <= -25; y += 6) {
+      line(point(face, y, 4), point(face, y, 45), 5, kBoard);
+    }
+    line(point(face, -57, 4), point(face, -57, 35), 30, kShade);
+    for (int y : {-74, -40}) {
+      line(point(face, y, 3), point(face, y, 43), 4, kGold);
+    }
+    for (int sign : {-1, 1}) {
+      for (int j = 0; j <= 10; ++j) {
+        const int y = -57 + sign * (38 - j * 4);
+        line(point(84, y, 43 + 3 * j), point(162, y, 43 + 3 * j), 6,
+             j % 2 ? kTile : Color{57, 119, 122, 255});
+      }
+      line(point(face, -57 + sign * 38, 43), point(face, -57, 73), 4, kGold);
+    }
+    line(point(83, -57, 74), point(163, -57, 74), 5, kGold);
+  };
+  auto draw_crane = [&] {
+    const auto base = point(45, 10, 6), peak = point(45, 10, 106),
+               tip = point(-28, 10, 80);
+    for (int sign : {-1, 1}) {
+      line(point(45, 10 + sign * 14, 5), point(45, 10, 62), 5, kBeam);
+    }
+    line(base, peak, 10, kBeam);
+    line(base, peak, 5, kBoard);
+    line(peak, tip, 2, kShade);
+    line(peak, point(76, 10, 52), 2, kShade);
+    line(point(76, 10, 52), tip, 8, kBeam);
+    line(point(76, 10, 54), tip, 4, kGold);
+    line(point(45, 10, 26), point(4, 10, 68), 5, kBoard);
+    for (auto pin : {tip, peak, point(45, 10, 61)}) {
+      DrawCircleV(pin, 6, kShade);
+      DrawCircleV(pin, 4, kGold);
+      DrawCircleV(pin, 2, kBeam);
+    }
+    Vector2 hook{
+        tip.x,
+        tip.y + 32 + (w.trip.empty() ? 0.f : float(std::sin(time * 2)) * 6)};
+    line(tip, hook, 2, kShade);
+    DrawRing(hook, 3, 5, 0, 290, 16, kGold);
+    triangle(peak, {peak.x + 26, peak.y + 5}, {peak.x, peak.y + 12},
+             {191, 68, 42, 255});
+  };
+  // Sort by the projected foot of each structure, never by roof height.
+  // The shore can face any direction, even between piers of the same town.
+  enum class Part { kWarehouse, kCrane, kAnnex, kCrate };
+  struct Site {
+    float x;
+    float y;
+    Part part;
+    Annex annex = kAnnexCount;
+  };
+  std::array<Site, 12> sites = {{{123, -57, Part::kWarehouse},
+                                 {45, 10, Part::kCrane},
+                                 {12, -70, Part::kAnnex, kLighthouse},
+                                 {207, -62, Part::kAnnex, kRepairShop},
+                                 {297, -62, Part::kAnnex, kChartRoom},
+                                 {387, -62, Part::kAnnex, kSupplyDepot},
+                                 {387, 72, Part::kAnnex, kAdmiralty},
+                                 {257, 72, Part::kAnnex, kGreatYard}}};
+  int count = 8;
+  for (int i = 0; i < std::min(4, (w.stored + 3) / 4); ++i) {
+    sites[count++] = {145.f - i * 19, 4, Part::kCrate};
+  }
+  std::sort(sites.begin(), sites.begin() + count,
+            [&](const Site& a, const Site& b) {
+              return point(a.x, a.y).y < point(b.x, b.y).y;
+            });
+  for (int i = 0; i < count; ++i) {
+    const auto& site = sites[i];
+    switch (site.part) {
+      case Part::kWarehouse:
+        draw_warehouse();
+        break;
+      case Part::kCrane:
+        if (w.level >= 3) {
+          draw_crane();
+        }
+        break;
+      case Part::kCrate:
+        Crate(Project(p.dock + axis * site.x + across * site.y) - Vec{0, 6});
+        break;
+      case Part::kAnnex:
+        if (HasAnnex(p, site.annex)) {
+          if (site.annex == kLighthouse) {
+            draw_lighthouse(site.x, site.y);
+          } else {
+            draw_annex(site.annex, site.x, site.y);
+          }
+        }
+        break;
+    }
   }
 }
 void DrawFreightCart(const FreightCart& cart, Vec position) {
@@ -833,7 +1186,18 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
   std::vector<Vec> mist;
   std::vector<Vec> polar_towns;
   std::vector<Vec> visible_claims;
+  std::vector<PierFootprint> aprons;
+  std::vector<Item> pier_scenery;
   if (!save.submerged) {
+    for (const auto& port : save.ports) {
+      if (port.works.level >= 2 && Visible(Project(port.dock), camera, 560) &&
+          ExploredAt(save.explored, port.dock)) {
+        aprons.push_back({port.dock,
+                          Normalized(FreightDepot(port.city) - port.dock),
+                          float(ApronEnd(port)),
+                          port.works.level == kDryDock ? 112.f : 26.f});
+      }
+    }
     for (int city = 0; city < static_cast<int>(save.exchange.accounts.size());
          ++city) {
       const auto& field = save.exchange.accounts[city].deposit;
@@ -957,6 +1321,11 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
       if (!Visible(position, camera)) {
         continue;
       }
+      if (std::any_of(aprons.begin(), aprons.end(), [&](const auto& apron) {
+            return apron.Covers(resource.pos);
+          })) {
+        continue;
+      }
       int image = resource.kind == ResourceKind::kTree    ? 8 + resource.variant
                   : resource.kind == ResourceKind::kStone ? 11
                   : resource.kind == ResourceKind::kBerry ? 12
@@ -983,7 +1352,24 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
           image = biome_sprite_start_ + 18 + biome * 3 + resource.variant % 3;
         }
       }
-      items_.push_back({position, image, resource_tint});
+      // Trees rooted in front of the pier stay in the foreground. Use
+      // smaller shoreline trees where full crowns would hide the buildings.
+      const bool shoreline_tree =
+          resource.kind == ResourceKind::kTree &&
+          std::any_of(aprons.begin(), aprons.end(), [&](const auto& apron) {
+            return apron.Covers(resource.pos - Vec{55, 55}) ||
+                   apron.Covers(resource.pos - Vec{90, 90});
+          });
+      const bool behind_pier =
+          resource.kind == ResourceKind::kFish &&
+          std::any_of(aprons.begin(), aprons.end(), [&](const auto& apron) {
+            return Length(resource.pos - apron.dock) < 100;
+          });
+      (behind_pier ? pier_scenery : items_)
+          .push_back({.pos = position,
+                      .sprite = image,
+                      .tint = resource_tint,
+                      .shoreline_tree = shoreline_tree});
     }
     for (auto& a : chunk.animals) {
       if (save.strategy_mode &&
@@ -1103,6 +1489,13 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
         DrawEllipseLines(static_cast<int>(ripple.x), static_cast<int>(ripple.y),
                          20, 5, {204, 224, 196, 100});
       }
+      const bool coast = tile.terrain == Terrain::kShallow;
+      if (!save.submerged && detail % (coast ? 53 : 257) == 0) {
+        const auto location = Unproject(position);
+        if (location.y < -3000 && ExploredAt(save.explored, location)) {
+          DrawSeaLife(position, detail, time, coast, location.y < -13000);
+        }
+      }
     } else if (tile.terrain == Terrain::kSand) {
       for (int i = 0; i < 5; ++i) {
         const auto bits = Hash(detail + i);
@@ -1185,6 +1578,30 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
                 edge.x, edge.y - 1, 3, 1.5f,
                 snow ? Color{229, 236, 230, 222} : Color{205, 179, 128, 196});
           }
+        }
+      }
+    }
+    for (const auto& port : save.ports) {
+      if (!port.works.level) {
+        continue;
+      }
+      const auto start = FreightDepot(port.city);
+      const auto axis = Normalized(port.dock - start);
+      const Vec cross{-axis.y, axis.x};
+      const float length = Length(port.dock - start) - 144;
+      for (float d = 0; d < length; d += 18) {
+        const auto a = start + axis * d;
+        if (!Visible(Project(a), camera, 48) || !ExploredAt(save.explored, a)) {
+          continue;
+        }
+        const auto b = start + axis * std::min(d + 18, length);
+        DrawLineEx(ToVector2(Project(a)), ToVector2(Project(b)), 22,
+                   {99, 77, 57, 255});
+        DrawLineEx(ToVector2(Project(a)), ToVector2(Project(b)), 17,
+                   {180, 150, 108, 255});
+        for (int i : {-5, 5}) {
+          DrawLineEx(ToVector2(Project(a + cross * i)),
+                     ToVector2(Project(b + cross * i)), 2, {119, 91, 66, 255});
         }
       }
     }
@@ -1296,7 +1713,8 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
     }
     if (save.submerged || n.ruler ||
         (save.nation && n.id == save.controlled_npc) ||
-        !ResidentActive(save, n.id)) {
+        !ResidentActive(save, n.id) ||
+        (SeaDuty(save, n.id) && OpenWater(save, n.pos))) {
       continue;
     }
     auto position = Project(n.previous + (n.pos - n.previous) * alpha);
@@ -1322,6 +1740,37 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
     }
   }
   if (!save.submerged) {
+    for (const auto camp : save.survey_camps) {
+      if (!camp.y || !Visible(Project(camp), camera)) {
+        continue;
+      }
+      const auto site = Project(camp);
+      const float x = site.x + 34, y = site.y;
+      DrawEllipse(x, y, 48, 13, {57, 47, 37, 113});
+      DrawTriangle({x - 12, y - 38}, {x - 39, y}, {x + 12, y},
+                   {206, 145, 74, 255});
+      DrawTriangle({x - 12, y - 38}, {x + 12, y}, {x + 40, y - 9},
+                   {252, 219, 152, 255});
+      DrawTriangle({x - 12, y - 38}, {x + 40, y - 9}, {x + 14, y - 46},
+                   {245, 192, 103, 255});
+      DrawTriangle({x - 12, y - 24}, {x - 24, y}, {x - 5, y},
+                   {58, 49, 46, 255});
+      DrawLineEx({x + 14, y - 46}, {x + 14, y - 69}, 2, {72, 54, 46, 255});
+      DrawTriangle({x + 14, y - 69}, {x + 14, y - 57}, {x + 38, y - 63}, kGold);
+      Crate(site + Vec{65, 4});
+    }
+    for (const auto& wreck : save.wrecks) {
+      const auto pos = Project(wreck.position);
+      if (!Visible(pos, camera) || !ExploredAt(save.explored, wreck.position)) {
+        continue;
+      }
+      for (int i = 0; i < 6; ++i) {
+        const float x = pos.x + std::sin(i * 4.f) * 24;
+        const float y = pos.y + i * 5 + std::cos(time + i) * 2;
+        DrawLineEx({x, y}, {x + 18, y - 6 + i * 2.f}, 4, {130, 81, 48, 220});
+        DrawLineEx({x, y - 1}, {x + 14, y - 6 + i * 2.f}, 1, kGold);
+      }
+    }
     for (auto fire : save.campfires) {
       auto position = Project(fire);
       if (Visible(position, camera)) {
@@ -1350,7 +1799,16 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
       }
     }
   }
-  if (!afloat && (!save.nation || HasControlled(save))) {
+  const bool seated =
+      save.controlled_npc >= 0 &&
+      std::any_of(save.ports.begin(), save.ports.end(), [&](const Port& port) {
+        return (port.captain == save.controlled_npc ||
+                port.sailor == save.controlled_npc ||
+                port.specialist == save.controlled_npc) &&
+               Length(port.position - save.player) < 1 &&
+               port.phase != "loading" && port.phase != "ashore";
+      });
+  if (!afloat && !seated && (!save.nation || HasControlled(save))) {
     items_.push_back({player, player_image,
                       game.invulnerable > 0 && static_cast<int>(time * 12) % 2
                           ? Color{255, 158, 145, 210}
@@ -1358,6 +1816,102 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
                       Project(game.facing).x < 0, save.controlled_npc});
   }
   if (!save.submerged) {
+    for (const auto& item : pier_scenery) {
+      Sprite(item.sprite, item.pos, item.tint, item.flip);
+    }
+    for (const auto& port : save.ports) {
+      if (Visible(Project(port.dock), camera, 560) &&
+          ExploredAt(save.explored, port.dock)) {
+        const auto axis = Normalized(FreightDepot(port.city) - port.dock);
+        const Vec side{axis.y * 15, -axis.x * 15};
+        for (int i = 0; i < 24; ++i) {
+          const auto a = port.dock + axis * (i * 7.f);
+          const auto left = ToVector2(Project(a - side)),
+                     right = ToVector2(Project(a + side));
+          DrawLineEx(
+              left, right, 6,
+              i % 2 ? Color{154, 105, 63, 255} : Color{176, 127, 81, 255});
+          if (i % 4 == 0) {
+            for (auto end : {left, right}) {
+              DrawLineEx(end, {end.x, end.y - 11}, 6, {78, 51, 35, 255});
+              DrawCircleV({end.x, end.y - 11}, 3, {222, 179, 111, 255});
+            }
+          }
+        }
+        DrawPierWorks(port, time);
+        if (port.works.inner.model) {
+          Vehicle(save, port.works.inner.model, axis, false,
+                  Project(port.dock + axis * 110 + side * 10), time, false);
+        }
+        if (port.works.reserve.model) {
+          Vehicle(
+              save, port.works.reserve.model, axis, false,
+              Project(port.dock + axis * 100 + side * (70.f / 15)) - Vec{0, 12},
+              time, false);
+        }
+      }
+      const auto& works = port.works;
+      if (!works.trip.empty() && works.trip != "home" &&
+          Visible(Project(works.cart), camera) &&
+          ExploredAt(save.explored, works.cart)) {
+        FreightCart cart{};
+        cart.good = works.good;
+        cart.quantity = works.load;
+        cart.facing =
+            Normalized(port.dock - FreightDepot(port.city)) *
+            (works.trip == "send" || works.trip == "fetch" ? 1.f : -1.f);
+        DrawFreightCart(cart, Project(works.cart));
+      }
+      if (port.cargo && Length(port.consignment - port.position) > 16 &&
+          Visible(Project(port.consignment), camera) &&
+          ExploredAt(save.explored, port.consignment)) {
+        FreightCart cart{};
+        cart.good = port.good;
+        cart.quantity = port.cargo;
+        cart.facing = Normalized(port.consignment - port.position);
+        DrawFreightCart(cart, Project(port.consignment));
+      }
+      if (port.hull && Visible(Project(port.position), camera) &&
+          ExploredAt(save.explored, port.position)) {
+        const bool moving = port.phase == "outbound" || port.phase == "return";
+        const auto dir =
+            moving ? port.course.at(port.leg) - port.position : Vec{1, 0};
+        Vehicle(save, port.model, dir,
+                moving && save.turn_steps && port.sail_turn == save.turn &&
+                    !port.stopped,
+                Project(port.position), time,
+                moving || port.phase == "unloading" || port.phase == "recall" ||
+                    port.phase == "shore party" || port.phase == "embarking" ||
+                    (port.sailor >= 0 &&
+                     (port.phase == "visiting" || port.phase == "landing" ||
+                      port.phase == "boarding")));
+        if (port.storm && moving) {
+          const auto centre = Project(port.position);
+          for (int i = 0; i < 80; ++i) {
+            const float x =
+                centre.x - 230 + std::fmod(i * 113. + time * 80, 460.);
+            const float y =
+                centre.y - 210 + std::fmod(i * 59. + time * 260, 340.);
+            DrawLineEx({x, y}, {x + 4, y + 13}, 1.2f, {213, 234, 242, 135});
+          }
+          DrawCircleGradient(centre.x, centre.y - 42, 220, {178, 200, 215, 60},
+                             {143, 180, 185, 0});
+        }
+        if (port.IsSurvey()) {
+          const auto stern =
+              port.position -
+              Normalized(dir) * (Vessel(port.model).length * .83f);
+          const auto pos = ToVector2(Project(stern) - Vec{0, 20});
+          DrawLineEx({pos.x, pos.y + 12}, {pos.x, pos.y - 46}, 2,
+                     {89, 54, 30, 255});
+          const float outward = pos.x < Project(port.position).x ? -1.f : 1.f;
+          DrawTriangle({pos.x, pos.y - 40 - 6 * outward},
+                       {pos.x, pos.y - 40 + 6 * outward},
+                       {pos.x + 24 * outward, pos.y - 40}, {249, 206, 95, 255});
+          DrawCircleV({pos.x + 7 * outward, pos.y - 40}, 3, {13, 79, 91, 255});
+        }
+      }
+    }
     for (int city = 0; city < static_cast<int>(save.exchange.accounts.size());
          ++city) {
       const auto& ship = save.exchange.accounts[city].ship;
@@ -1486,6 +2040,13 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
           item.worker < 0 ? WHITE : kDyes[item.worker % kDyes.size()];
       DrawTexturePro(atlas_, source, {item.pos.x, item.pos.y, 88, 110},
                      {44, 99}, 0, ColorTint(item.tint, dye));
+    } else if (item.shoreline_tree) {
+      const auto src = sprites_[item.sprite];
+      constexpr float kScale = .48f;
+      DrawTexturePro(
+          atlas_, src,
+          {item.pos.x, item.pos.y, src.width * kScale, src.height * kScale},
+          {64 * kScale, 144 * kScale}, 0, item.tint);
     } else {
       Sprite(item.sprite, item.pos, item.tint, item.flip);
     }
@@ -1534,7 +2095,8 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
       }
     }
   }
-  if (afloat && (!save.nation || HasControlled(save))) {
+  if (afloat && (!save.nation || HasControlled(save)) &&
+      !SeaDuty(save, save.controlled_npc)) {
     const auto* c = GetCitizen(save, save.controlled_npc);
     const bool sailing = c && c->order.phase == "sail" && save.turn_steps > 0;
     const Vec facing = sailing              ? c->order.destination - save.player
@@ -1831,8 +2393,8 @@ void Renderer::DrawLabels(const World& world, const Save& save, const Ui& ui,
   }
 }
 void Renderer::Vehicle(const Save& save, int type, Vec facing, bool moving,
-                       Vec position, double time) const {
-  const Vec heading = Normalized(facing);
+                       Vec position, double time, bool crewed) const {
+  const Vec heading = Length(facing) > .001f ? Normalized(facing) : Vec{1, 0};
   // Project the hull's ground plane before adding vertical height. Rotating an
   // orthogonal screen-space footprint made every heading look top-down.
   const Vec direction = Project(heading);
@@ -1840,7 +2402,6 @@ void Renderer::Vehicle(const Save& save, int type, Vec facing, bool moving,
   const auto& vessel = Vessel(type);
   const float size = vessel.length, width = vessel.width;
   const float hull_height = type == 5                ? 5.f
-                            : type == 3              ? 13.f
                             : vessel.prestige >= 6   ? 28.f
                             : type == 2 || type == 7 ? 21.f
                                                      : 11.f;
@@ -1866,34 +2427,56 @@ void Renderer::Vehicle(const Save& save, int type, Vec facing, bool moving,
           {161, 218, 224, static_cast<unsigned char>(170 * (1 - age))});
     }
   }
-  if (moving && !save.submerged) {
-    for (int i = 0; i < 5; i++) {
-      auto trail = position - direction * (size + i * 13.f);
-      DrawLineEx(ToVector2(trail - side * (width + i * 5)),
-                 ToVector2(trail + side * (width + i * 5)), 1,
-                 {159, 215, 211, static_cast<uint8_t>(110 - i * 20)});
+  if (!save.submerged) {
+    for (int sign : {-1, 1}) {
+      for (int i = 0; i < (moving ? 26 : 15); ++i) {
+        const float u = (i + std::fmod(time * 2, 1.)) / 16;
+        const float spread = width * std::min(1.05f, u * 3) +
+                             std::sin(time * 2 + i * 3) * 2 +
+                             (moving ? u * width * .58f : 0);
+        const Vec a = position + direction * (size * (1 - 2 * u)) +
+                      side * (sign * spread);
+        DrawLineEx(
+            ToVector2(a), ToVector2(a - direction * (size * .1f)),
+            i % 3 ? 1.4f : 2.4f,
+            {208, 246, 225,
+             static_cast<unsigned char>((moving ? 185 : 95) * (1 - u * .58f))});
+      }
     }
   }
-  Color hull = type == 9   ? Color{61, 87, 114, 255}
-               : type == 8 ? Color{97, 66, 46, 255}
-               : type == 4 ? Color{113, 72, 42, 255}
-               : type == 3 ? Color{133, 154, 155, 255}
-               : type == 2 ? Color{122, 82, 50, 255}
-                           : Color{162, 108, 59, 255};
-  std::vector<Vec> shape;
   if (type == 3) {
-    for (int i = 0; i < 32; ++i) {
-      const float angle = i * 6.2831853f / 32;
-      shape.push_back({std::cos(angle) * size, std::sin(angle) * width});
+    DrawSubmarine({position.x, position.y - 6}, direction, side, size / 64.f,
+                  moving ? time * 9 : .4f, save.submerged);
+    if (save.submerged) {
+      DrawCircleLines(static_cast<int>(position.x),
+                      static_cast<int>(position.y),
+                      75 + std::sin(time * 1.4) * 5, {110, 205, 213, 100});
+      if (std::max(0.0, save.sonar_ready - save.game_time) > 6) {
+        DrawCircleLines(
+            static_cast<int>(position.x), static_cast<int>(position.y),
+            (10 - std::max(0.0, save.sonar_ready - save.game_time)) * 180,
+            {113, 219, 224, 140});
+      }
     }
+    return;
+  }
+  const auto paint = Livery(type);
+  const Color hull = paint.timber;
+  std::vector<Vec> shape;
+  if (type == 5) {
+    shape = {{size, width}, {-size, width}, {-size, -width}, {size, -width}};
   } else {
-    shape = {{size, 0},
-             {size * .4f, width},
-             {-size * .65f, width * .85f},
-             {-size, width * .35f},
-             {-size, -width * .35f},
-             {-size * .65f, -width * .85f},
-             {size * .4f, -width}};
+    for (int sign : {1, -1}) {
+      for (int n = 0; n <= 12; ++n) {
+        float u = sign * (1 - n / 6.f);
+        if (sign < 0 && (n == 12 || (type == 4 && n == 0))) {
+          continue;
+        }
+        const float beam =
+            type == 4 ? 1 - u * u : 1 - u * u * (u < 0 ? .58f : 1.f);
+        shape.push_back({size * u, sign * width * beam});
+      }
+    }
   }
   auto shade = [](Color color, float light) {
     return Color{static_cast<uint8_t>(color.r * light),
@@ -1924,9 +2507,19 @@ void Renderer::Vehicle(const Save& save, int type, Vec facing, bool moving,
                  shade(hull, light * .7f));
     }
     DrawLineEx(d, c, 2, {48, 59, 53, 225});
+    auto band = [&](float t, float thickness, Color tint) {
+      DrawLineEx({a.x + (d.x - a.x) * t, a.y + (d.y - a.y) * t},
+                 {b.x + (c.x - b.x) * t, b.y + (c.y - b.y) * t}, thickness,
+                 tint);
+    };
+    band(.25f, hull_height * .31f, paint.trim);
+    band(.42f, 1.2f, kGold);
+    if (type == 4 && i % 2) {
+      DrawPoly({a.x, a.y + 3}, 4, 2.4f, 0, paint.canvas);
+    }
     if (type == 2 || type >= 7) {
       const float edge_length = std::hypot(b.x - a.x, b.y - a.y);
-      const int windows = static_cast<int>(edge_length / 22);
+      const int windows = edge_length > 10 ? 1 : 0;
       for (int window = 0; window < windows; ++window) {
         const float t = (window + .5f) / windows;
         const Vector2 port{a.x + (b.x - a.x) * t,
@@ -1936,75 +2529,35 @@ void Renderer::Vehicle(const Save& save, int type, Vec facing, bool moving,
       }
     }
   }
-  const Color rim =
-      type == 3 ? Color{181, 195, 191, 255} : Color{213, 171, 103, 255};
+  const Color rim{213, 171, 103, 255};
   for (size_t i = 0; i < outline.size(); ++i) {
     triangle(ToVector2(deck_center), outline[i],
-             outline[(i + 1) % outline.size()], hull);
+             outline[(i + 1) % outline.size()], shade(hull, .66f));
     DrawLineEx(outline[i], outline[(i + 1) % outline.size()], 3, rim);
   }
-  for (int i = -3; i <= 3; i++) {
-    float x = i * size * .21f;
-    DrawLineEx(point(x, -width * .66f), point(x, width * .66f),
-               type == 3 ? 2 : 1,
-               type == 3 ? Color{86, 108, 117, 255} : Color{81, 54, 35, 255});
-    for (int sign : {-1, 1}) {
-      DrawCircleV(point(x, sign * width * .7f), 1.5f, {205, 190, 151, 255});
-    }
-  }
-  if (type == 3) {
-    for (int stripe : {-1, 1}) {
-      for (int i = -7; i < 7; ++i) {
-        auto rivet = [&](int n) {
-          const float u = n * .12f;
-          return point(u * size, stripe * width * .87f * std::sqrt(1 - u * u));
-        };
-        DrawLineEx(rivet(i), rivet(i + 1), 3, {49, 85, 99, 255});
-        DrawCircleV(rivet(i), 1.3f, kGold);
+  if (type != 5) {
+    for (int plank = -7; plank <= 7; ++plank) {
+      const float u = plank / 8.f;
+      const float beam =
+          width * (1 - u * u * (type == 4 || u >= 0 ? 1 : .58f)) * .84f;
+      const float x = size * u;
+      const Color wood = ColorBrightness(hull, plank % 2 ? .13f : .22f);
+      DrawLineEx(point(x, -beam), point(x, beam), size * .085f, wood);
+      DrawLineEx(point(x, -beam * .8f), point(x, beam * .65f), .8f,
+                 {95, 50, 27, 105});
+      if (plank % 3 == 0) {
+        DrawCircleV(point(x, beam * .7f), 1, {238, 197, 122, 245});
       }
     }
-    for (int sign : {-1, 1}) {
-      triangle(point(-size * .55f, sign * width * .6f),
-               point(-size * .9f, sign * width * 1.4f),
-               point(-size * .2f, sign * width * .8f), {93, 125, 135, 255});
-    }
-    DrawLineEx(point(-size, 0), point(-size - 13, 0), 4, {109, 118, 114, 255});
-    float spin = moving ? std::sin(time * 22) * 12 : 9;
-    DrawLineEx(point(-size - 10, -spin), point(-size - 10, spin), 3,
-               {192, 159, 91, 255});
-    DrawCircleV(point(size * .65f, 0), 5, {247, 222, 137, 255});
-    for (int i : {-1, 1}) {
-      DrawCircleV(point(i * size * .4f, -3), 10, {65, 81, 87, 255});
-      DrawCircleV(point(i * size * .4f, -3), 7, {104, 208, 221, 255});
-      DrawCircleV(point(i * size * .4f - 2, -5), 2, {215, 250, 245, 255});
-    }
-    DrawEllipse(static_cast<int>(deck_center.x),
-                static_cast<int>(deck_center.y - 5), 22, 15,
-                {107, 126, 131, 255});
-    DrawCircleV(ToVector2(deck_center + direction * 24 + Vec{0, -9}), 7,
-                {116, 211, 218, 255});
-    DrawCircleV(ToVector2(deck_center - direction * 19 + Vec{0, -9}), 7,
-                {116, 211, 218, 255});
-    if (!save.submerged) {
-      DrawLineEx({deck_center.x, deck_center.y - 5},
-                 {deck_center.x, deck_center.y - 30}, 4, {179, 183, 171, 255});
-      DrawLineEx(point(0, 0, 30), point(12, 0, 30), 6, {210, 168, 88, 255});
-      DrawCircleV(point(12, 0, 30), 3, {62, 97, 103, 255});
-      for (int i = -2; i <= 2; ++i) {
-        DrawCircleV(point(i * 6, 0, 14), 2, {236, 189, 102, 255});
-      }
-    } else {
-      DrawCircleLines(static_cast<int>(position.x),
-                      static_cast<int>(position.y),
-                      75 + std::sin(time * 1.4) * 5, {110, 205, 213, 100});
-      if (std::max(0.0, save.sonar_ready - save.game_time) > 6) {
-        DrawCircleLines(
-            static_cast<int>(position.x), static_cast<int>(position.y),
-            (10 - std::max(0.0, save.sonar_ready - save.game_time)) * 180,
-            {113, 219, 224, 140});
+    if (type == 1 || type == 4 || type == 6) {
+      for (int i : {-1, 1}) {
+        const float x = i * size * .43f;
+        DrawLineEx(point(x, -width * .72f, 2), point(x, width * .72f, 2), 6,
+                   kGold);
+        DrawLineEx(point(x, -width * .72f, 3), point(x, width * .72f, 3), 3,
+                   paint.trim);
       }
     }
-    return;
   }
   if (type == 2 || type >= 7) {
     for (int sign : {-1, 1}) {
@@ -2020,45 +2573,101 @@ void Renderer::Vehicle(const Save& save, int type, Vec facing, bool moving,
     triangle(point(-size * .45f, -width * .45f), point(-size * .8f, 0),
              point(-size * .4f, width * .45f), {100, 54, 34, 255});
     DrawCircleV(point(-size * .6f, 0), 6, {202, 176, 112, 255});
-    DrawLineEx({deck_center.x, deck_center.y - 114},
-               point(-size * .7f, -width * .6f), 1, {197, 184, 150, 255});
-    DrawLineEx({deck_center.x, deck_center.y - 114}, point(size * .7f, 0), 1,
-               {197, 184, 150, 255});
+    DrawLineEx(point(size * .7f, 0), point(size * 1.14f, 0, 20), 3, kGold);
   }
+  const bool rowing = type == 1 || type == 4 || type == 5 || type == 6;
   // Seated pilot is part of the vehicle; no walking legs are drawn on water.
-  auto coat = PlayerOutfit(save).color;
-  DrawRectangle(static_cast<int>(deck_center.x - 9),
-                static_cast<int>(deck_center.y - 23), 18, 18,
-                {static_cast<uint8_t>(coat[0]), static_cast<uint8_t>(coat[1]),
-                 static_cast<uint8_t>(coat[2]), 255});
-  DrawCircleV({deck_center.x, deck_center.y - 32}, 7, {208, 169, 131, 255});
+  if (crewed) {
+    const auto seat = point(rowing ? -5.f : -size * .29f, 0);
+    const float x = seat.x, y = seat.y;
+    constexpr Color kJacket{39, 61, 73, 255};
+    constexpr Color kSkin{223, 172, 121, 255};
+    DrawEllipse(x, y, 10, 4, {50, 32, 28, 158});
+    DrawRectangleRounded({x - 7, y - 16, 14, 16}, .5f, 6, kJacket);
+    for (int i : {-1, 1}) {
+      if (rowing) {
+        continue;
+      }
+      DrawLineEx({x + i * 4, y - 13}, {x + i * 8, y - 5}, 5, paint.trim);
+      DrawCircleV({x + i * 8, y - 5}, 2, kSkin);
+    }
+    DrawLineEx({x - 5, y - 12}, {x + 5, y - 12}, 2, kGold);
+    DrawCircleV({x, y - 19}, 6, kSkin);
+    DrawCircleV({x + (direction.x < 0 ? -3.f : 3.f), y - 19}, 1, kJacket);
+    DrawEllipse(x, y - 24, 7, 4, kJacket);
+    DrawLineEx({x - 7, y - 22}, {x + 7, y - 22}, 2, kGold);
+  }
   if (type == 5) {
-    for (int i = -3; i <= 3; i++) {
-      DrawLineEx(point(-size, i * width / 4), point(size, i * width / 4), 5,
-                 {169, 130, 69, 255});
-      DrawLineEx(point(-size * .6f, -width), point(-size * .6f, width), 2,
-                 {81, 75, 49, 255});
-      DrawLineEx(point(size * .6f, -width), point(size * .6f, width), 2,
-                 {81, 75, 49, 255});
+    for (int i = -4; i <= 4; i++) {
+      const float y = i * width / 4;
+      DrawLineEx(point(-size, y), point(size, y), 4, paint.timber);
+      DrawLineEx(point(-size, y, 1), point(size, y, 1), 1, paint.canvas);
+    }
+    for (float t : {-.72f, -.64f, .64f, .72f}) {
+      DrawLineEx(point(t * size, -width), point(t * size, width), 2,
+                 paint.trim);
+    }
+    const auto top = point(size * .45f, 0, 52);
+    DrawLineEx(point(size * .45f, 0), top, 3, {82, 56, 35, 255});
+    for (int i = 0; i < 9; ++i) {
+      float y = top.y + 4 + i * 3.f;
+      float x = top.x + std::sin(i * .35f) * 3;
+      DrawLineEx({x - 14, y}, {x + 14, y}, 2.8f,
+                 i % 4 == 0 ? paint.trim : paint.canvas);
     }
   }
   if (type == 6) {
-    DrawCircleV(point(-size * .5f, 0), 9, {161, 116, 67, 255});
-    DrawCircleV(point(size * .5f, 0), 5, {230, 204, 127, 255});
+    for (int i : {-1, 1}) {
+      const auto basket = point(i * size * .55f, 0, 3);
+      DrawCircleV(basket, 8, paint.trim);
+      for (int r : {3, 5, 7}) {
+        DrawCircleLines(basket.x, basket.y, r, kGold);
+      }
+    }
+    const auto pole = point(-size * .74f, 0, 36);
+    DrawLineEx(point(-size * .74f, 0), pole, 2, kGold);
+    triangle(pole, {pole.x - 18, pole.y + 6}, {pole.x, pole.y + 11},
+             paint.trim);
   }
-  if (type == 1 || type == 4 || type == 6 || type == 5) {
-    float stroke = moving ? std::sin(time * 5) * 16 : 0;
+  if (rowing) {
+    if (!crewed) {
+      return;
+    }
+    const float phase = time * 4.2;
+    const float sweep = moving ? .53f * std::cos(phase) : -.24f;
+    const float drive = moving ? std::sin(phase) : 0;
+    const float lift = std::max(0.f, -drive) * 9;
+    const float reach = 40 * std::cos(sweep);
     for (int sign : {-1, 1}) {
-      const auto pivot = point(-5, static_cast<float>(sign) * 13);
-      const auto blade =
-          point(stroke, static_cast<float>(sign) * 43, -hull_height + 1);
-      DrawLineEx(pivot, blade, 3, {213, 177, 113, 255});
-      DrawLineEx(blade, point(stroke + 4, sign * 55, -hull_height), 6,
-                 {185, 124, 63, 255});
-      DrawLineEx(pivot, point(-5, sign * 5, 4), 3, {96, 65, 41, 255});
+      const float rail = width * .98f;
+      const auto pivot = point(-5, sign * rail, 3);
+      const auto blade = point(-5 + 40 * std::sin(sweep), sign * (rail + reach),
+                               lift - hull_height);
+      const float inboard = (rail - 7) / reach;
+      const Vector2 grip{pivot.x + (pivot.x - blade.x) * inboard,
+                         pivot.y + (pivot.y - blade.y) * inboard};
+      if (drive > 0) {
+        for (int i = 0; i < 3; ++i) {
+          const float r = 3 + drive * 4 + i * 3;
+          const Vector2 edge{blade.x + sign * r, blade.y + i * 1.6f};
+          DrawLineEx(edge, {edge.x - direction.x * r, edge.y - direction.y * r},
+                     1.2f, Fade({208, 249, 245, 255}, drive * .8f));
+          DrawCircleV({edge.x, edge.y - drive * (5 + i)}, .9f,
+                      Fade(WHITE, drive));
+        }
+      }
+      DrawCircleV(pivot, 3.4f, {61, 40, 32, 255});
+      DrawCircleV(pivot, 2.6f, kGold);
+      DrawOar(grip, blade, 1, paint.trim);
+      DrawCircleV({pivot.x, pivot.y + 1.6f}, 1.6f, {246, 193, 96, 255});
+      const auto shoulder = point(-5, sign * 4, 12);
+      const auto elbow = point(-7, sign * 9, 8);
+      DrawLineEx(shoulder, elbow, 4.5f, paint.trim);
+      DrawLineEx(elbow, grip, 3.5f, paint.trim);
+      DrawCircleV(grip, 2.2f, {236, 183, 126, 255});
     }
   } else {
-    const int masts = type == 9 ? 3 : type == 8 ? 2 : 1;
+    const int masts = MastCount(type);
     for (int mast = 0; mast < masts; mast++) {
       auto foot = point((mast - (masts - 1) * .5f) * size * .62f, 0);
       float height = type == 9   ? 132.f
@@ -2069,20 +2678,34 @@ void Renderer::Vehicle(const Save& save, int type, Vec facing, bool moving,
         height *= .8f;
       }
       Vector2 top{foot.x, foot.y - height};
+      if (mast == masts - 1 && std::abs(direction.x) > .32f) {
+        const auto tip = point(size * 1.14f, 0, 20);
+        const Vector2 peak{top.x, top.y + 17};
+        const Vector2 hem{foot.x + (tip.x - foot.x) * .46f, foot.y - 12};
+        triangle(peak, tip, hem, paint.canvas);
+        DrawLineEx(peak, tip, 1.6f, paint.trim);
+        DrawLineEx(tip, hem, 2, kGold);
+        for (int i = 1; i < 5; ++i) {
+          DrawLineEx(peak,
+                     {hem.x + (tip.x - hem.x) * i / 5,
+                      hem.y + (tip.y - hem.y) * i / 5},
+                     1, {139, 99, 51, 110});
+        }
+      }
       DrawLineEx(foot, top, 4, {154, 120, 75, 255});
       float wind = std::sin(time * 1.3 + mast) * 5;
-      Color cloth =
-          type == 9 ? Color{232, 224, 193, 255} : Color{223, 212, 178, 255};
-      const int courses = type >= 8 ? 2 : 1;
+      const Color cloth = paint.canvas;
+      const bool gaff = ForeAndAft(type, mast);
+      const int courses = gaff ? 1 : 2;
       for (int course = 0; course < courses; ++course) {
         const float span = (height - 36) / courses;
         const float yard = top.y + 14 + course * span;
-        const float half = type == 7 ? 27.f : 22.f + course * 6;
+        const float half = gaff ? 27.f : 22.f + course * 6;
         DrawLineEx({foot.x - half - 5, yard}, {foot.x + half + 5, yard}, 3,
                    {109, 70, 42, 255});
         auto sail = [&](float u, float v) {
           const float belly = std::sin(v * 3.14159f);
-          const float breadth = type == 7 ? (.08f + .92f * v) : (.8f + .2f * v);
+          const float breadth = gaff ? (.08f + .92f * v) : (.8f + .2f * v);
           return Vector2{foot.x + u * half * breadth + (wind + 6) * belly,
                          yard + v * (span - 4) + v * (1 - u * u) * 5};
         };
@@ -2092,17 +2715,26 @@ void Renderer::Vehicle(const Save& save, int type, Vec facing, bool moving,
             const float v = row * .2f;
             const auto a = sail(u, v), b = sail(u + .25f, v),
                        c = sail(u + .25f, v + .2f), d = sail(u, v + .2f);
-            const Color canvas =
-                type == 8 && i % 3 == 0           ? Color{186, 75, 49, 255}
-                : type == 9 && (i == 0 || i == 7) ? Color{57, 102, 147, 255}
-                                                  : cloth;
-            const auto tone = shade(canvas, .99f - .13f * u * u - .12f * v);
+            const Color canvas = (type == 8 && i % 3 == 0) || i == 0 || i == 7
+                                     ? paint.trim
+                                     : cloth;
+            const auto tone = shade(
+                canvas, .99f - .17f * u * u - .14f * v - (i % 2 ? .04f : 0));
             triangle(a, b, c, tone);
             triangle(a, c, d, tone);
             DrawLineEx(a, d, .8f, {98, 72, 48, 100});
+            if (row == 4) {
+              DrawLineEx(d, c, 1.6f, paint.trim);
+            }
           }
         }
-        if (type == 9 && course == 1) {
+        if ((type == 2 && course == 1) || gaff ||
+            (SurveyHull(type) && course == 1)) {
+          const auto centre = sail(0, gaff ? .72f : .5f);
+          DrawCircleV(centre, 11, paint.trim);
+          DrawPoly(centre, 4, 9, 0, cloth);
+          DrawPoly(centre, 4, 5, 45, kGold);
+        } else if (type == 9 && course == 1) {
           const auto centre = sail(0, .5f);
           DrawPoly(centre, 4, 11, 0, {41, 80, 123, 255});
           DrawPoly(centre, 4, 6, 0, {244, 193, 96, 255});
@@ -2111,8 +2743,7 @@ void Renderer::Vehicle(const Save& save, int type, Vec facing, bool moving,
       DrawLineEx(top, point(size * .8f, 0), 1, {189, 174, 136, 255});
       DrawLineEx(top, point(-size * .8f, 0), 1, {189, 174, 136, 255});
       triangle({top.x + 2, top.y}, {top.x + 25, top.y + 6},
-               {top.x + 2, top.y + 12},
-               type == 9 ? Color{75, 107, 159, 255} : Color{180, 84, 59, 255});
+               {top.x + 2, top.y + 12}, paint.trim);
       if (type == 9) {
         DrawCircleV({top.x + 13, top.y + 6}, 3, {230, 190, 98, 255});
       }
@@ -2147,9 +2778,92 @@ void Renderer::Vehicle(const Save& save, int type, Vec facing, bool moving,
                         {172, 218, 219, 255});
         }
       }
-      triangle(cabin[0], cabin[1], cabin[2], {158, 116, 67, 255});
-      triangle(cabin[0], cabin[2], cabin[3], {138, 96, 54, 255});
+      triangle(cabin[0], cabin[1], cabin[2], paint.trim);
+      triangle(cabin[0], cabin[2], cabin[3], paint.trim);
+      if (type == 15 || type == 12) {
+        DrawObservatory(point(stern_x, 0, 42), type == 15 ? 1.25f : .85f,
+                        paint.trim);
+      }
+      for (int i = -3; i <= 3; ++i) {
+        DrawLineEx(point(stern_x + i * 5, -width * .45f, 28),
+                   point(stern_x + i * 5, width * .45f, 28), 1,
+                   {24, 34, 41, 160});
+      }
+      for (size_t i = 0; i < cabin.size(); ++i) {
+        DrawLineEx(cabin[i], cabin[(i + 1) % 4], 2, kGold);
+      }
     }
+  }
+}
+void Renderer::SubmarinePreview(float time) {
+  const float w = GetScreenWidth() / 2.f, h = GetScreenHeight() / 2.f;
+  const char* labels[] = {"Submarine  /  Profile", "Surface  /  Bow",
+                          "Surface  /  Stern", "Submerged"};
+  const Vec headings[] = {{}, {1, -.17f}, {-1, .17f}, {-.3f, -1}};
+  for (int i = 0; i < 4; ++i) {
+    Rectangle box{w * (i % 2) + 8, h * (i / 2) + 8, w - 16, h - 16};
+    if (i == 0) {
+      DrawVesselProfile(box, Vessel(3), time);
+    } else {
+      DrawRectangleGradientV(
+          box.x, box.y, box.width, box.height,
+          i == 3 ? Color{24, 83, 98, 255} : Color{61, 150, 152, 255},
+          {15, 47, 63, 255});
+      const Vec dir = Normalized(headings[i]);
+      DrawSubmarine({box.x + box.width * .5f, box.y + box.height * .54f},
+                    Project(dir), Project({-dir.y, dir.x}),
+                    std::min(box.width / 164, box.height / 118), time * 9,
+                    i == 3);
+    }
+    DrawRectangleLinesEx(box, 2, kGold);
+    Text(labels[i], box.x + 18, box.y + 14, 18, {255, 228, 167, 255});
+  }
+}
+void Renderer::FleetPreview(const Save& save, bool profiles, float time,
+                            bool science) {
+  const float w = GetScreenWidth() / 3.f, h = GetScreenHeight() / 3.f;
+  const float top = science ? h * .5f : 0;
+  if (science) {
+    Text("RESEARCH FLEET", 24, top * .34f, 32, kGold);
+    Text("Captain + Navigator     /     Commission at a free pier", 24,
+         top * .65f, 18, WHITE);
+  }
+  for (const auto& model : Vessels()) {
+    if (SurveyHull(model.number) != science) {
+      continue;
+    }
+    const int index = model.number - (science ? kFirstSurveyHull : 1);
+    Rectangle box{w * (index % 3) + 9, top + h * (index / 3) + 9, w - 18,
+                  h - 18};
+    if (profiles) {
+      DrawVesselProfile(box, model, time);
+    } else {
+      DrawRectangleGradientV(box.x, box.y, box.width, box.height,
+                             {57, 139, 145, 255}, {22, 65, 84, 255});
+      for (int i = 0; i < 90; ++i) {
+        const float x = box.x + std::fmod(i * 193.f, box.width - 28) + 4;
+        const float y = box.y + std::fmod(i * 71.f, box.height - 12) + 5;
+        DrawLineEx({x, y}, {x + 5 + i % 14, y}, 1.6f, {144, 217, 201, 65});
+      }
+      const float scale = std::min(
+          box.width / (model.length * 2.7f),
+          box.height / (model.number >= 8                        ? 298.f
+                        : model.number == 2 || model.number == 7 ? 240.f
+                                                                 : 176.f));
+      Camera2D camera{};
+      camera.offset = {
+          box.x + box.width * .5f,
+          box.y + box.height *
+                      (model.number == 2 || model.number >= 7 ? .76f : .64f)};
+      camera.zoom = scale;
+      BeginMode2D(camera);
+      Vehicle(save, model.number, {1, -.38f}, true, {}, time);
+      EndMode2D();
+    }
+    DrawRectangleLinesEx(box, 2, kGold);
+    DrawRectangleRounded({box.x + 10, box.y + 10, 196, 30}, .35f, 6,
+                         {12, 34, 41, 229});
+    Text(model.name, box.x + 20, box.y + 15, 18, {255, 228, 167, 255});
   }
 }
 int Renderer::MenuPageRows() {
@@ -2833,11 +3547,13 @@ void Renderer::DrawUi(World& world, Save& save, Ui& ui,
     Text(map_underwater ? "Seafloor map" : "Map of the explored world", map.x,
          map.y - 38, 24, kGold);
     DrawMap(save, ui, camera, map, true);
-    Text(
-        "Arrows: cursor · +/-: zoom · Enter: note · J: journal · Tab: focus "
-        "· " +
-            ActionKey(InputAction::kMap) + " / Esc: close",
-        map.x, map.y + map.height + 16, 16, kMuted);
+    Text(ui.survey_city >= 0
+             ? "Arrows: cursor · Enter: station · Tab: focus · Esc: cancel"
+             : "Arrows: cursor · +/-: zoom · Enter: note · J: journal · Tab: "
+               "focus "
+               "· " +
+                   ActionKey(InputAction::kMap) + " / Esc: close",
+         map.x, map.y + map.height + 16, 16, kMuted);
   }
   if (ui.cartography) {
     DrawMapJournal(world, save, ui);

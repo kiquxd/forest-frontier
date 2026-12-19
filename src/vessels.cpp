@@ -29,18 +29,19 @@ const std::vector<VesselDef>& Vessels() {
       VesselDef v{j.at("number"), j.at("id"),       j.at("name"),
                   j.at("speed"),  j.at("view"),     j.at("length"),
                   j.at("width"),  j.at("prestige"), j.at("coins")};
-      if (v.number < 1 || v.number > 9 || !numbers.insert(v.number).second ||
-          !ids.insert(v.id).second || !std::isfinite(v.speed) ||
-          !std::isfinite(v.view) || !std::isfinite(v.length) ||
-          !std::isfinite(v.width) || v.speed <= 0 || v.view < 400 ||
-          v.length < 20 || v.width < 10 || v.prestige < 0 || v.coins < 0) {
+      if (v.number < 1 || v.number > kLastHull ||
+          !numbers.insert(v.number).second || !ids.insert(v.id).second ||
+          !std::isfinite(v.speed) || !std::isfinite(v.view) ||
+          !std::isfinite(v.length) || !std::isfinite(v.width) || v.speed <= 0 ||
+          v.view < 400 || v.length < 20 || v.width < 10 || v.prestige < 0 ||
+          v.coins < 0) {
         throw std::runtime_error("Invalid vessel definition");
       }
       result.push_back(std::move(v));
     }
     std::sort(result.begin(), result.end(),
               [](const auto& a, const auto& b) { return a.number < b.number; });
-    if (result.size() != 9) {
+    if (result.size() != kLastHull) {
       throw std::runtime_error("Incomplete vessel catalog");
     }
     return result;
@@ -64,6 +65,9 @@ const VesselDef& Vessel(const std::string& id) {
   throw std::runtime_error("Unknown vessel ID");
 }
 bool OwnsVessel(const Save& save, int number) {
+  if (SurveyHull(number)) {
+    return false;
+  }
   if (number == 1) {
     return save.inventory.boat;
   }
@@ -96,6 +100,9 @@ std::string VesselRequirement(const Save& save, const Citizen& resident,
   if (!OwnsVessel(resident, number)) {
     return "Issue this vessel to the resident from the warehouse";
   }
+  return VesselDesignRequirement(save, number);
+}
+std::string VesselDesignRequirement(const Save& save, int number) {
   const auto& vessel = Vessel(number);
   const auto product = number <= 3 ? vessel.id : "vessel:" + vessel.id;
   for (const auto& recipe : Recipes()) {

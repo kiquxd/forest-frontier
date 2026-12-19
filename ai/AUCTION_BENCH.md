@@ -1,5 +1,35 @@
 # Auction access and wealth concentration — 2026-12-19
 
+## Surface shipping fixture
+
+2026-12-20: after specialists, pier facilities and northern camps, the paired, holdout, stress, road market and industry campaign CSVs matched the research-hull baseline byte for byte. Repeated all five comparisons after adding inland provisions and freshwater searches; again identical. Across 503, 42, 742019, 814013, 12233 and 90321, upgraded ports delivered 45,680 stone. Paid freight completed eight rounds for 264 gross gold. These controls do not measure profitability of new facilities: the construction fixture checks exact local charges and reloads, then restores its pre-expansion state for the long run. Separate production tests cover all six hull recipes, worker attendance, missing inputs, knowledge and closed money supply.
+
+The 40k loops in `exchange_tests --shipping-stress` resolve ports only. A rowboat carries five stone at a time from Pineford to Saltwater Wharf and gets a refit on every return. A qualified crew and a large starting inventory isolate transport from production and market demand. The test checks the money supply and the combined stone in both warehouses and in transit after every step. Delivery precedes the return, so one additional consignment can arrive by the cutoff.
+
+The shorter foreign freight trials use the same seeds. Two independent island markets start with surpluses of wood and stone. The player requests one extra gold per outward load and signs for two rounds with backhaul. The following gross fees include departure advances and delivery balances, before provisions, wear and ship losses. These are controlled contract tests, not a profitability estimate.
+
+| Seed | Paid rounds | Gross fees | Final hull |
+| ---: | ---: | ---: | ---: |
+| 503 | 2 | 62 | 34% |
+| 42 | 2 | 66 | 48% |
+| 742019 | 1 | 31 | 18% |
+| 814013 | 1 | 33 | 53% |
+| 12233 | 1 | 41 | 53% |
+| 90321 | 1 | 31 | 27% |
+
+Four automatic departures were suppressed below 60% hull. With the 10% full-load penalty the sample went from ten paid rounds (328 gold) to eight (264). Altered arrival dates change storm exposure. Upgraded piers delivered 45,680 stone instead of 45,965 across six 40k runs. Separate branches check refusal, failed pickup, late settlement, wrecks before and after the advance, and reload. A single-leg variant advances `FinishTurnEconomy` through return and checks the ledger each turn.
+
+### Domestic shipping at 40k turns
+
+| Seed | Returns at 40k | Stone delivered | Repair wood | Fish consumed |
+| ---: | ---: | ---: | ---: | ---: |
+| 503 | 1363 | 6815 | 1835 | 2128 |
+| 42 | 1362 | 6815 | 1835 | 2097 |
+| 742019 | 1363 | 6820 | 1805 | 2098 |
+| 814013 | 1362 | 6815 | 1832 | 2109 |
+| 12233 | 1346 | 6730 | 1766 | 2186 |
+| 90321 | 1342 | 6715 | 1832 | 2154 |
+
 ## Physical road market
 
 ### Physical mine claims and haulage

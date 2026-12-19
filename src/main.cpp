@@ -36,6 +36,7 @@
 #include "gameplay.hpp"
 #include "input.hpp"
 #include "json.hpp"
+#include "maritime.hpp"
 #include "menu.hpp"
 #include "nation.hpp"
 #include "npc_chat.hpp"
@@ -170,7 +171,15 @@ Options Parse(int argc, char** argv) {
       } else if (panel == "foreign" || panel == "directives") {
         options.state_tab_smoke = 5;
       } else if (panel == "chat" || panel == "turning" ||
-                 panel == "settings-flow") {
+                 panel == "settings-flow" || panel == "fleet" ||
+                 panel == "fleet-map" || panel == "submarine" ||
+                 panel == "science-fleet" || panel == "science-map" ||
+                 panel == "island" || panel == "island-union" ||
+                 panel == "berths" || panel == "port-works" ||
+                 panel == "carrier" || panel == "carrier-signed" ||
+                 panel == "merchant-line" || panel.starts_with("freight-job") ||
+                 panel == "survey-sail" || panel == "survey-map" ||
+                 panel == "survey-camp") {
         options.panel_preview = panel;
       } else if (panel != "cover" && panel != "knowledge" &&
                  panel != "manual" && panel != "shortcuts" &&
@@ -180,28 +189,41 @@ Options Parse(int argc, char** argv) {
             "Choose a State tab, exchange, gazette, award, ledger, industry, "
             "imports, tender, supply, market, mining, priority, foreign, "
             "directives, manual, turning, cover, knowledge, language, "
-            "settings-flow, chat, "
-            "home, "
+            "settings-flow, chat, fleet, fleet-map, science-fleet, "
+            "science-map, submarine, island, "
+            "island-union, berths, port-works, carrier, carrier-signed, "
+            "merchant-line, "
+            "freight-job, freight-job-terms, freight-job-signed, survey-sail, "
+            "survey-map, survey-camp, home, "
             "continue, pause, "
             "council or "
             "shortcuts");
       }
       options.hidden = true;
-      options.panel_smoke = panel == "resources"                      ? 1
-                            : panel == "production"                   ? 2
-                            : panel == "council"                      ? 5
-                            : panel == "shortcuts" || panel == "chat" ? 3
-                            : panel == "pause"                        ? 6
-                            : panel == "home"                         ? 7
-                            : panel == "continue"                     ? 8
-                            : panel == "foreign"                      ? 9
-                            : panel == "directives"                   ? 10
-                            : panel == "manual" || panel == "turning" ? 11
-                            : panel == "knowledge"                    ? 12
-                            : panel == "cover"                        ? 13
-                            : panel == "language" || panel == "settings-flow"
-                                ? 14
-                                : 4;
+      options.panel_smoke =
+          panel == "resources" ? 1
+          : panel == "fleet" || panel == "fleet-map" || panel == "submarine" ||
+                  panel == "science-fleet" || panel == "science-map"
+              ? 16
+          : panel == "production"                   ? 2
+          : panel == "council"                      ? 5
+          : panel == "shortcuts" || panel == "chat" ? 3
+          : panel == "pause"                        ? 6
+          : panel == "home"                         ? 7
+          : panel == "continue"                     ? 8
+          : panel == "foreign"                      ? 9
+          : panel == "directives"                   ? 10
+          : panel == "manual" || panel == "turning" ? 11
+          : panel == "knowledge"                    ? 12
+          : panel == "cover"                        ? 13
+          : panel == "island" || panel == "island-union" || panel == "berths" ||
+                  panel == "port-works" || panel == "carrier" ||
+                  panel == "carrier-signed" || panel == "merchant-line" ||
+                  panel.starts_with("freight-job") || panel == "survey-sail" ||
+                  panel == "survey-map" || panel == "survey-camp"
+              ? 15
+          : panel == "language" || panel == "settings-flow" ? 14
+                                                            : 4;
     } else if (arg == "--battle-smoke") {
       options.hidden = true;
       options.battle_smoke = true;
@@ -267,7 +289,10 @@ Options Parse(int argc, char** argv) {
              "residents|resources|production|projects|orders|towns|growth|"
              "history|shortcuts|chat|manual|turning|cover|knowledge|language|"
              "council|pause|"
-             "settings-flow|home|continue|"
+             "settings-flow|fleet|fleet-map|submarine|island|island-union|"
+             "berths|port-works|carrier|carrier-signed|merchant-line|freight-"
+             "job|freight-job-terms|freight-job-signed|home|"
+             "continue|"
              "foreign] "
              "(hidden "
              "panel)\n"
@@ -299,7 +324,9 @@ Options Parse(int argc, char** argv) {
         : options.panel_smoke                                             ? 40
         : options.battle_smoke                                            ? 360
                                                                           : 174;
-    options.seed = options.town_smoke == "mine" ? 503 : 742019;
+    options.seed = options.town_smoke == "mine" || options.panel_smoke == 15
+                       ? 503
+                       : 742019;
     options.seed_explicit = true;
     if (options.benchmark_seconds > 0 || scenarios > 1) {
       throw std::runtime_error(
@@ -393,6 +420,7 @@ void StrategySmokeInput(int frame, const frontier::Ui& ui) {
   for (int index = 0; index < 8; ++index) {
     click(143 + index * 3, 302, 134);
   }
+  click(168, 90, 171);
 }
 void ShortcutSmokeInput(int frame, const frontier::Ui& ui) {
   auto hold = [frame](int key, int start, int end) {
@@ -629,6 +657,213 @@ void ConfigureWindow(bool hidden) {
   }
   SetConfigFlags(flags);
 }
+void PrepareHarbor(frontier::Save& save, const std::string& panel) {
+  const bool berths = panel == "berths" || panel == "port-works";
+  const int home = save.home_city;
+  auto* captain = frontier::GetCitizen(save, save.controlled_npc);
+  for (auto& site : save.facilities) {
+    if (site.city != home) {
+      continue;
+    }
+    site.kind = "shipyard";
+    captain->workplace = site.id;
+    captain->position = save.player = site.position + frontier::Vec{0, 70};
+    captain->practice["shipyard"] = 1;
+    captain->practice["captain"] = 2;
+    break;
+  }
+  auto tick = [&] {
+    save.turn_steps = 1;
+    frontier::AdvancePorts(save);
+    ++save.turn;
+    save.turn_steps = 0;
+  };
+  auto require = [](const frontier::Action& result) {
+    if (!result.ok) {
+      throw std::runtime_error(result.message);
+    }
+  };
+  save.stocks[home][4] = 100;
+  const bool survey = panel.starts_with("survey-");
+  const bool landfall = panel == "survey-camp";
+  if (landfall) {
+    save.technologies.insert("cartography");
+    save.technologies.insert("astronomy");
+    save.technologies.insert("meteorology");
+    for (auto& resident : save.citizens) {
+      if (resident.city == home && resident.npc != captain->npc &&
+          resident.job != "guard") {
+        resident.position = captain->position;
+        resident.workplace = captain->workplace;
+        resident.practice["sailor"] = 2;
+        break;
+      }
+    }
+  }
+  if (survey) {
+    save.technologies.insert("navigation_school");
+  }
+  save.city_products[home][landfall ? "vessel:caravel"
+                           : survey ? "vessel:survey_cutter"
+                                    : "boat"] = 1;
+  require(frontier::BuildPort(save, home));
+  for (int n = 0; n < 4; ++n) {
+    tick();
+  }
+  require(frontier::FitHull(save, home, landfall ? 11 : survey ? 10 : 1));
+  tick();
+  tick();
+  if (survey) {
+    captain->practice["navigator"] = 2;
+    if (landfall) {
+      require(frontier::DispatchShip(save, home, -8, 0, 0));
+      for (int n = 0; n < 200 && !save.survey_camps[1].y; ++n) {
+        tick();
+      }
+      if (!save.survey_camps[1].y ||
+          save.discoverers[1] != save.controlled_npc) {
+        throw std::runtime_error("No northern landfall");
+      }
+    }
+    if (panel == "survey-sail") {
+      require(frontier::DispatchShip(save, home, -3, 0, 0));
+      for (int n = 0; n < 40 && save.ports.front().phase == "loading"; ++n) {
+        tick();
+      }
+    }
+    return;
+  }
+  if (berths) {
+    save.stocks[home][0] = 60;
+    save.stocks[home][1] = 30;
+    require(frontier::BuildPort(save, home, 1));
+    for (int n = 0; n < 4; ++n) {
+      tick();
+    }
+    if (panel == "port-works") {
+      for (const auto& node : frontier::ResearchNodes()) {
+        save.technologies.insert(node.id);
+      }
+      save.technologies.insert("shipbuilding");
+      save.city_products[home]["vessel:cutter"] = 1;
+      require(frontier::FitHull(save, home, 7, 1));
+    } else {
+      save.city_products[home]["boat"] = 1;
+      require(frontier::FitHull(save, home, 1, 1));
+    }
+    tick();
+    tick();
+  }
+  if (panel == "port-works") {
+    auto& stock = save.stocks[home];
+    stock[0] = 400;
+    stock[1] = 320;
+    stock[6] = 80;
+    for (int stage = 0; stage < frontier::kDryDock; ++stage) {
+      require(frontier::UpgradePier(save, home, 0));
+      for (int n = 0; n < 4 && save.ports.front().construction; ++n) {
+        tick();
+      }
+    }
+    for (int i = 0; i < frontier::kAnnexCount; ++i) {
+      require(
+          frontier::BuildAnnex(save, home, 0, static_cast<frontier::Annex>(i)));
+      for (int n = 0; n < 4 && save.ports.front().construction; ++n) {
+        tick();
+      }
+    }
+    require(frontier::ExchangeHull(save, home, 0));
+    tick();
+    save.city_products[home]["boat"] = 1;
+    require(frontier::FitHull(save, home, 1));
+    tick();
+    tick();
+    captain->practice["docker"] = 1;
+    require(frontier::HaulPierGoods(save, home, 0, 1, 18, false));
+    for (int n = 0; n < 40 && !save.ports.front().works.stored; ++n) {
+      tick();
+    }
+    if (!save.ports.front().works.stored) {
+      throw std::runtime_error("No quay cargo");
+    }
+    return;
+  }
+  int island = -1;
+  for (int city = 0; city < int(save.owners.size()); ++city) {
+    if (panel.starts_with("carrier") &&
+        std::none_of(save.local_artisans.begin(), save.local_artisans.end(),
+                     [city](const auto& c) {
+                       return c.city == city && c.practice.contains("captain");
+                     })) {
+      continue;
+    }
+    if (frontier::IslandTown(city) &&
+        (island < 0 ||
+         frontier::Length(frontier::Settlements()[city].pos) <
+             frontier::Length(frontier::Settlements()[island].pos))) {
+      island = city;
+    }
+  }
+  if (island < 0) {
+    throw std::runtime_error("Missing island town");
+  }
+  save.relations[island] = {75, frontier::Treaty::kAlliance, false};
+  if (panel.starts_with("carrier")) {
+    save.skills.insert("trading");
+  }
+  save.region_fund -= 100;
+  save.coins += 100;
+  require(frontier::DispatchShip(save, home, island, 0, 0, berths ? 1 : 0));
+  for (int n = 0; n < 200 && !frontier::IslandDelegation(save, island); ++n) {
+    tick();
+  }
+  if (!frontier::IslandDelegation(save, island)) {
+    throw std::runtime_error("No island landing");
+  }
+  if (panel.starts_with("freight-job")) {
+    save.skills.insert("trading");
+    require(frontier::SailHome(save, home));
+    for (int n = 0; n < 250 && save.ports.front().phase != "berth"; ++n) {
+      tick();
+    }
+    int buyer = -1;
+    for (int i = 0; i < int(save.owners.size()); ++i) {
+      if (i != island && frontier::IslandTown(i) &&
+          (buyer < 0 ||
+           frontier::Length(frontier::Settlements()[i].pos) <
+               frontier::Length(frontier::Settlements()[buyer].pos))) {
+        buyer = i;
+      }
+    }
+    if (buyer < 0) {
+      throw std::runtime_error("Need a second freight market");
+    }
+    save.relations[buyer] = {50, frontier::Treaty::kAlliance, false};
+    save.stocks[island][0] = 80;
+    save.stocks[buyer][1] = 80;
+    require(frontier::DispatchShip(save, home, buyer, 0, 0));
+    for (int n = 0; n < 250 && !frontier::IslandDelegation(save, buyer); ++n) {
+      tick();
+    }
+    require(frontier::SailHome(save, home));
+    for (int n = 0; n < 250 && save.ports.front().phase != "berth"; ++n) {
+      tick();
+    }
+    if (save.ports.front().hull < 100) {
+      require(frontier::FitHull(save, home, 1));
+      tick();
+      tick();
+    }
+  }
+  if (panel == "merchant-line") {
+    save.skills.insert("trading");
+    require(frontier::Diplomacy(save, island, 4));
+    require(frontier::SailHome(save, home));
+    for (int n = 0; n < 200 && save.ports.front().phase != "berth"; ++n) {
+      tick();
+    }
+  }
+}
 int Play(const Options& options) {
   frontier::Perf perf(options.log_dir);
   if (options.benchmark_gameplay || options.benchmark_expedition ||
@@ -651,10 +886,13 @@ int Play(const Options& options) {
   }
   frontier::ConfigureWorld(save.seed);
   frontier::EnsureCityState(save);
-  frontier::InitializeCampaign(save);
+  frontier::InitializeCampaign(save, options.panel_smoke == 15);
   frontier::InitializeAdventure(save);
   frontier::InitializeNation(save);
   save.strategy_mode = true;
+  if (options.panel_smoke == 15) {
+    PrepareHarbor(save, options.panel_preview);
+  }
   if (!IsWindowReady()) {
     SetTraceLogLevel(LOG_INFO);
     SetTraceLogCallback(StartupTrace);
@@ -674,6 +912,22 @@ int Play(const Options& options) {
   }
   {
     frontier::Renderer renderer;
+    if (options.panel_smoke == 16) {
+      for (int frame = 0; frame < options.frames; ++frame) {
+        BeginDrawing();
+        ClearBackground({13, 33, 38, 255});
+        if (options.panel_preview == "submarine") {
+          renderer.SubmarinePreview(frame / 60.f);
+        } else {
+          renderer.FleetPreview(save, options.panel_preview.ends_with("fleet"),
+                                frame / 60.f,
+                                options.panel_preview.starts_with("science-"));
+        }
+        EndDrawing();
+      }
+      CaptureFrame(options.screenshot);
+      return 0;
+    }
     if (options.panel_smoke == 7 || options.panel_smoke == 8) {
       frontier::SaveSlot slot;
       slot.path = "Pine Valley.json";
@@ -712,12 +966,37 @@ int Play(const Options& options) {
       }
     }
     frontier::Ui ui;
+    if (options.panel_smoke == 15) {
+      ui.realm_open = ui.port_open = true;
+      ui.vessel_preview = 1;
+      if (options.panel_preview == "merchant-line") {
+        ui.sea_target = save.ports.back().city;
+        ui.sea_good = 1;
+        ui.sea_quantity = 4;
+        ui.return_amount = 6;
+      }
+    }
     ui.debug = options.debug;
     ui.temporary_session = options.no_save;
     ui.benchmark = options.benchmark_seconds > 0;
     ui.summary.caption = "Live world · includes current unsaved progress";
     Camera2D camera{};
     camera.zoom = options.zoom;
+    if (options.panel_preview == "survey-camp") {
+      camera.zoom = 1.6f;
+    }
+    if (options.panel_preview == "survey-sail") {
+      camera.zoom = 3;
+    }
+    if (options.panel_preview == "port-works") {
+      const auto a = frontier::Harbor(save, save.home_city)->dock;
+      const auto b = frontier::Harbor(save, save.home_city, 1)->dock;
+      ui.strategy_camera_ready = true;
+      ui.strategy_camera = (a + b) * .5f - frontier::Unproject({120, -92});
+      camera.zoom =
+          std::min(1.55f, GetScreenWidth() * .50f /
+                              frontier::Length(frontier::Project(a - b)));
+    }
     double sim_accumulator = 0, last_flush = 0, last_save = 0, notice_until = 0;
     double path_ms_total = 0, path_ms_max = 0;
     int plans = 0, frame_count = 0;
@@ -918,9 +1197,86 @@ int Play(const Options& options) {
       } else if (!options.town_smoke.empty()) {
         TownSmokeInput(frame_count, world, save, ui, camera);
       }
+      if (options.panel_preview.starts_with("carrier")) {
+        if (frame_count == 20 ||
+            (options.panel_preview == "carrier-signed" && frame_count == 27)) {
+          PlayAutomationEvent(
+              {0,
+               7,
+               {frame_count == 20 ? 180 : 170, frame_count == 20 ? 401 : 365}});
+          PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+        } else if (frame_count == 21 || frame_count == 28) {
+          PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+        }
+      }
+      if (options.panel_preview == "merchant-line" && frame_count == 20) {
+        PlayAutomationEvent({0, 7, {167, 362}});
+        PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+      } else if (options.panel_preview == "merchant-line" &&
+                 frame_count == 21) {
+        PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+      }
+      if (options.panel_preview == "survey-sail") {
+        if (frame_count == 12) {
+          PlayAutomationEvent({0, 7, {80, 363}});
+          PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+        } else if (frame_count == 13) {
+          PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+        } else if (frame_count == 16) {
+          save.turn_steps = frontier::kStrategyTurnSteps;
+        }
+      }
+      if (options.panel_preview == "survey-map") {
+        if (frame_count == 17 || frame_count == 26) {
+          PlayAutomationEvent(
+              {0,
+               7,
+               {frame_count == 17 ? 150 : GetScreenWidth() / 2,
+                frame_count == 17 ? 293 : GetScreenHeight() / 2}});
+          PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+        } else if (frame_count == 18 || frame_count == 27) {
+          PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+        }
+      }
+      if (options.panel_preview.starts_with("freight-job")) {
+        const bool negotiate = options.panel_preview == "freight-job-terms";
+        if (frame_count == 20 ||
+            (frame_count == 27 &&
+             (negotiate || options.panel_preview == "freight-job-signed"))) {
+          PlayAutomationEvent({0,
+                               7,
+                               {frame_count == 20 ? 274
+                                : negotiate       ? 90
+                                                  : 217,
+                                frame_count == 20 ? 402
+                                : negotiate       ? 318
+                                                  : 361}});
+          PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+        } else if (frame_count == 21 || frame_count == 28) {
+          PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+        }
+      }
+      if (options.panel_preview == "port-works" && frame_count == 20) {
+        PlayAutomationEvent({0, 7, {77, 401}});
+        PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+      } else if (options.panel_preview == "port-works" && frame_count == 21) {
+        PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+      }
+      if (options.panel_preview == "berths" && frame_count == 25) {
+        PlayAutomationEvent({0, 7, {262, 172}});
+        PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+      } else if (options.panel_preview == "berths" && frame_count == 26) {
+        PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+      }
+      if (options.panel_preview == "island-union" && frame_count == 25) {
+        PlayAutomationEvent({0, 7, {222, 309}});
+        PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+      } else if (options.panel_preview == "island-union" && frame_count == 26) {
+        PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+      }
       if (options.panel_smoke == 3) {
         ShortcutSmokeInput(frame_count, ui);
-      } else if (options.panel_smoke &&
+      } else if (options.panel_smoke && options.panel_smoke != 15 &&
                  (frame_count == 20 || frame_count == 21)) {
         PlayAutomationEvent(
             {0,
@@ -1439,6 +1795,8 @@ int Play(const Options& options) {
             ui.pause_selection = 0;
           }
         } else if (ui.RouteEditing()) {
+          ui.survey_city = -1;
+          ui.survey_points.clear();
           ui.resident_route_npc = -1;
           ui.planting_good = -1;
           ui.resident_route_points.clear();
@@ -1743,6 +2101,11 @@ int Play(const Options& options) {
         ui.hint =
             "Plant within reach on explored home-town land using carried "
             "supplies.";
+      } else if (ui.survey_city >= 0) {
+        ui.actions = {{"Click / Enter", "Survey station"},
+                      {"Backspace", "Undo"},
+                      {"Esc", "Cancel survey"}};
+        ui.hint = "Choose up to six sea stations. Tab: focus launch controls.";
       } else if (ui.RouteEditing()) {
         ui.actions = {{"Click", "Town / waypoint"},
                       {"Backspace", "Undo"},
@@ -1868,6 +2231,57 @@ int Play(const Options& options) {
         (!ui.manual_open || !ui.book_cover || save.turn || save.turn_steps)) {
       throw std::runtime_error("Book cover did not open");
     }
+    if (options.panel_preview.starts_with("carrier") &&
+        (!ui.freight_offer || ui.carrier_city < 0 ||
+         (frontier::Harbor(save, ui.carrier_city)->contract.escrow > 0) !=
+             (options.panel_preview == "carrier-signed") ||
+         frontier::MoneySupply(save) != save.money_supply)) {
+      throw std::runtime_error("Carrier offer UI failed");
+    }
+    if (options.panel_preview.starts_with("freight-job") &&
+        (!ui.freight_board_open ||
+         (options.panel_preview == "freight-job-terms" &&
+          ui.negotiating.empty()) ||
+         frontier::MoneySupply(save) != save.money_supply ||
+         (options.panel_preview == "freight-job-signed"
+              ? !save.ports.front().freight.escrow
+              : save.freight_board.empty()))) {
+      throw std::runtime_error("Freight board failed: " + ui.strategy_status);
+    }
+    if (options.panel_preview == "merchant-line" && !ui.line_open) {
+      throw std::runtime_error("Merchant line UI failed");
+    }
+    if (options.panel_preview == "port-works" &&
+        (!ui.port_works || !save.ports.front().works.reserve.model)) {
+      throw std::runtime_error("Dry dock panel failed");
+    }
+    if (options.panel_preview == "berths" &&
+        (ui.berth != 1 ||
+         frontier::Harbor(save, save.home_city, 1)->phase != "visiting")) {
+      throw std::runtime_error("Second berth not selected");
+    }
+    if (options.panel_preview == "island-union" &&
+        (!frontier::OwnsCity(save, save.ports.front().destination) ||
+         frontier::MoneySupply(save) != save.money_supply)) {
+      throw std::runtime_error("Island union failed");
+    }
+    if (options.panel_preview == "survey-sail" &&
+        (!save.turn_steps || ui.follow_ship != save.ports.front().ship_id ||
+         frontier::Length(ui.strategy_camera - save.ports.front().position) >
+             30 ||
+         save.ports.front().sailed <= 0 ||
+         save.ports.front().sailed >= save.ports.front().allowance)) {
+      throw std::runtime_error("Survey did not move within the turn");
+    }
+    if (options.panel_preview == "survey-map" &&
+        (!ui.cartography || ui.survey_points.size() != 1)) {
+      throw std::runtime_error("Survey station selection failed");
+    }
+    if (options.panel_smoke == 15 &&
+        (!ui.realm_open || !ui.port_open || !ui.vessel_preview ||
+         (save.turn_steps && options.panel_preview != "survey-sail"))) {
+      throw std::runtime_error("Island delegation not visible");
+    }
     if (options.panel_smoke == 14 &&
         (!ui.settings_open || !ui.paused || save.turn_steps)) {
       throw std::runtime_error("Language settings did not open");
@@ -1882,7 +2296,7 @@ int Play(const Options& options) {
     if (options.panel_smoke && options.panel_smoke != 3 &&
         options.panel_smoke != 14 && options.panel_smoke != 12 &&
         options.panel_smoke != 13 && options.panel_smoke != 11 &&
-        options.panel_smoke != 6 &&
+        options.panel_smoke != 6 && options.panel_smoke != 15 &&
         (!ui.government ||
          ui.gov_tab !=
              (options.panel_smoke == 5 ? 5 : options.state_tab_smoke) ||
@@ -1921,7 +2335,7 @@ int Play(const Options& options) {
       const auto* resident = frontier::GetCitizen(save, save.controlled_npc);
       if (!resident || resident->order.kind != "gather" ||
           resident->order.good != 2 || save.turn != 1 || save.turn_steps != 0 ||
-          !ui.realm_open || ui.vessel_preview != 9 ||
+          !ui.realm_open || ui.vessel_preview != 9 || !ui.port_open ||
           !ui.command_target.label.empty()) {
         throw std::runtime_error(
             "Background strategy smoke failed: " + ui.strategy_status +

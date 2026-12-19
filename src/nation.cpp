@@ -67,6 +67,31 @@ std::string CanonicalProduct(const std::string& result) {
 }
 int Incoming(const Save& save, int city, int good) {
   int amount = IncomingImport(save, city, good);
+  for (const auto& port : save.ports) {
+    if (port.city == city && port.works.good == good) {
+      if (port.works.trip == "fetch") {
+        amount += port.works.stored;
+      }
+      if (port.works.trip == "receive") {
+        amount += port.works.load;
+      }
+    }
+    if (port.freight.rounds) {
+      const auto& job = port.freight;
+      if (port.cargo && port.good == good &&
+          (job.returning ? job.terms.source : job.terms.buyer) == city) {
+        amount += port.cargo;
+      }
+      continue;
+    }
+    const bool returning = port.phase == "return" || port.phase == "ashore" ||
+                           port.phase == "recall";
+    if (!port.works.to_store && !(returning && port.contract.pickup) &&
+        port.good == good &&
+        (returning ? port.city : port.destination) == city) {
+      amount += port.cargo;
+    }
+  }
   for (const auto& shipment : save.shipments) {
     if (shipment.to == city && shipment.good == good) {
       amount += shipment.quantity;
@@ -102,6 +127,10 @@ bool HasControlled(const Save& save) {
 int64_t MoneySupply(const Save& save) {
   int64_t total = save.coins + static_cast<int64_t>(save.region_fund);
   total += OutsideCash(save);
+  for (const auto& port : save.ports) {
+    total += port.contract.escrow;
+    total += port.freight.escrow;
+  }
   for (int coins : save.treasury) {
     total += coins;
   }
@@ -346,6 +375,9 @@ void SeedWorkshopTeachers(Save& save, const std::vector<Settlement>& locations,
     master.workplace = site->id;
     master.position = site->position + Vec{0, 55};
     master.practice[site->kind] = practice;
+    if (site->kind == "shipyard") {
+      master.practice["captain"] = 0;
+    }
     master.practice["geology"] = 0;
     master.practice["mining"] = 0;
     save.local_artisans.push_back(std::move(master));
@@ -642,7 +674,9 @@ Action TransferProduct(Save& save, int city, const std::string& raw,
       }
     } else if (product.starts_with("vessel:")) {
       std::string id = product.substr(7);
-      (void)Vessel(id);
+      if (SurveyHull(Vessel(id).number)) {
+        return {false, "Commission research vessels at a pier"};
+      }
       if (save.vessels.contains(id) == deposit) {
         if (deposit) {
           save.vessels.erase(id);

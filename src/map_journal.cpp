@@ -4,6 +4,7 @@
 
 #include "atlas_notes.hpp"
 #include "input.hpp"
+#include "maritime.hpp"
 #include "nation.hpp"
 #include "render.hpp"
 #include "resident_orders.hpp"
@@ -39,7 +40,11 @@ void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
                     bool selected = false) {
     DrawRectangleRounded(
         r, .4f, 8, selected ? Color{83, 107, 63, 255} : Color{36, 57, 43, 255});
-    Wrapped(text, r.x + 8, r.y + 6, r.width - 16, 16, {231, 231, 204, 255}, 1);
+    if (UiFocused(r)) {
+      DrawRectangleRoundedLinesEx(r, .4f, 8, 2, GOLD);
+    }
+    Wrapped(Tr(text), r.x + 8, r.y + 6, r.width - 16, 16, {231, 231, 204, 255},
+            1);
     return UiActivate(r, true, text);
   };
   const bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
@@ -87,6 +92,62 @@ void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
       DrawLineEx({map_pointer.x, map_pointer.y - 10},
                  {map_pointer.x, map_pointer.y + 10}, 2, {245, 209, 127, 255});
     }
+  }
+  if (ui.survey_city >= 0) {
+    const auto& cache = maps_[1];
+    auto& points = ui.survey_points;
+    const auto* port = Harbor(save, ui.survey_city, ui.survey_berth);
+    if (!port) {
+      ui.survey_city = -1;
+      return;
+    }
+    if (map_click && points.size() < 6) {
+      points.push_back(cache.center +
+                       Vec{(map_pointer.x - map.x) / side - .5f,
+                           (map_pointer.y - map.y) / side - .5f} *
+                           (2 * cache.range));
+      ui.road_status.clear();
+    }
+    if (!points.empty() && (IsKeyPressed(KEY_BACKSPACE) ||
+                            IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))) {
+      points.pop_back();
+    }
+    auto project = [&](Vec p) {
+      return Vector2{
+          map.x + side * (.5f + (p.x - cache.center.x) / (2 * cache.range)),
+          map.y + side * (.5f + (p.y - cache.center.y) / (2 * cache.range))};
+    };
+    auto last = project(port->dock);
+    BeginScissorMode(map.x, map.y, map.width, map.height);
+    for (size_t i = 0; i < points.size(); ++i) {
+      auto pos = project(points[i]);
+      DrawLineEx(last, pos, 2, {83, 195, 193, 240});
+      DrawCircleV(pos, 6, {252, 195, 86, 255});
+      Text(std::to_string(i + 1), pos.x + 8, pos.y - 10, 16, WHITE);
+      last = pos;
+    }
+    EndScissorMode();
+    const float top = map.y + side - 110;
+    DrawRectangleRounded({map.x, top, side, 110}, .15f, 8, {18, 34, 32, 250});
+    Wrapped("Survey stations " + std::to_string(points.size()) +
+                "/6 · Click or arrows + Enter · Backspace: undo · Esc: cancel",
+            map.x + 10, top + 5, side - 20, 15, WHITE, 2);
+    Wrapped(ui.road_status, map.x + 10, top + 43, side - 20, 15, GOLD, 2);
+    if (button({map.x + 12, top + 74, 135, 30}, "Cancel survey")) {
+      ui.survey_city = -1;
+      ui.cartography = false;
+    } else if (!points.empty() &&
+               button({map.x + side - 185, top + 74, 175, 30}, "Launch survey",
+                      true)) {
+      auto result = LaunchSurvey(save, ui.survey_city, ui.survey_berth, points);
+      ui.road_status = result.message;
+      if (result.ok) {
+        ui.survey_city = -1;
+        ui.cartography = false;
+        ui.strategy_status = result.message;
+      }
+    }
+    return;
   }
   if (!ui.map_journal && ui.resident_route_npc < 0 && ui.planting_good < 0 &&
       !save.submerged &&

@@ -8,6 +8,14 @@ Forest Frontier is a single-player, turn-based strategy game for **macOS and Lin
 
 Take your time planning. When you end a turn, 30 seconds unfold on the map. Residents walk to work, workshops use local supplies and wagons carry goods between towns. A deal only helps if the cargo gets there.
 
+Open **Realm → Fleet → Port & voyages** and use **+** to build up to three piers per town. **Port works** adds a road, warehouse, crane and dry dock in stages. Train dockworkers to move goods, swap ships or send a captain to negotiate an island union.
+
+**Follow** tracks a ship through each turn. Full holds reduce sailing distance by 10%. Research **Navigation school**, train a captain as **Navigator** and build a dedicated survey ship. Plot up to six stations or sail north to make camp and search for fresh water.
+
+[Six research ships](artifacts/20_12_2026-02_20/research-fleet.png) · [Two piers and a lighthouse](artifacts/20_12_2026-02_20/port-works.png) · [Northern landfall](artifacts/20_12_2026-02_20/camp.png)
+
+With **Trading**, fit a larger hold, schedule return loads with **Line**, or use **Hire carrier** for imports and pier pickups. Visit two foreign ports and open **Jobs → Negotiate** to agree on freight, advance and deadline. Funds stay frozen until the ship moves with cargo. The carrier earns an advance then and the balance on delivery, even if late. The buyer bears cargo loss.
+
 Choose a founding trait in **New game** to set your state's banner. Browse **Saved worlds** for a map of explored land, or press **F2** for the full summary.
 
 Choose **Settings → Language → Apply** for English, Russian, French, Spanish, Italian or Portuguese. PgUp/PgDn switch settings tabs. Press **F1** for the illustrated [field manual](content/manual.md). Turn the pages with ←/→ or jump between chapters with ↑/↓.
@@ -74,7 +82,7 @@ Development is ongoing. Combat is local, some trade is abstract and older save f
 - Building upkeep transfers money to the regional fund. Shortfalls affect morale without persistent debt or structural decay. No wages, taxes or redistribution guarantee town liquidity.
 - Outside demand uses three finite firms, one rotating tender and pooled wages. Tables measure cash only; lots are fixed. Missed sales estimate revenue less wages, not net profit. Supplier priority covers kits or a rebate only. Port orders model capacity, wages and delivery time, not overseas mines, input stocks or physical ships. No individual overseas households, firm replacement, negotiated bids beyond price, intercity banking or customizable loan schedules. Accounts group miscellaneous transfers. Long-run wealth concentration and external liquidity remain unresolved.
 - Geologists survey fixed claims in the town clearing. Miners build, maintain and haul. Both professions have school courses and separate practice. There are no underground rooms, manual claim placement or claim removal. Deep output is renewable at a cost. Reserve forecasts use completed workshop inputs only, excluding exports and future orders.
-- General trading lacks a complete market for crafted weapons and clothing. Owned-city road carts carry resource goods or one warehouse-product type per trip, including weapons, clothes, tools, supplies and vessel ownership copies; mixed cargo, physical independent vessels and autonomous equipment procurement remain absent.
+- General trading lacks a complete market for crafted weapons and clothing. Owned-city road carts carry resource goods or one warehouse-product type per trip. Mixed cargo and autonomous equipment procurement remain absent.
 
 #### Diplomacy and relations between settlements
 
@@ -135,12 +143,11 @@ Development is ongoing. Combat is local, some trade is abstract and older save f
 
 #### Boats, ships and submarines
 
-- Surface sailing and submarine sonar use local orders. Long-distance routing, diving, underwater work and campfire placement lack strategic orders.
-
-- Vessels are travel modes activated on water, not independent persistent craft with boarding, docking or storage at a world location.
-- There are no crews, passengers, cargo holds, fuel costs or a physical shipyard assembly process.
-- Movement uses speed multipliers, without inertia, buoyancy, wind, currents or steering physics.
-- Hull is tracked per resident, shared across their vessel modes, rather than per independent vessel instance.
+- Local sailing and sonar still use resident equipment and shared personal hull health. Diving, underwater work and campfire placement lack strategic orders.
+- Towns can have up to three automatically sited piers where the coast permits. Incoming voyages use the first pier only. The port road improves the straight depot approach without routing around local obstacles or joining the intercity road network. Each pier handles one stored resource and one cart at a time. A dry dock holds one reserve ship. Shipwrights work at the town shipyard.
+- Merchant lines run 1–10 round trips between owned depots, with one resource per leg. Hiring a foreign carrier is a single order on one rowboat per eligible shipyard town. Paid jobs for your ships link two known foreign island ports for 1–5 rounds. Return loads use the same pair; no mixed cargo or pickups on unrelated routes. No player-to-player networking, autonomous fleet planning, passenger service, custom freight courses or free-roaming shore parties. A blocked course waits without a diversion.
+- Custom surveys cover northern waters only. Four classes require a separate specialist. Water tanks refill at departure without a town water supply. The inner harbor adds a second reserve slot. Charts stay at the pier. There is no rescue service or chart trading. Marine animals and ice are scenery.
+- Wind, currents, soundings and storm damage affect commissioned vessels. There is no inertia, buoyancy, vessel traffic simulation or wreck recovery.
 
 #### Underwater exploration and camera
 
@@ -151,12 +158,12 @@ Development is ongoing. Combat is local, some trade is abstract and older save f
 
 #### World generation, biomes and resources
 
-- Six deterministic land climates (woodland, meadow, steppe, marsh, highlands, tundra), coast and ocean have matching atlas/world palettes; woodland wood, meadow berries, marsh reeds and highland stone/ore gather 20% faster. Lakes and coastline still use predefined large-scale shapes; continent generation and biome-specific resource distribution are absent.
+- Beyond the island towns and five outer sectors, three uninhabited northern landmasses have seeded coasts and fixed landing corridors. Inland parties follow a single freshwater route. Camps are markers, not towns. No settlers, colonial supply lines, new civilizations, exclusive northern goods, custom names or circumnavigation.
 - Settlements occupy a finite seeded region around fixed landmarks. Distant exploration generates terrain, not an endlessly expanding settlement network.
 - Player roads/bridges are explicitly plotted complete routes, without maintenance, traffic capacity or territorial right-of-way negotiations. Local town paths remain generated scenery; inter-town roads are not generated automatically.
 - Wild harvested sites stay depleted. Exact planting orders fetch two wood and two berries physically, then plant once at an explored clear home-town site; repeat work chooses sites automatically. Owned plots can be removed without refund. Soil fertility is absent; warehouse-funded management plots are still abstract timers.
 - Animals wander/flee locally, without breeding, food chains or persistent population simulation.
-- Local daily disruptions and seasonal yields do not simulate moving weather fronts, visual weather or a day/night cycle. Shipwrecks affect only express charters on straight northern export lanes. Dock access is abstract; no custom sea routes, port-to-port freight or reusable merchant fleets. Terrain is flat, without caves, elevation or physical geology.
+- Sea weather is separate from local daily disruptions. Express charters retain their abstract northern lanes. No visual weather, day/night cycle, caves or continuous elevation.
 
 #### Collision geometry
 
@@ -394,7 +401,7 @@ cmake --build build -j 4
 ctest --test-dir build --output-on-failure
 ```
 
-For background checks in a graphical session, use a real hidden raylib window. The following commands create a temporary world in memory, skip audio, saves and model requests, and write game pixels directly to PNG. The smoke runs use raylib 5 automation events inside the process, without desktop input injection. `--strategy-smoke` checks roster selection, gathering, turn completion, Realm navigation and all nine Fleet previews. `--battle-smoke` sets up an equipped archer and a visible test wolf, captures the targeting panel, then activates Attack and checks ammunition, the kill and the completed turn.
+For background checks in a graphical session, use a real hidden raylib window. The following commands create a temporary world in memory, skip audio, saves and model requests, and write game pixels directly to PNG. The smoke runs use raylib 5 automation events inside the process, without desktop input injection. `--strategy-smoke` checks roster selection, gathering, turn completion, Realm navigation and all nine Fleet previews. `--panel-smoke fleet` and `--panel-smoke fleet-map` render all nine catalogue profiles and world models respectively. `--panel-smoke submarine` compares the catalogue profile with surface and submerged views. `--battle-smoke` sets up an equipped archer and a visible test wolf, captures the targeting panel, then activates Attack and checks ammunition, the kill and the completed turn.
 
 ```sh
 out=$(mktemp -d)

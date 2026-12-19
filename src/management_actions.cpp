@@ -82,6 +82,9 @@ Action SupplyResidents(Save& save, const std::vector<int>& residents, int city,
                                           : Tool(cargo, product);
     if (product.starts_with("vessel:")) {
       const std::string id = product.substr(7);
+      if (SurveyHull(Vessel(id).number)) {
+        return {false, "Commission research vessels at a pier"};
+      }
       if (!c->vessels.contains(id)) {
         if (stock < 1) {
           return {false, "Not enough vessels for the entire group"};

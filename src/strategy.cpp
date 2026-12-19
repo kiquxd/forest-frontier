@@ -7,6 +7,7 @@
 #include "careers.hpp"
 #include "construction.hpp"
 #include "exchange.hpp"
+#include "maritime.hpp"
 #include "nation.hpp"
 #include "politics.hpp"
 #include "progress.hpp"
@@ -302,6 +303,7 @@ void FinishTurnEconomy(Save& save) {
   ResolveStrategyUpkeep(save);
   SettleConditions(save);
   FinishExchange(save);
+  AdvancePorts(save);
   save.turn_steps = 0;
   ++save.turn;
   FinishPolitics(save);
@@ -331,6 +333,7 @@ bool AdvanceStrategyTurn(World& world, Save& save, Gameplay& game,
     TickProduction(save, kStrategyStep);
     StoreControlled(save);
     if (save.turn_steps > 1) {
+      AdvanceSailing(save);
       --save.turn_steps;
       continue;
     }

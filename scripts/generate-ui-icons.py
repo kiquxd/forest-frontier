@@ -251,6 +251,25 @@ def artwork(kind,color=GOLD,key=''):
         line(4,12,28,12,GREEN,2);line(4,22,28,22,GREEN,2)
     elif kind=='canoe':
         poly([(2,19),(9,14),(24,14),(30,19),(24,24),(9,24)],GOLD);line(8,19,25,19,INK,3);line(11,9,22,28,WHITE,2)
+    elif kind in ('survey_cutter','caravel','research_brig','expedition_barque','polar_schooner','floating_laboratory'):
+        hull = {'survey_cutter':cyan,'caravel':red,'research_brig':BLUE,
+                'expedition_barque':GREEN,'polar_schooner':WHITE,
+                'floating_laboratory':(175,106,181,255)}[kind]
+        poly([(2,21),(29,21),(22,28),(8,28)],hull)
+        line(3,22,27,22,GOLD,1)
+        masts = 3 if kind=='expedition_barque' else 1 if kind in ('survey_cutter','floating_laboratory') else 2
+        for i in range(masts):
+            x = 14+(2*i-masts+1)*5
+            line(x,4,x,21,GOLD,1)
+            if kind in ('research_brig','expedition_barque'):
+                rect(x-3,7,7,12,WHITE)
+                rect(x-3,11,7,2,hull)
+            else:
+                poly([(x+1,5),(x+9,19),(x+1,19)],WHITE)
+            rect(x,3,5,2,hull)
+        if kind=='floating_laboratory':
+            circle(8,17,5,BLUE)
+            line(5,16,13,10,GOLD,2)
     elif kind in ('boat','skiff','ship','cutter','brigantine','flagship','sailing','navigation_school'):
         poly([(3,22),(29,22),(23,28),(9,28)],GOLD)
         if kind in ('boat','skiff'):
@@ -333,6 +352,10 @@ for path in sorted((ROOT/'content/settlements').glob('*.json')):
     item=json.loads(path.read_text());add('tech_'+item['technology'],item['technology'])
 for key in ['apprenticeship','militia','commerce_school','navigation_school','citizen_engineering','diplomatic_corps','guild_charter']:add('tech_'+key,key)
 add('tech_civic_charter','civic_charter')
+for key,kind in [('cartography','map'),('astronomy','navigation_school'),
+                 ('meteorology','sailing'),('preservation','good_4'),
+                 ('marine_medicine','potion'),('oceanography','sonar')]:
+    add('tech_'+key,kind)
 for path in sorted((ROOT/'content/vessels').glob('*.json')):
     vessel=json.loads(path.read_text())
     kind=vessel['id']

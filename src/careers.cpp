@@ -38,9 +38,40 @@ bool Teaching(const Save& save, int id) {
 }
 }  // namespace
 bool FieldCourse(const std::string& kind) {
-  return kind == "geology" || kind == "mining";
+  return kind == "geology" || kind == "mining" || kind == "captain" ||
+         kind == "sailor" || kind == "docker" || kind == "navigator" ||
+         kind == "cartographer" || kind == "naturalist" ||
+         kind == "ship_doctor" || kind == "ship_carpenter";
+}
+std::string CourseBranch(const std::string& kind) {
+  return FieldCourse(kind) && kind != "geology" && kind != "mining" ? "sailing"
+                                                                    : kind;
 }
 std::string Profession(const std::string& kind) {
+  if (kind == "cartographer") {
+    return "Cartographer";
+  }
+  if (kind == "naturalist") {
+    return "Naturalist";
+  }
+  if (kind == "ship_doctor") {
+    return "Ship's doctor";
+  }
+  if (kind == "ship_carpenter") {
+    return "Ship's carpenter";
+  }
+  if (kind == "navigator") {
+    return "Navigator";
+  }
+  if (kind == "docker") {
+    return "Dockworker";
+  }
+  if (kind == "captain") {
+    return "Captain";
+  }
+  if (kind == "sailor") {
+    return "Sailor";
+  }
   if (kind == "geology") {
     return "Geologist";
   }
@@ -176,7 +207,7 @@ Action Study(Save& save, int npc, uint64_t id, const std::string& course) {
   if (level >= 3) {
     return {false, "Already a master"};
   }
-  const std::string branch = course.empty() ? "crafting" : course;
+  const std::string branch = course.empty() ? "crafting" : CourseBranch(course);
   if (!HasSkill(save, branch) ||
       !MissingSkillPrerequisites(save, branch).empty()) {
     return {false, "Learn the " + SkillName(branch) + " branch first"};
@@ -264,8 +295,9 @@ void FinishLessons(Save& save) {
     if (!site || site->mothballed ||
         site->kind != (field ? "school" : c.studying) ||
         !OnSite(save, c, *site) ||
-        (field && (!HasSkill(save, c.studying) ||
-                   !MissingSkillPrerequisites(save, c.studying).empty()))) {
+        (field && (!HasSkill(save, CourseBranch(c.studying)) ||
+                   !MissingSkillPrerequisites(save, CourseBranch(c.studying))
+                        .empty()))) {
       continue;
     }
     if (c.teacher >= 0) {
@@ -324,8 +356,10 @@ std::string Biography(const Save& save, int npc) {
   if (c->origin >= 0) {
     text += " · From " + Settlements()[c->origin].name;
   }
-  for (const char* type : {"workbench", "forge", "tailor", "alchemy",
-                           "shipyard", "school", "geology", "mining"}) {
+  for (const char* type :
+       {"workbench", "forge", "tailor", "alchemy", "shipyard", "school",
+        "geology", "mining", "captain", "sailor", "docker", "navigator",
+        "cartographer", "naturalist", "ship_doctor", "ship_carpenter"}) {
     if (const int level = Proficiency(*c, type)) {
       text += " · " + Profession(type) + " " + std::to_string(level);
     }

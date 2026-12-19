@@ -1,0 +1,6 @@
+{
+  "id": "vessel_survey_cutter", "name": "Survey Cutter",
+  "cost": {"0": 30, "3": 12, "6": 2},
+  "result": "vessel:survey_cutter", "technology": "navigation_school",
+  "effect": "Shallow coastal survey vessel. One captain trained in navigation. Commission at a pier."
+}

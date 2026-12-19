@@ -1,0 +1,6 @@
+{
+  "id": "vessel_research_brig", "name": "Research Brig",
+  "cost": {"0": 78, "3": 32, "6": 10, "8": 3},
+  "result": "vessel:research_brig", "technology": "cartography",
+  "effect": "Wide survey radius and a chart room. Requires Shipbuilding."
+}

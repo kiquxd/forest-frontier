@@ -1,0 +1,5 @@
+{
+  "number": 13, "id": "expedition_barque", "name": "Expedition Barque",
+  "speed": 1.35, "view": 1900, "length": 125, "width": 39,
+  "prestige": 7, "coins": 110
+}

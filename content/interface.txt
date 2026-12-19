@@ -28,6 +28,115 @@ Apothecary|Аптекарь|Apothicaire|Boticario|Speziale|Boticário
 Tailor|Портной|Tailleur|Sastre|Sarto|Alfaiate
 Scholar|Учёный|Érudit|Erudito|Studioso|Estudioso
 Shipwright|Корабел|Charpentier de marine|Carpintero naval|Maestro d’ascia|Carpinteiro naval
+Captain|Капитан|Capitaine|Capitán|Capitano|Capitão
+Sailor|Матрос|Matelot|Marinero|Marinaio|Marinheiro
+Dockworker|Докер|Docker|Estibador|Portuale|Estivador
+Move cargo between depot and pier.|Перевозит грузы между городом и причалом.|Transporte les marchandises entre le dépôt et le quai.|Transporta mercancías entre el depósito y el muelle.|Trasporta merci tra il deposito e il molo.|Transporta mercadorias entre o depósito e o cais.
+Port works|Обустройство порта|Aménagement du port|Obras del puerto|Opere portuali|Obras portuárias
+Hire carrier|Нанять перевозчика|Affréter|Contratar transporte|Noleggia nave|Contratar transporte
+Freight jobs|Заказы на перевозку|Offres de fret|Ofertas de flete|Offerte di nolo|Ofertas de frete
+Negotiate|Переговоры|Négocier|Negociar|Tratta|Negociar
+Advance|Аванс|Acompte|Anticipo|Anticipo|Adiantamento
+Extra turns|Доп. ходы|Tours en plus|Turnos extra|Turni extra|Turnos extra
+On departure|При отплытии|Au départ|Al zarpar|Alla partenza|Na partida
+On delivery|При доставке|À la livraison|Al entregar|Alla consegna|Na entrega
+Frozen|Заморожено|Bloqué|Retenido|Bloccato|Bloqueado
+Paid|Выплачено|Versé|Pagado|Pagato|Pago
+Jobs|Заказы|Offres|Ofertas|Offerte|Ofertas
+Rating|Рейтинг|Note|Prestigio|Reputazione|Reputação
+Bond|Залог|Caution|Fianza|Cauzione|Caução
+Offer ends|До хода|Expire au tour|Hasta el turno|Fino al turno|Até ao turno
+Due turn|Доставить к ходу|Livrer au tour|Entregar en el turno|Consegna al turno|Entregar no turno
+No freight offers|Нет заказов на перевозку|Aucune offre de fret|No hay ofertas de flete|Nessuna offerta di nolo|Sem ofertas de frete
+Visit two foreign ports|Посети два иностранных порта|Visitez deux ports étrangers|Visita dos puertos extranjeros|Visita due porti esteri|Visite dois portos estrangeiros
+collect|Приём груза|Enlèvement|Recogida|Ritiro|Recolha
+handoff|Передача груза|Livraison|Entrega|Consegna|Entrega
+Decline|Отклонить|Refuser|Rechazar|Rifiuta|Recusar
+Accept|Принять|Accepter|Aceptar|Accetta|Aceitar
+Counteroffer|Встречная цена|Contre-offre|Contraoferta|Controproposta|Contraproposta
+loading|Погрузка|Chargement|Carga|Carico|Carregamento
+outbound|В пути|En mer|En ruta|In viaggio|Em viagem
+unloading|Разгрузка|Déchargement|Descarga|Scarico|Descarga
+recall|Возврат к судну|Retour au navire|Regreso al barco|Rientro a bordo|Regresso ao navio
+return|Обратный путь|Voyage retour|Viaje de vuelta|Viaggio di ritorno|Viagem de regresso
+ashore|На берегу|À terre|En tierra|A terra|Em terra
+Need Trading and a known peaceful foreign port|Изучи торговлю и найди мирный иностранный порт|Étudiez le commerce et trouvez un port étranger en paix|Aprende comercio y busca un puerto extranjero en paz|Studia il commercio e trova un porto estero in pace|Estude o comércio e encontre um porto estrangeiro em paz
+Carrier or pier unavailable|Судно или причал заняты|Navire ou quai indisponible|Barco o muelle no disponible|Nave o molo non disponibile|Navio ou cais indisponível
+No free shipwright-captain at this port|Нет свободного корабела с навыком капитана|Aucun charpentier capitaine disponible|No hay carpinteros navales con título de capitán disponibles|Nessun maestro d’ascia abilitato al comando disponibile|Nenhum carpinteiro naval habilitado como capitão disponível
+Stage the cargo at your departure pier|Доставь груз на причал отправления|Déposez la cargaison sur le quai de départ|Lleva la carga al muelle de salida|Porta il carico al molo di partenza|Leve a carga ao cais de partida
+Supplier protects this resource|Поставщик запретил вывоз|Exportation interdite par le fournisseur|El proveedor prohíbe la exportación|Il fornitore vieta l’esportazione|O fornecedor proíbe a exportação
+Visit a foreign shipyard|Посети иностранную верфь|Visitez un chantier naval étranger|Visita un astillero extranjero|Visita un cantiere estero|Visite um estaleiro estrangeiro
+Learn Trading|Изучи торговлю|Étudiez le commerce|Aprende comercio|Studia il commercio|Estude o comércio
+Carrier|Перевозчик|Transporteur|Transportista|Vettore|Transportador
+Import to|Импорт в|Importer à|Importar a|Importa a|Importar para
+Ship to|Доставить в|Livrer à|Enviar a|Spedisci a|Enviar para
+Freight fee|Плата за рейс|Fret|Flete|Nolo|Frete
+Goods|Товары|Marchandises|Mercancías|Merci|Mercadorias
+Escrow|В залоге|Sous séquestre|En depósito|In garanzia|Em garantia
+Propose|Предложить|Proposer|Proponer|Proponi|Propor
+Reserved for carrier|Груз ждёт перевозчика|Réservé au transporteur|Reservado al transportista|Riservato al vettore|Reservado ao transportador
+Fit hold +50%|Трюм +50%|Cale +50 %|Bodega +50 %|Stiva +50%|Porão +50%
+Merchant hold|Торговый трюм|Cale marchande|Bodega comercial|Stiva mercantile|Porão comercial
+Line|Линия|Ligne|Línea|Linea|Linha
+Return cargo|Обратно|Retour|Vuelta|Ritorno|Volta
+Round trips|Рейсов туда и обратно|Allers-retours|Viajes de ida y vuelta|Andate e ritorni|Viagens de ida e volta
+Start line|Открыть линию|Ouvrir la ligne|Abrir línea|Apri linea|Abrir linha
+Finish trip|Остановить после рейса|Arrêt au retour|Parar al volver|Ferma al rientro|Parar no regresso
+Port road|Дорога к порту|Route du port|Vía al puerto|Strada del porto|Via do porto
+Quay warehouse|Склад у причала|Entrepôt du quai|Almacén del muelle|Magazzino sul molo|Armazém do cais
+Cargo crane|Грузовой кран|Grue de quai|Grúa de carga|Gru di carico|Guindaste de carga
+Dry dock|Сухой док|Cale sèche|Dique seco|Bacino di carenaggio|Doca seca
+Empty|Пусто|Vide|Vacío|Vuoto|Vazio
+Voyages|Рейсы|Voyages|Viajes|Viaggi|Viagens
+Lay up ship|В резерв|Mettre en réserve|Pasar a reserva|Metti in riserva|Pôr na reserva
+Launch reserve|Спустить из резерва|Remettre à flot|Botar la reserva|Vara la riserva|Lançar a reserva
+Swap ships|Сменить корабль|Échanger les navires|Intercambiar barcos|Scambia navi|Trocar navios
+From town|Из города|Du dépôt|Del depósito|Dal deposito|Do depósito
+From pier|С причала|Du quai|Del muelle|Dal molo|Do cais
+To pier|К причалу|Au quai|Al muelle|Al molo|Ao cais
+To town|В город|Au dépôt|Al depósito|Al deposito|Ao depósito
+Collecting cargo|Едет за грузом|En route vers la cargaison|En busca de la carga|Ritiro del carico|A recolher a carga
+Returning to yard|Возвращается на верфь|Retour au chantier|Regreso al astillero|Rientro al cantiere|Regresso ao estaleiro
+turns|хода|tours|turnos|turni|turnos
+Port & voyages|Порт и рейсы|Port et voyages|Puerto y viajes|Porto e viaggi|Porto e viagens
+Build pier|Построить причал|Construire le quai|Construir muelle|Costruisci molo|Construir cais
+Set sail|Отплыть|Appareiller|Zarpar|Salpa|Zarpar
+Sail home|Вернуться в порт|Rentrer au port|Volver al puerto|Torna in porto|Voltar ao porto
+Uncharted island|Неизвестный остров|Île inconnue|Isla desconocida|Isola sconosciuta|Ilha desconhecida
+Survey sector|Исследовать сектор|Explorer le secteur|Explorar sector|Esplora settore|Explorar setor
+Land and meet the ruler|Высадка и встреча с правителем|Débarquer et négocier|Desembarcar y negociar|Sbarca e negozia|Desembarcar e negociar
+Joined your state|Город вошёл в государство|Ville rattachée à votre État|Ciudad incorporada al Estado|Città annessa allo Stato|Cidade integrada ao Estado
+Gift · 20|Дар · 20|Don · 20|Regalo · 20|Dono · 20|Oferta · 20
+Truce · 25|Мир · 25|Trêve · 25|Tregua · 25|Tregua · 25|Trégua · 25
+Trust|Доверие|Confiance|Confianza|Fiducia|Confiança
+peace|Мир|Paix|Paz|Pace|Paz
+war|Война|Guerre|Guerra|Guerra|Guerra
+truce|Перемирие|Trêve|Tregua|Tregua|Trégua
+alliance|Союз|Alliance|Alianza|Alleanza|Aliança
+union|Уния|Union|Unión|Unione|União
+Shipyard|Верфь|Chantier naval|Astillero|Cantiere navale|Estaleiro
+Forest Village|Лесная деревня|Village forestier|Aldea del bosque|Villaggio nel bosco|Aldeia da floresta
+Forge Fortress|Крепость кузнецов|Fort des forgerons|Fortaleza de los herreros|Fortezza dei fabbri|Fortaleza dos ferreiros
+City of Keepers|Город хранителей|Cité des gardiens|Ciudad de los guardianes|Città dei custodi|Cidade dos guardiões
+Crystal Academy|Академия кристаллов|Académie du cristal|Academia del cristal|Accademia dei cristalli|Academia dos cristais
+Engineering City|Город инженеров|Cité des ingénieurs|Ciudad de ingenieros|Città degli ingegneri|Cidade dos engenheiros
+Raider Fortress|Крепость налётчиков|Fort des pillards|Fortaleza de los saqueadores|Fortezza dei predoni|Fortaleza dos saqueadores
+Depth Guild|Гильдия глубин|Guilde des profondeurs|Gremio de las profundidades|Gilda degli abissi|Guilda das profundezas
+Rowboat|Гребная лодка|Barque à rames|Bote de remos|Barca a remi|Barco a remos
+Sailing ship|Парусник|Voilier|Velero|Veliero|Veleiro
+Submarine|Подлодка|Sous-marin|Submarino|Sommergibile|Submarino
+Canoe|Каноэ|Canoë|Canoa|Canoa|Canoa
+Reed raft|Тростниковый плот|Radeau de roseaux|Balsa de juncos|Zattera di giunchi|Jangada de juncos
+Coastal skiff|Прибрежный ялик|Canot côtier|Esquife costero|Schifo costiero|Bote costeiro
+Sailing cutter|Парусный катер|Cotre|Cúter|Cutter a vela|Cúter
+Brigantine|Бригантина|Brigantin|Bergantín|Brigantino|Bergantim
+Royal flagship|Королевский флагман|Vaisseau royal|Buque insignia real|Ammiraglia reale|Nau capitânia real
+Alliance · 10|Союз · 10|Alliance · 10|Alianza · 10|Alleanza · 10|Aliança · 10
+Union · 40|Уния · 40|Union · 40|Unión · 40|Unione · 40|União · 40
+Repair|Ремонт|Réparer|Reparar|Ripara|Reparar
+Catalogue|Каталог|Catalogue|Catálogo|Catalogo|Catálogo
+Command freight and survey voyages.|Водить грузовые суда и экспедиции.|Diriger les voyages de fret et d’exploration.|Dirigir viajes de carga y exploración.|Comandare viaggi di carico ed esplorazione.|Comandar viagens de carga e exploração.
+Crew large vessels.|Служить на крупных судах.|Servir sur les grands navires.|Servir en barcos grandes.|Servire sulle grandi navi.|Servir em navios de grande porte.
 Merchant|Купец|Marchand|Mercader|Mercante|Comerciante
 Pearl diver|Ловец жемчуга|Pêcheur de perles|Buscador de perlas|Pescatore di perle|Mergulhador de pérolas
 Hunter|Охотник|Chasseur|Cazador|Cacciatore|Caçador
@@ -123,7 +232,7 @@ Complete a medical supplies project.|Выполни городской прое�
 Town master: peace, trust 20, Craftsmanship and 20 coins.|Обратись к городскому мастеру. Нужны мир, доверие 20, ремесло и 20 монет.|Maître de la ville : paix, confiance 20, artisanat et 20 pièces.|Maestro local: paz, confianza 20, artesanía y 20 monedas.|Maestro locale: pace, fiducia 20, artigianato e 20 monete.|Mestre local: paz, confiança 20, artesanato e 20 moedas.
 # Short guide: ~ separates the two facing pages.
 Guide: First turns|Выбери жителя и щёлкни по цели на карте. Приказ остаётся в силе, даже если ты выберешь другого жителя. Пока ты планируешь, время стоит.~Нажми пробел и проверь планы городов. Хватит ли еды? Кто пойдёт за деревом? Утверди решения и заверши ход. За один ход в мире пройдёт 30 секунд.|Choisissez un habitant, puis une cible sur la carte. Changer de personnage n’annule pas les ordres. Le temps reste suspendu pendant vos préparatifs.~Appuyez sur Espace et vérifiez les plans de chaque ville. Avez-vous assez de vivres ? Qui ira chercher du bois ? Validez vos décisions et terminez le tour. Il s’écoulera 30 secondes.|Elige un habitante y haz clic en un objetivo del mapa. Sus órdenes siguen vigentes aunque selecciones a otra persona. El tiempo se detiene mientras planificas.~Pulsa Espacio y revisa los planes de cada ciudad. ¿Hay comida suficiente? ¿Quién recogerá madera? Aprueba las decisiones y termina el turno. Pasarán 30 segundos.|Scegli un abitante e fai clic su un obiettivo sulla mappa. Se selezioni un’altra persona, gli ordini restano validi. Il tempo si ferma mentre pianifichi.~Premi Spazio e controlla i piani delle città. Bastano le scorte di cibo? Chi raccoglierà la legna? Approva le decisioni e termina il turno. Passeranno 30 secondi.|Escolha um morador e clique num alvo no mapa. A ordem continua valendo mesmo se você selecionar outra pessoa. O tempo para enquanto você planeja.~Pressione Espaço e confira os planos de cada cidade. Há comida suficiente? Quem vai buscar madeira? Aprove as decisões e encerre o turno. Passarão 30 segundos.
-Guide: Fleet|Выдай судно со склада и выбери его на суше. Для спуска на воду подойди к берегу на расстояние до 96 единиц. Укажи точку в открытой воде.~Курс идёт по прямой, не дальше 900 единиц. Острова и мосты преграждают путь. Для поиска подводных объектов используй сонар подлодки на поверхности.|Attribuez un navire de l’entrepôt et sélectionnez-le à terre. Approchez à moins de 96 unités du rivage, puis désignez un point en eau libre.~Le trajet se fait en ligne droite sur 900 unités au maximum. Les îles et les ponts bloquent le passage. Utilisez le sonar du sous-marin en surface pour repérer les objets immergés.|Asigna un barco del almacén y selecciónalo en tierra. Acércate a 96 unidades o menos de la costa y elige un punto en aguas abiertas.~El rumbo es recto y no puede superar las 900 unidades. Las islas y los puentes bloquean el paso. Usa el sonar del submarino en superficie para localizar objetos sumergidos.|Assegna un’imbarcazione dal magazzino e selezionala a terra. Portati entro 96 unità dalla costa e scegli un punto in mare aperto.~La rotta è rettilinea e non può superare 900 unità. Isole e ponti bloccano il passaggio. Usa il sonar del sommergibile in superficie per individuare oggetti sommersi.|Retire uma embarcação do armazém e selecione-a em terra. Aproxime-se a até 96 unidades da costa e escolha um ponto em águas abertas.~A rota segue em linha reta por até 900 unidades. Ilhas e pontes bloqueiam a passagem. Use o sonar do submarino na superfície para localizar objetos submersos.
+Guide: Fleet|В разделе «Порт и рейсы» нажми «+», чтобы добавить причал. Если берег позволяет, их может быть три. Выбери номер и открой «Обустройство порта». Корабел на верфи проложит дорогу, построит склад на 20 мест, установит кран и расширит склад до 60 мест. В сухом доке можно оставить один корабль в резерве. Обучи докера в школе и направь на верфь. Пока он не доставит груз с причала в город, жители не смогут им пользоваться.~Для каждого рейса нужен свой капитан, а при вместимости от 20 — ещё и матрос. Обучи их в школе и направь на верфь. Запаси рыбу, проверь корпус и выбери цель: разведка, доставка в город или на причал, визит на остров. Для унии нужны высадка капитана, союз, 70 доверия и 40 золота. Затем прикажи вернуться. Для личного плавания выдай судно на суше в пределах 96 единиц от берега. Прямой курс — до 900.|Dans « Port et voyages », utilisez « + » pour ajouter un quai, jusqu’à trois si la côte le permet. Sélectionnez son numéro puis « Aménagement du port ». Le charpentier construit la route puis un entrepôt de 20 places. La grue porte sa capacité à 60. La cale sèche accueille un navire en réserve. Formez un docker à l’école et envoyez-le au chantier. La ville ne peut utiliser les marchandises du quai qu’après leur livraison au dépôt.~Formez un capitaine par navire à l’école et envoyez-le au chantier. Dès 20 unités de capacité, ajoutez un matelot. Prévoyez du poisson, vérifiez la coque et partez explorer, livrer au quai ou en ville, ou visiter une île. L’union exige un capitaine à terre, une alliance, 70 points de confiance et 40 pièces d’or. Ordonnez ensuite le retour. Pour les trajets locaux, équipez le navire à terre, à moins de 96 unités du rivage. Trajet direct : 900 unités maximum.|En «Puerto y viajes», pulsa «+» para añadir un muelle, hasta tres si la costa lo permite. Elige el número y abre «Obras del puerto». El carpintero naval construye la vía de acceso y un almacén de 20 plazas. La grúa amplía la capacidad a 60. El dique seco admite un barco de reserva. Forma a un estibador en la escuela y envíalo al astillero. La ciudad solo puede usar la carga del muelle cuando llegue al depósito.~Forma a un capitán por barco en la escuela y envíalo al astillero. Si la bodega admite 20 unidades o más, añade un marinero. Lleva pescado, revisa el casco y elige entre explorar, entregar en el muelle o en la ciudad y visitar una isla. La unión requiere que el capitán desembarque, una alianza, 70 puntos de confianza y 40 monedas de oro. Después, ordena el regreso. Para viajes locales, equipa el barco en tierra a 96 unidades o menos de la costa. Rumbo directo: hasta 900 unidades.|In «Porto e viaggi» premi «+» per aggiungere un molo, fino a tre se la costa lo consente. Seleziona il numero e apri «Opere portuali». Il maestro d’ascia costruisce la strada e un magazzino da 20 posti. La gru porta la capacità a 60. Il bacino di carenaggio ospita una nave di riserva. Forma un portuale a scuola e mandalo al cantiere. La città può usare le merci del molo solo dopo la consegna al deposito.~Forma un capitano per nave a scuola e mandalo al cantiere. Se la stiva contiene almeno 20 unità, aggiungi un marinaio. Imbarca pesce, controlla lo scafo e scegli se esplorare, consegnare al molo o in città, oppure visitare un’isola. Per l’unione servono il capitano a terra, un’alleanza, 70 punti di fiducia e 40 monete d’oro. Poi ordina il rientro. Per i viaggi locali, seleziona la barca a terra entro 96 unità dalla costa. Rotta diretta: fino a 900 unità.|Em «Porto e viagens», use «+» para adicionar um cais, até três se a costa permitir. Selecione o número e abra «Obras portuárias». O carpinteiro naval constrói a via de acesso e um armazém com 20 lugares. O guindaste aumenta a capacidade para 60. A doca seca recebe um navio de reserva. Forme um estivador na escola e envie-o ao estaleiro. A cidade só pode usar as mercadorias do cais após a entrega no depósito.~Forme um capitão por navio na escola e envie-o ao estaleiro. Se o porão comportar pelo menos 20 unidades, acrescente um marinheiro. Leve peixe, verifique o casco e escolha entre explorar, entregar no cais ou na cidade e visitar uma ilha. A união exige o capitão em terra, uma aliança, 70 pontos de confiança e 40 moedas de ouro. Depois, ordene o regresso. Para viagens locais, selecione a embarcação em terra a até 96 unidades da costa. Rota direta: até 900 unidades.
 Guide: Trade|Открой раздел «Торговля» и выбери заголовок. Сравни цены, объём партии и стоимость перевозки. Для сухопутной торговли нужна дорога через дружественные или нейтральные города.~Покупатель сразу платит за перевозку. Деньги за товар остаются в резерве до разгрузки. Пока повозка в пути, груз нельзя использовать в мастерской.|Dans Commerce, ouvrez une rubrique. Comparez les prix, les quantités et le coût du transport. La route doit traverser des villes amies ou neutres.~L’acheteur paie le transport au départ. Le prix des marchandises reste bloqué jusqu’au déchargement. Les ateliers ne peuvent pas encore utiliser les biens en transit.|En Comercio, abre un titular. Compara los precios, el tamaño del lote y el coste del transporte. La ruta debe pasar por ciudades aliadas o neutrales.~El comprador paga el transporte al salir. El dinero de la mercancía queda reservado hasta la descarga. Los talleres no pueden usar bienes en tránsito.|Apri una voce in Commercio. Confronta prezzi, quantità e spese di trasporto. La strada deve attraversare città amiche o neutrali.~L’acquirente paga subito il trasporto. Il prezzo delle merci resta bloccato fino allo scarico. Le botteghe non possono usare merci in viaggio.|Abra uma seção de Comércio. Compare preços, tamanho do lote e frete. A estrada deve passar por cidades amigas ou neutras.~O comprador paga o frete na partida. O valor da mercadoria fica reservado até a descarga. As oficinas não podem usar bens em trânsito.
 Guide: Tenders & credit|Покупатель принимает заявки 12 ходов. Он сравнивает цену, запасы и опыт прошлых сделок. Проверь, хватит ли товара на три поставки с интервалом в 30 ходов.~Заём даёт городу 22 монеты под залог шести единиц древесины. Перед подписанием проверь проценты и даты выплат. Просрочка грозит потерей залога.|L’acheteur reçoit les offres pendant 12 tours. Il compare le prix, les stocks et les échanges passés. Prévoyez trois livraisons à 30 tours d’intervalle.~La ville peut emprunter 22 pièces en donnant six unités de bois en garantie. Vérifiez le taux et les échéances. En cas de défaut, le prêteur peut saisir le bois.|El comprador acepta ofertas durante 12 turnos. Compara precios, existencias y tratos anteriores. Prepara tres entregas separadas por 30 turnos.~La ciudad puede pedir 22 monedas a cambio de una garantía de seis unidades de madera. Revisa los intereses y los plazos. Si no pagas, puedes perder la garantía.|Il compratore accetta offerte per 12 turni. Confronta prezzo, scorte e rapporti precedenti. Prepara tre consegne a distanza di 30 turni.~La città può ottenere 22 monete dando in garanzia sei unità di legna. Controlla interessi e scadenze. Se non paghi rischi di perdere la garanzia.|O comprador recebe propostas por 12 turnos. Compara preços, estoques e negócios anteriores. Planeje três entregas com intervalo de 30 turnos.~A cidade pode pedir 22 moedas emprestadas e dar seis unidades de madeira como garantia. Confira os juros e os vencimentos. A falta de pagamento pode custar a garantia.
 Guide: Mining|Геолог ищет жилы, шахтёр укрепляет выработку и добывает руду. Первый мастер города умеет и то и другое. Чтобы обучить смену, изучи геологию и горное дело, а затем отправь жителя в школу. Разведка первой жилы требует двух единиц древесины и трёх смен.~На добычу у поверхности уйдут две единицы древесины и пять смен. Шахтёр привезёт до трёх единиц руды. Если склад полон, вагонетка будет ждать. Когда жила иссякнет, можно углубить шахту за 12 единиц древесины и 15 монет. Строительство займёт 12 смен.|Le géologue repère les filons. Le mineur consolide la galerie et extrait le minerai. Le premier artisan de la ville connaît les deux métiers. Pour former la relève, étudiez la géologie et l’exploitation minière, puis envoyez un habitant à l’école. La première prospection coûte deux unités de bois et trois périodes de travail.~En surface, deux unités de bois et cinq périodes de travail donnent jusqu’à trois unités de minerai. Si l’entrepôt est plein, le wagonnet attend. Une fois le filon épuisé, creuser un puits coûte 12 unités de bois, 15 pièces et 12 périodes de travail.|El geólogo busca vetas y el minero refuerza la galería y extrae el mineral. El primer artesano de la ciudad domina ambos oficios. Para formar relevos, aprende geología y minería y envía a un habitante a la escuela. La primera prospección requiere dos unidades de madera y tres jornadas.~En superficie, dos unidades de madera y cinco jornadas dan hasta tres unidades de mineral. Si el almacén está lleno, la vagoneta espera. Cuando se agote la veta, excavar un pozo costará 12 unidades de madera, 15 monedas y 12 jornadas.|Il geologo cerca i filoni. Il minatore rinforza la galleria ed estrae il minerale. Il primo artigiano della città conosce entrambi i mestieri. Per formare altri specialisti, studia geologia e arte mineraria, poi manda un abitante a scuola. La prima ricerca richiede due unità di legna e tre turni di lavoro.~In superficie bastano due unità di legna e cinque turni di lavoro per ottenere fino a tre unità di minerale. Se il magazzino è pieno, il carrello aspetta. Esaurito il filone, scavare un pozzo costa 12 unità di legna, 15 monete e 12 turni di lavoro.|O geólogo procura veios. O mineiro reforça a galeria e extrai o minério. O primeiro artesão da cidade conhece os dois ofícios. Para formar novos especialistas, estude geologia e mineração e mande um morador à escola. A primeira prospecção exige duas unidades de madeira e três jornadas.~Na superfície, duas unidades de madeira e cinco jornadas rendem até três unidades de minério. Se o armazém estiver cheio, o carrinho espera. Esgotado o veio, abrir um poço custa 12 unidades de madeira, 15 moedas e 12 jornadas.
@@ -196,6 +305,47 @@ Previous|← Назад|← Précédent|← Anterior|← Indietro|← Voltar
 Next|Дальше →|Suivant →|Siguiente →|Avanti →|Avançar →
 First turns|Первые ходы|Premiers tours|Primeros turnos|Primi turni|Primeiros turnos
 Fleet|Флот|Flotte|Flota|Flotta|Frota
+Water|Вода|Eau|Agua|Acqua|Água
+Hold|Трюм|Cale|Bodega|Stiva|Porão
+Survey ship|Исследовательское судно|Navire scientifique|Buque científico|Nave da ricerca|Navio de pesquisa
+Survey Cutter|Гидрографический катер|Cotre hydrographique|Cúter hidrográfico|Cutter idrografico|Cúter hidrográfico
+Caravel|Каравелла|Caravelle|Carabela|Caravella|Caravela
+Research Brig|Научный бриг|Brick scientifique|Bergantín científico|Brigantino scientifico|Brigue científico
+Expedition Barque|Экспедиционный барк|Trois-mâts barque|Barca de expedición|Barco da spedizione|Barca de expedição
+Polar Schooner|Полярная шхуна|Goélette polaire|Goleta polar|Goletta polare|Escuna polar
+Floating Laboratory|Плавучая лаборатория|Laboratoire flottant|Laboratorio flotante|Laboratorio galleggiante|Laboratório flutuante
+Cartographer|Картограф|Cartographe|Cartógrafo|Cartografo|Cartógrafo
+Naturalist|Натуралист|Naturaliste|Naturalista|Naturalista|Naturalista
+Ship's doctor|Судовой врач|Médecin de bord|Médico de a bordo|Medico di bordo|Médico de bordo
+Ship's carpenter|Судовой плотник|Charpentier de marine|Carpintero de ribera|Carpentiere navale|Carpinteiro naval
+Cartography|Картография|Cartographie|Cartografía|Cartografia|Cartografia
+Astronomy|Астрономия|Astronomie|Astronomía|Astronomia|Astronomia
+Meteorology|Метеорология|Météorologie|Meteorología|Meteorologia|Meteorologia
+Oceanography|Океанография|Océanographie|Oceanografía|Oceanografia|Oceanografia
+Food preservation|Консервация|Conservation des aliments|Conservación de alimentos|Conservazione degli alimenti|Conservação de alimentos
+Shipboard medicine|Морская медицина|Médecine navale|Medicina naval|Medicina navale|Medicina naval
+Facilities|Постройки|Bâtiments|Edificios|Edifici|Edifícios
+Complete|Готово|Terminé|Terminado|Completato|Concluído
+Repair workshop|Ремонтная мастерская|Atelier de réparation|Taller de reparación|Officina di riparazione|Oficina de reparações
+Lighthouse|Маяк|Phare|Faro|Faro|Farol
+Inner harbor|Внутренняя гавань|Bassin intérieur|Dársena interior|Darsena interna|Doca interior
+Chart room|Картографическая|Salle des cartes|Sala de cartas|Sala delle carte|Sala de cartas
+Charts|Морские карты|Cartes marines|Cartas náuticas|Carte nautiche|Cartas náuticas
+Supply depot|Склад снабжения|Dépôt de provisions|Almacén de suministros|Deposito di provviste|Depósito de provisões
+Great shipyard|Большая верфь|Grand chantier naval|Gran astillero|Grande cantiere navale|Grande estaleiro
+Admiralty|Адмиралтейство|Amirauté|Almirantazgo|Ammiragliato|Almirantado
+Move reserves|Переставить суда|Déplacer les navires|Mover reservas|Sposta le riserve|Mover reservas
+Recall expeditions|Отозвать экспедиции|Rappeler les expéditions|Retirar expediciones|Richiama spedizioni|Chamar expedições de volta
+Northern crossing|Северный переход|Traversée du Nord|Travesía del norte|Traversata del nord|Travessia do norte
+Camp|Лагерь|Campement|Campamento|Accampamento|Acampamento
+Custom survey|Свой маршрут|Itinéraire libre|Ruta propia|Rotta libera|Rota própria
+Plot survey|Проложить маршрут|Tracer la route|Trazar ruta|Traccia rotta|Traçar rota
+Launch survey|Выйти в море|Appareiller|Zarpar|Salpa|Zarpar
+Cancel survey|Отмена|Annuler|Cancelar|Annulla|Cancelar
+Follow|Следить|Suivre|Seguir|Segui|Seguir
+Unfollow|Не следить|Ne plus suivre|Dejar de seguir|Non seguire|Deixar de seguir
+Recall|Отозвать|Rappeler|Ordenar regreso|Richiama|Mandar voltar
+Chart routes as a survey captain.|Вести исследовательское судно по маршруту.|Commander un navire scientifique.|Capitanear un buque científico.|Comandare una nave da ricerca.|Comandar um navio de pesquisa.
 Trade|Торговля|Commerce|Comercio|Commercio|Comércio
 Tenders & credit|Торги и кредит|Marchés et crédit|Licitaciones y crédito|Gare e credito|Licitações e crédito
 Mining|Горное дело|Exploitation minière|Minería|Arte mineraria|Mineração

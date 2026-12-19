@@ -63,7 +63,8 @@ All eight regional crafts use staffed local workshops. Independent towns repleni
 - [ ] Compare cash tiers with asset-based eligibility and scaled lot sizes. Check margins including input costs, buyer liquidity (Academy on 814013), missed deliveries and persistent access by poor towns on long runs. Test other privileges and concurrent competing buyers against the matched baseline.
 - [ ] Model overseas extraction, raw inventories and vessels for port orders. Model households beyond pooled wages and firm replacement after insolvency without passive cash refills.
 - [ ] Expand the single rotating tender, itemize miscellaneous account flows, negotiate credit schedules and support intercity lending beyond the two shipwright notes.
-- [ ] Extend northern express charters to physical dock connections, custom sea lanes, port-to-port delivery and persistent merchant fleets.
+- [ ] Integrate external express charters with physical piers and crewed ships. Extend single foreign rowboat orders to standing contracts and more hulls. Extend bounded depot lines to quay endpoints and mixed cargo.
+- [ ] Allow freight pickups along unrelated voyages beyond the current two-island jobs and optional reverse loads. Support combining consignments in a hold.
 
 ## 3. People, professions and education
 
@@ -150,15 +151,17 @@ Deferred. Local guard companies, formation destinations, rations, personal ammun
 
 ### Vessels and underwater exploration
 
-- [ ] Turn the nine vessel profiles into independent craft with locations, boarding, docking, storage, shipyard assembly and per-hull damage instead of shared resident hull state.
-- [ ] Add crews, passengers, cargo holds, operating costs and long voyages. Support strategic diving, underwater work and camp placement orders where appropriate.
-- [ ] Improve steering, inertia, wind, currents and buoyancy. Use vessel-specific footprints while preserving local 2D collision geometry.
+- [ ] Allow site selection and incoming berth choice at multi-pier ports. Route port roads around obstacles and connect them to the road network. Extend single-lot storage and single-cart handling. Reconcile local personal vessels with commissioned hulls.
+- [ ] Extend the captain's fixed diplomatic landing to free-roaming shore parties. Add passenger service, autonomous fleets, custom freight courses and diversion around blocked lanes. Support strategic diving, underwater work and camp placement orders where appropriate.
+- [ ] Add town water supplies, rescue missions and chart trading. Extend decorative marine life and ice with schools, drift, fog and night navigation.
+- [ ] Extend beam and draft checks with vessel traffic, inertia, steering and buoyancy while preserving local 2D collision geometry.
 - [ ] Investigate depth, ballast, pressure and camera presentation beyond the two current layers. Treat any change to the underlying geometry as a separate design decision.
 - [ ] Extend sonar beyond loaded contacts and straight unobstructed rays. Account for terrain availability, acoustic reach, energy and noise. Add wreck exploration and underwater encounters.
 
 ### Terrain, navigation and maps
 
-- [ ] Extend seeded geography beyond predefined coast and lake shapes. Improve climate-specific resource placement, regional settlement distribution and exploration beyond the starting network.
+- [ ] Expand the three northern landmasses beyond fixed landfalls and freshwater paths. Add civilizations, distinct local goods, named discoveries and ships, expedition reports and circumnavigation. Connect sea weather to local conditions.
+- [ ] Bring settlers, tools and materials to surveyed camps by sea. Establish towns with governors and supply routes.
 - [ ] Model soil fertility. Replace abstract management-plot timers with staffed work while preserving exact harvesting and planting targets.
 - [ ] Extend town-level daily risks and seasonal yields to moving weather fronts, visible weather and a day/night cycle. Add persistent wildlife populations, breeding and predator-prey behavior. Explore caves and elevation without silently changing local collision rules.
 - [ ] Design multi-leg travel beyond local movement range. Combine existing road routes and bounded local connectors; surface blocked destinations, unexplored segments, transit rights and route changes.

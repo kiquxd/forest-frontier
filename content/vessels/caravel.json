@@ -1,0 +1,5 @@
+{
+  "number": 11, "id": "caravel", "name": "Caravel",
+  "speed": 1.65, "view": 1450, "length": 84, "width": 25,
+  "prestige": 5, "coins": 45
+}

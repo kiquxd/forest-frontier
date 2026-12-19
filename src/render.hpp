@@ -64,6 +64,43 @@ struct Ui {
   double shortcut_start{};
   bool realm_open{};
   int vessel_preview{};
+  bool port_open{};
+  bool port_works{};
+  bool annex_open{};
+  int annex_index{};
+  int chart_index{};
+  bool freight_offer{};
+  bool freight_board_open{};
+  int freight_index{};
+  int freight_extra{};
+  std::string negotiating;
+  int freight_percent{20};
+  int freight_extension{};
+  int hire_percent{20};
+  int freight_rounds{1};
+  bool backhaul{true};
+  bool line_open{};
+  uint64_t follow_ship{};
+  int survey_city{-1};
+  int survey_berth{};
+  std::vector<Vec> survey_points;
+  int return_good{};
+  int return_amount{};
+  int round_trips{2};
+  int carrier_city{-1};
+  int carrier_target{-1};
+  int carrier_good{1};
+  int carrier_amount{1};
+  int carrier_bid{};
+  bool quay_source{};
+  bool quay_target{};
+  int cart_good{};
+  int cart_amount{1};
+  int berth_city{-1};
+  int berth{};
+  int sea_target{-3};
+  int sea_good{};
+  int sea_quantity{1};
   int realm_city{-1};
   bool roster_folded{};
   bool work_picker{};
@@ -225,7 +262,8 @@ struct Ui {
   int resident_weapon{};
   int resident_outfit{};
   bool RouteEditing() const {
-    return road_edit || resident_route_npc >= 0 || planting_good >= 0;
+    return survey_city >= 0 || road_edit || resident_route_npc >= 0 ||
+           planting_good >= 0;
   }
   bool Blocked() const {
     return !discovered_towns.empty() || settings_open || map_journal ||
@@ -243,6 +281,8 @@ class Renderer {
  public:
   Renderer();
   ~Renderer();
+  void FleetPreview(const Save& save, bool profiles, float time, bool science);
+  void SubmarinePreview(float time);
   size_t DrawWorld(const World& world, const Save& save, const Gameplay& game,
                    const Camera2D& camera, double time, float alpha,
                    const Resource* highlighted, float gathering = 0);
@@ -382,6 +422,7 @@ class Renderer {
     int freight{-1};
     const Building* building{};
     int claim{-1};
+    bool shoreline_tree{};
   };
   std::vector<Item> items_;
   struct GroundDetail {
@@ -397,7 +438,7 @@ class Renderer {
               bool flip = false) const;
   bool Visible(Vec position, const Camera2D& c, float margin = 180) const;
   void Vehicle(const Save& save, int type, Vec facing, bool moving,
-               Vec position, double time) const;
+               Vec position, double time, bool crewed = true) const;
   struct MapCache {
     Texture2D texture{};
     int pixels{256};

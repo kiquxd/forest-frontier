@@ -19,7 +19,75 @@ The town header shows the current turn and occupied housing. In **People**, each
 
 ### Fleet
 
-**Realm → Fleet** shows side profiles of all nine vessels. Issue a vessel from the warehouse, complete its skill and technology branches and select it while on land. Pick open water and choose **Sail here**. Each straight course stays in the active area, spans at most 900 units and cannot cross a bridge or island. Launch or **Land here** within 96 units of shore. Speed and sight depend on the vessel. A submarine on the surface with sonar, Crystallurgy, sufficient hull and air can **Order sonar survey** in Fleet to map unobstructed underwater contacts next turn.
+**Island diplomacy.** In **Port & voyages**, select a non-survey ship and cycle to **Uncharted island**. This sends a delegation without trade cargo. Approaching the island reveals its name. The ship docks, the captain goes ashore and the crew waits for your decision. Open the departure town's port panel to see local goods, trust and treaty status.
+
+Learn Diplomacy before negotiating. End a war with a truce (25 gold). A gift costs 20 gold and raises trust by 15. Form an alliance at 30 trust for 10 gold. At 70 trust, choose **Union** while the captain is ashore and pay 40 gold into the town treasury. Its living residents, buildings, existing stocks and port become part of your state. Choose **Sail home** to bring the crew back, with or without a deal. A joined port becomes a freight destination.
+
+**Realm → Fleet → Port & voyages** manages the selected resident's home port. Learn Seamanship, build a local shipyard and have a shipwright report there. **Build pier** takes four turns, 20 wood and 8 stone. The depot needs a clear northern approach to the coast within 3,900 units. Inland towns can supply a coastal town by road.
+
+Use **+** beside the town name to select the next pier, then **Build pier**. A town can support up to three piers if there is enough open coast. Finish each pier before building the next. The numbers switch between them. Visiting ships and incoming freight use pier 1, so check that it is open before sending supplies.
+
+Build a surface hull through **Production**. Select an empty pier, choose a profile with the arrows, then **Commission**. This takes one warehouse copy and two shipwright turns. Each hull returns to its own pier. To sail two ships at once, report two captains and any required sailors to the yard. They draw from the same warehouse, but each voyage reserves its own cargo, provisions and crew. The separate personal sailing controls below use issued equipment.
+
+**Port works.** Select a numbered pier and open **Port works**. Finish each upgrade before starting the next. The ship and cart must be idle. A shipwright at the local yard spends the materials shown when you place the order. The existing ship keeps its identity, voyages and wear.
+
+1. **Port road** (2 turns): 6 wood and 4 stone plus 1 stone per 300 units of approach, rounded up. Crews and consignments cover 540 units per turn instead of 360 on the direct depot link.
+2. **Quay warehouse** (3 turns): 18 wood and 8 stone. Store one resource, up to 20 weighted spaces, separately from town supplies.
+3. **Cargo crane** (3 turns): 12 wood, 4 stone and 3 iron. Capacity rises to 60 spaces. Unloading a ship into the shed takes one turn instead of two.
+4. **Dry dock** (4 turns): 24 wood, 16 stone and 6 iron. **Lay up ship** moves the current ship into reserve. Commission a replacement on the empty berth or **Launch reserve**. **Swap ships** exchanges both hulls. Each move takes one shipwright turn. A wreck destroys neither the reserve nor stored goods.
+
+**Dockworkers.** Learn Seamanship, study Dockworker at a school and report to the shipyard. In **Port works**, select the resource and quantity, then **To pier**. A worker collects the cart at the town depot, delivers the lot and returns to the yard. **To town** retrieves the entire lot. Goods in a shed do not feed residents or supply workshops until delivered. A full depot keeps the loaded cart waiting.
+
+**Freight endpoints.** In **Voyages**, choose an owned port and toggle **From town / From pier** and **To town / To pier** where available. Fish for the passage always comes from town. Landing at the first pier's warehouse lets the ship leave before a dockworker takes the cargo inland. If that warehouse is busy, closed, full or holds a different resource on arrival, the ship brings the consignment home.
+
+**Hire carrier.** Learn Trading and visit a peaceful foreign port with a shipwright trained as a captain. Select your pier, then **Hire carrier**. Cycle the ruler and destination. **Import to** buys goods from the carrier at the quoted price. **Ship to** sends a lot already stored on your pier to another town you own. The shed stays reserved until delivery or the return of a rejected load.
+
+Adjust the quantity and freight fee, then choose **Propose**. The total includes the goods, if any. The ruler considers distance, weight, alliance and the cost of starting a fleet. A low bid spends nothing. The foreign town supplies provisions and builds its first ten-space rowboat from its own materials. It reuses that ship on later orders. Check the carrier panel for the captain, ship, progress and escrow.
+
+**Frozen funds.** The buyer funds the full order when signing. Neither party can spend the frozen money. The shipyard, an empty crossing and loading do not trigger payment. On the first movement with cargo the seller receives the goods price and the carrier receives the agreed advance. Choose **Advance** when hiring. The percentage applies only to freight, rounded to whole coins with at least one coin left for delivery.
+
+The destination depot releases the entire remaining fee, even for late delivery. Each leg settles separately. A wreck releases only the still-frozen funds to their buyers. The buyer loses any goods already purchased and the advance. The carrier risks the ship and crew but owes no compensation. There is no cargo bond. These rules apply in both directions.
+
+**Earn freight fees.** Learn Trading and visit two island ports belonging to different foreign rulers. Keep both at peace. In your home port select a ship and open **Jobs**. Every 20 turns buyers can post offers for resources that another port has in greater supply. Protected stocks, export bans and small treasuries can leave the board empty. The turn report announces new offers.
+
+The arrow runs from seller to buyer. Each row gives the load, your fee and the delivery time from pickup. Toggle the second row to include a paid return load when available. Choose **Negotiate** to ask for a higher outward fee, change the advance or request extra turns on both legs. **Counteroffer** submits these terms. A refusal leaves the offer open. **Decline** removes it. The displayed totals combine the selected legs before fish, wear and possible losses.
+
+Select 1–5 rounds. Your ship sails from home to the seller, then to the buyer, back past the seller and home. Each round is funded separately. If stocks or access fail before pickup, outstanding funds are released. Loads already collected may complete delivery even if relations change. **Finish trip** cancels future rounds. Repeats require 60% hull, crew, provisions and funded markets.
+
+On time: +1 rating. Late: −2 rating. Lost cargo: −3 rating. Rating ranges from −10 to +10 and affects the number of offers, fees and negotiating room. The default advance is 20%. A higher rating can unlock advances up to 80%.
+
+**Merchant lines.** With Trading, select another owned port and use town depots at both ends. Set the outward load, choose **Line**, then select return goods (zero for an empty return) and 1–10 round trips. **Finish trip** cancels future departures. Each departure checks cargo, fish and reserves again. The captain sails back empty if the return load is unavailable. Low hull integrity, missing crew, a closed pier or insufficient supplies can stop the line.
+
+**Fit hold +50%** in a dry dock requires Trading, 12 wood, 2 iron and two shipwright turns. Extra spaces round down. The fit follows the ship into reserve and can increase the crew requirement.
+
+Study **Captain** and **Sailor** at a school after learning Seamanship. Report the captain to the shipyard. Holds of 20 or more also need a different resident qualified as a sailor. Crew are committed until they return. A shipwright can also learn to sail but cannot cover both duties at once.
+
+For freight, choose another owned port, cycle the resource and use minus/plus to set the quantity. Stone, iron, copper and steel each use two spaces. **Set sail** reserves the cargo and fish for the round trip. Loading, crossing, unloading and return take turns. If the destination changes hands or fills up, the crew brings the cargo back. The atlas marks piers in gold, ships in turquoise and wrecks with a red cross.
+
+**Follow** selects the captain and tracks the ship. **Run** shows distance sailed against the current sailing turn's allowance. A half-full hold reduces distance by 5%, a full one by 10%. Wind, current and storms also affect the allowance. Ships stop during planning and at each port call or survey station.
+
+**Research voyages.** Research Navigation school and teach the same resident Captain and Navigator. Build a dedicated hull in Production, then commission the warehouse copy at an empty pier. A gold pennant marks a research ship. Ordinary and merchant hulls cannot become research ships. The research fleet takes neither freight nor delegations.
+
+Report the crew to the local yard. The Survey Cutter needs only its captain. The Caravel (Astronomy) adds a Sailor. The other four need both residents and a third specialist:
+
+- Research Brig: Cartography and a Cartographer.
+- Expedition Barque: Food preservation and a Ship's doctor.
+- Polar Schooner: Meteorology and a Ship's carpenter.
+- Floating Laboratory: Oceanography and a Naturalist.
+
+Complete the entire research branch. Prestige 6 and above also requires Shipbuilding. Cartography extends chart coverage, Meteorology reduces storm damage, Food preservation stretches fish from six to eight sailing turns, Shipboard medicine limits shortage damage and Oceanography adds currents to soundings.
+
+Choose a sector and **Set sail**, or **Plot survey** to mark one to six stations in northern waters. Click or move the cursor with arrows and press Enter. Backspace removes the last point. Tab to **Launch survey** to check the course and commit supplies. The ship follows navigable water between stations and records soundings in history. **Recall** retraces the route from the current position.
+
+Tanks hold 300 sailing turns of fresh water, or 480 on the Expedition Barque. At half a tank or one fish remaining, the captain turns home early. Running dry damages the hull. A shipwright captain or the Polar Schooner crew can use one spare wood per sailing turn at or below 50% hull to restore ten points. Unused wood and fish return to the depot.
+
+**Northern crossings.** With Astronomy, choose a crossing on any research ship except the Cutter. The first landing reserves two extra wood for camp. The captain earns renown and a place in History. Building camp uses both wood and one fish. If supplies permit, the captain and any specialist take three more fish and walk inland, then retrace their steps. Gold triangles mark camps and blue dots mark fresh water. The crew returns home; camps have no permanent residents.
+
+**Facilities.** After Dry dock and Navigation school, open Port works → Facilities. Build in any order. The Repair workshop fixes a reserve in two turns, even while the active ship sails. The Inner harbor holds another ship; Move reserves swaps the two stored slots in one turn. The Lighthouse shelters ships within 900 units from storms. The Supply depot raises spare wood from two to four. The Admiralty recalls outbound state surveys. With Cartography, the Chart room keeps up to 64 stations from returning expeditions. With Shipbuilding, the Great shipyard commissions hulls of 20 spaces or more in one turn.
+
+The five survey sectors run west to east beyond the northern sea. Ships chart nearby water and coastline, then return. Light green shallows are only one metre deep. The route accounts for draft and beam. Wind and currents change speed; storms damage the hull. A skilled captain reduces storm damage. Running out of provisions also damages the ship. A wreck takes the crew and remaining cargo with it. A hull below 30% cannot leave port. **Repair** takes two shipwright turns (one with a dry dock) and one wood per ten missing hull points, rounded up.
+
+**Realm → Fleet** shows nine personal vessels and six research ships. For personal sailing, issue a vessel from the warehouse, complete its skill and technology branches and select it while on land. Pick open water and choose **Sail here**. Each straight course stays in the active area, spans at most 900 units and cannot cross a bridge or island. Launch or **Land here** within 96 units of shore. Speed and sight depend on the vessel. A submarine on the surface with sonar, Crystallurgy, sufficient hull and air can **Order sonar survey** in Fleet to map unobstructed underwater contacts next turn.
 
 **Hold and strike** assigns a visible target to an idle guard and up to three eligible idle guards from the same town within 240 units. Each needs a clear shot or melee reach. They hold position instead of chasing. **Siege volley** targets a hostile town guard and requires Engineering and at least two archers. Each prepares for three simulation seconds, then spends two personal rounds for a projectile dealing triple damage. The town still requires both defenders defeated and a resident at the hall.
 

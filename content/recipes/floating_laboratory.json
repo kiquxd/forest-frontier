@@ -1,0 +1,6 @@
+{
+  "id": "vessel_floating_laboratory", "name": "Floating Laboratory",
+  "cost": {"0": 125, "3": 42, "8": 12, "10": 15},
+  "result": "vessel:floating_laboratory", "technology": "oceanography",
+  "effect": "Deep-draft research platform with the broadest observation range. Requires Shipbuilding."
+}

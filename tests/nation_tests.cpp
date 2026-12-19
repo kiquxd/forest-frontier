@@ -573,6 +573,20 @@ int main(int argc, char** argv) {
       frontier::FinishLessons(resumed);
       Check(frontier::Proficiency(*pupil, "mining") == 1,
             "Separate Miner graduation");
+      resumed.skills.insert({"fishing", "sailing"});
+      resumed.skills.erase("gathering");
+      Check(!frontier::Study(resumed, second, school->id, "docker").ok,
+            "Dockworker bypassed Seamanship prerequisites");
+      resumed.skills.insert("gathering");
+      Check(frontier::Study(resumed, second, school->id, "docker").ok,
+            "Dockworker course missing");
+      frontier::FinishLessons(resumed);
+      frontier::WriteSave(folder / "docker.json", resumed);
+      auto port_school = frontier::LoadSave(folder / "docker.json");
+      frontier::FinishLessons(port_school);
+      Check(frontier::Proficiency(*frontier::GetCitizen(port_school, second),
+                                  "docker") == 1,
+            "Lost port training on reload");
     }
     Check(!frontier::Research(academy, 0).ok &&
               frontier::Study(academy, second, school->id).ok,

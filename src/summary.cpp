@@ -228,7 +228,10 @@ std::vector<ProgressCard> ProgressCards(const Save& save) {
                    5,
                    save.technologies.contains("civic_charter"),
                    false});
-  const int research_rows[] = {1, 2, 0, 3, 4, 5, 1};
+  constexpr std::array<int, 13> kResearchRows = {1, 2, 0, 3, 4, 5, 1,
+                                                 2, 2, 2, 4, 4, 3};
+  constexpr std::array<int, 13> kResearchColumns = {3, 3, 3, 3, 4, 3, 4,
+                                                    6, 7, 8, 6, 7, 9};
   for (int i = 0; i < static_cast<int>(ResearchNodes().size()); i++) {
     const auto& n = ResearchNodes()[i];
     std::vector<std::string> parents{n.prerequisite};
@@ -236,13 +239,11 @@ std::vector<ProgressCard> ProgressCards(const Save& save) {
       parents.push_back(n.second_prerequisite);
     }
     bool ready = ResearchReady(save, n);
-    cards.push_back(
-        {n.id, n.name, "tech_" + n.id,
-         ResearchRequirements(save, n) +
-             ". Research from this tree when ready.",
-         parents,
-         (n.id == "guild_charter" || n.id == "citizen_engineering") ? 4 : 3,
-         research_rows[i], save.technologies.contains(n.id), ready});
+    cards.push_back({n.id, n.name, "tech_" + n.id,
+                     ResearchRequirements(save, n) +
+                         ". Research from this tree when ready.",
+                     parents, kResearchColumns.at(i), kResearchRows.at(i),
+                     save.technologies.contains(n.id), ready});
   }
   // Leave the guild, engineering school and hospitals beside their branches.
   constexpr std::array<int, 3> kRegionalRows = {0, 2, 3};

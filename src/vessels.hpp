@@ -22,6 +22,7 @@ const VesselDef& Vessel(const std::string& id);
 bool OwnsVessel(const Save& save, int number);
 bool OwnsVessel(const Citizen& resident, int number);
 bool OpenWater(const Save& save, Vec position);
+std::string VesselDesignRequirement(const Save& save, int number);
 std::string VesselRequirement(const Save& save, const Citizen& resident,
                               int number);
 // A single local crossing. Land is allowed only at launch or landing.

@@ -1,0 +1,6 @@
+{
+  "id": "vessel_caravel", "name": "Caravel",
+  "cost": {"0": 55, "3": 24, "6": 6},
+  "result": "vessel:caravel", "technology": "astronomy",
+  "effect": "Fast two-masted explorer with shallow draft. Requires a navigator captain and a sailor."
+}

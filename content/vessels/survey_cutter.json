@@ -1,0 +1,5 @@
+{
+  "number": 10, "id": "survey_cutter", "name": "Survey Cutter",
+  "speed": 1.15, "view": 1200, "length": 68, "width": 22,
+  "prestige": 3, "coins": 15
+}

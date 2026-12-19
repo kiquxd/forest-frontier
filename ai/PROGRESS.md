@@ -1,4 +1,38 @@
+# 2026-12-20 — Pier rendering
+
+The expanded apron now grows with the installed facilities. Pier structures draw back to front by projected base position after the decking. Timber piles, diagonal braces and contact shadows support the apron and lighthouse platform. Smaller shoreline trees draw in front of the deck without clipping their crowns. Checked the two-pier `port-works` capture with all seven facilities installed.
+
+# 2026-12-20 — Northern crossings
+
+Six research hulls have individual production recipes, science prerequisites and yard crew checks. Dry docks offer seven independently built facilities. Three northern crossings support first landfall, camp supplies, inland freshwater surveys and reboarding. The map shows camps and water. Marine wildlife, ice, wreck debris and rain are visual details. Tests cover six production queues, missing staff and materials, specialist return and loss, reserve work, three landfalls and mid-expedition saves.
+
+# 2026-12-20 — Rowing
+
+World and catalogue oars share a tapered, two-tone blade with a painted tip. In the world, handles pivot about the gunwales with the rower's hands, and the recovery stroke lifts the blades. The survey pennant sits at the stern.
+
+# 2026-12-20 — Surface expeditions
+
+Added subturn sailing, follow camera, weighted load penalty, Navigator lessons, northern station plotting, soundings, recall, water reserves and limited repairs. The six shipping fixtures now finish eight paid rounds for 264 gross gold. In the separate hired import on 12233 the ship sinks after departure; the test checks lost cargo and the actual buyer debit.
+
+# 2026-12-20 — Merchant shipping
+
+`Fleet → Jobs` receives foreign freight offers, including a reverse load where markets permit. `Negotiate` edits fees, advance and time. Buyers freeze payment for each round; loaded departure and delivery settle it in two stages. Carrier bonds were removed. `freight-job`, `freight-job-terms` and `freight-job-signed` exercise the hidden UI. Six seeded two-way fixtures completed 10 rounds for 328 gross gold. Two stopped after one round due to hull condition; one empty ship sank after both paid rounds. Separate one-way tests run FinishTurnEconomy. These figures are not net profits.
+
+Added foreign freight bids, delivered imports, escrow and physical pickup, merchant refits and bounded two-way lines. Six shipping seeds cover rejection, wartime return, wreck, payment, hull reuse, reserve checks and early line termination across reload. Hidden English panels: `carrier`, `carrier-signed`, `merchant-line`.
+
 # 2026-12-19 — State strategy
+
+`Port works` now upgrades an existing pier in four stages. Added Dockworker training, depot cart trips, explicit pier freight endpoints, one reserve ship and one-turn dry dock repairs. `--panel-smoke port-works` shows both a basic and a fully improved pier. The upgraded `--shipping-stress` fixture moved 45,965 stone into destination depots over six seeds × 40,000 turns, counting both carts, both sheds and cargo on every turn. Five economic controls matched the multi-berth baseline byte for byte.
+
+Numbered pier controls and **+** support up to three independently commissioned ships per coastal town. `--panel-smoke berths` switches to a visiting delegation at the second berth. `exchange_tests --shipping-stress` also runs two concurrent freighters for 40,000 turns per seed after reloading their simultaneous reservations. This is a prefunded conservation fixture, not a profit forecast.
+
+The submarine now uses a shared depth-tested hull in the catalogue and world, with an observation dome, saddle tanks, rudders, rotating propeller and retractable periscope. `--panel-smoke submarine` shows the profile and three projected views. Collision and navigation remain 2D.
+
+All nine Fleet profiles and world hulls share model-specific paint. Updated planking, rigging, canvas, reed bundles, skiff equipment, submarine seams, wakes and the seated pilot. Uncrewed commissioned hulls no longer show an oarsman. Hidden `fleet` and `fleet-map` contact sheets use the actual renderers. Use English settings for screenshots.
+
+Island visits now persist through landing, negotiations and boarding. `--panel-smoke island` shows the delegation and `--panel-smoke island-union` signs through the port UI. Six seeded shipping fixtures check landing and reloading, refusal of remote union, diplomatic payments, transferred population and stores, return, first freight and a subsequent city economy close.
+
+Added surface shipping through Realm → Fleet → Port & voyages, two school courses, eight commissionable profiles, pier and refit work, five island survey sectors, chart markers and saved wrecks. `exchange_tests --shipping-stress` runs isolated repeated deliveries from Pineford to Saltwater Wharf with pre-funded stocks. Across six seeds at 40,000 turns each: 40,950 stone delivered, 8,186 round trips finished, no cargo or money drift. This checks logistics, not autonomous profitability.
 
 Redesigned founding, save selection, preferences, key bindings and resident chat. The archive uses a trait banner for unexplored worlds and keeps the full summary on F2. Language, Video, Interface, Audio and Controls share draft settings in the lobby and pause menu. The hidden `settings-flow` scenario changes three categories, selects State bindings, cancels capture and checks the unsaved draft. Resident chat uses the current town's landscape, roster portrait, parchment transcript and a busy indicator. Live replies still depend on the local model.
 

@@ -13,6 +13,7 @@ const Citizen* Artisan(const Save& save, const Facility& site,
                        const Recipe& recipe);
 Action ReportToWork(const World& world, Save& save, int npc, uint64_t site);
 bool FieldCourse(const std::string& kind);
+std::string CourseBranch(const std::string& kind);
 Action Study(Save& save, int npc, uint64_t site,
              const std::string& course = {});
 void FinishLessons(Save& save);

@@ -1,0 +1,6 @@
+{
+  "id": "vessel_polar_schooner", "name": "Polar Schooner",
+  "cost": {"0": 90, "3": 36, "6": 18, "10": 8},
+  "result": "vessel:polar_schooner", "technology": "meteorology",
+  "effect": "Reinforced northern survey hull. Requires Shipbuilding."
+}

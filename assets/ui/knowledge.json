@@ -33,5 +33,11 @@
   "apprenticeship",
   "militia",
   "citizen_engineering",
-  "fortification"
+  "fortification",
+  "cartography",
+  "astronomy",
+  "meteorology",
+  "preservation",
+  "marine_medicine",
+  "oceanography"
 ]

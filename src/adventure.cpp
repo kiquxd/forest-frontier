@@ -409,7 +409,23 @@ const std::vector<ProgressNode>& ResearchNodes() {
        "civic_charter", "diplomacy"},
       {"guild_charter", "Guild charter",
        "Unlock guild knowledge and prestigious vessel plans", 35, 4, 6, 2, 1, 1,
-       20, 2, "apprenticeship"}};
+       20, 2, "apprenticeship"},
+      {"cartography", "Cartography",
+       "Chart more coastline and build research brigs", 30, 4, 5, 1, 0, 1, 0, 1,
+       "navigation_school"},
+      {"astronomy", "Astronomy", "Build fast ocean-going caravels", 35, 4, 5, 1,
+       0, 1, 0, 1, "cartography"},
+      {"meteorology", "Meteorology", "Reduce storm damage on survey voyages",
+       45, 5, 6, 1, 0, 1, 0, 1, "astronomy"},
+      {"preservation", "Food preservation",
+       "Stretch expedition rations and build barques", 35, 4, 5, 1, 0, 1, 0, 1,
+       "navigation_school"},
+      {"marine_medicine", "Shipboard medicine",
+       "Reduce damage when expeditions run out of supplies", 40, 5, 6, 1, 0, 1,
+       0, 1, "preservation"},
+      {"oceanography", "Oceanography",
+       "Build floating laboratories and record currents", 60, 6, 7, 1, 0, 1, 0,
+       1, "meteorology", "marine_medicine"}};
   return kNodes;
 }
 namespace {
@@ -486,7 +502,10 @@ std::string ResearchRequirements(const Save& save, const ProgressNode& n,
                 ? SkillName(n.prerequisite)
                 : TechnologyName(n.prerequisite));
   if (!n.second_prerequisite.empty()) {
-    out << " + " << tr(SkillName(n.second_prerequisite));
+    out << " + "
+        << tr(std::string(TechnologyName(n.second_prerequisite)).empty()
+                  ? SkillName(n.second_prerequisite)
+                  : TechnologyName(n.second_prerequisite));
   }
   if (!FacilityAccess(
           save, save.strategy_mode ? save.home_city : CityAt(save, save.player),

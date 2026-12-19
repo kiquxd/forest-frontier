@@ -12,6 +12,7 @@
 #include "atlas_notes.hpp"
 #include "careers.hpp"
 #include "freight.hpp"
+#include "maritime.hpp"
 #include "nation.hpp"
 #include "politics.hpp"
 #include "progress.hpp"
@@ -448,6 +449,9 @@ Action Craft(Save& save, int recipe) {
   int vessel_coins = 0;
   if (r.result.starts_with("vessel:")) {
     const auto v = Vessel(r.result.substr(7));
+    if (SurveyHull(v.number)) {
+      return {false, "Build research vessels in Production"};
+    }
     if (save.vessels.contains(v.id)) {
       return {false, "You already own this vessel"};
     }
@@ -880,6 +884,11 @@ Action Diplomacy(Save& save, int city, int action) {
     return {true, "Alliance formed. Complete orders to build trust."};
   }
   if (action == 4) {
+    if (save.strategy_mode && IslandTown(city) &&
+        (save.turn_steps || !IslandDelegation(save, city))) {
+      return {false,
+              "Send a captain to the island port before signing a union"};
+    }
     if (r.treaty != Treaty::kAlliance || r.opinion < 70 || save.coins < 40) {
       return {false, "Requires alliance, trust 70 and 40 coins"};
     }

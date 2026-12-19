@@ -10,6 +10,7 @@
 #include "conditions.hpp"
 #include "freight.hpp"
 #include "geometry.hpp"
+#include "maritime.hpp"
 #include "nation.hpp"
 #include "progress.hpp"
 #include "sea_trade.hpp"
@@ -101,6 +102,9 @@ int VeinSize(const Save& s, int city, int good) {
                  (Hash(s.seed + city * 3791 + good * 7919 + 8883) >> 8) % 13);
 }
 bool Available(const Save& s, int city, const Citizen& worker) {
+  if (SeaDuty(s, worker.npc)) {
+    return false;
+  }
   if (worker.city != city || worker.state != "active" || worker.health <= 0 ||
       worker.underwater || worker.order.kind != "idle" || worker.lessons ||
       worker.job == "guard" || SurfaceCityAt(s, worker.position) != city ||
@@ -1117,7 +1121,8 @@ bool MineOccupied(const Save& save, Vec point, float clearance) {
   return false;
 }
 bool MineTravel(const Save& save, const Citizen& worker) {
-  return worker.state == "active" && worker.order.kind == "idle" &&
+  return !SeaDuty(save, worker.npc) && worker.state == "active" &&
+         worker.order.kind == "idle" &&
          FieldWorker(save, worker.city, worker.npc) &&
          !save.exchange.accounts[worker.city].deposit.scrap;
 }
@@ -1190,6 +1195,9 @@ void TickMiner(const World& world, Save& s, Citizen& worker, float dt) {
   }
 }
 bool FieldWorker(const Save& save, int city, int npc) {
+  if (SeaDuty(save, npc)) {
+    return true;
+  }
   return city >= 0 && city < static_cast<int>(save.exchange.accounts.size()) &&
          npc >= 0 && save.exchange.accounts[city].deposit.worker == npc;
 }

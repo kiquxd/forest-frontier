@@ -1,0 +1,6 @@
+{
+  "id": "vessel_expedition_barque", "name": "Expedition Barque",
+  "cost": {"0": 105, "3": 45, "6": 14, "10": 6},
+  "result": "vessel:expedition_barque", "technology": "preservation",
+  "effect": "Three-masted explorer with extended water reserves. Requires Shipbuilding."
+}
