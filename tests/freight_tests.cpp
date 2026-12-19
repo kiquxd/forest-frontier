@@ -11,7 +11,10 @@
 #include "adventure.hpp"
 #include "freight.hpp"
 #include "nation.hpp"
+#include "obsolete_save.hpp"
+#include "politics.hpp"
 #include "settlement_system.hpp"
+#include "strategy.hpp"
 
 namespace {
 void Check(bool ok, const char* message) {
@@ -122,6 +125,160 @@ int main(int argc, char** argv) {
               frontier::MoneySupply(save) == money,
           "Building one counted cart consumes materials without minting coins");
     auto ready = save;
+    auto merchant = initial;
+    merchant.owners[1] = 2;
+    auto buyer = merchant;
+    buyer.strategy_mode = true;
+    buyer.stocks[0][3] = 0;
+    auto rules = buyer.cabinets[0].rules;
+    rules.targets[3] = 5;
+    Check(frontier::SetDirectives(buyer, 0, rules).ok &&
+              frontier::DecideTown(buyer, 0, frontier::CivicPlan::kBalanced).ok,
+          "Approve road purchase");
+    const auto purchase = buyer.cabinets[0].approved_terms.order;
+    Check(purchase.supplier == 1 && purchase.price > 0 &&
+              purchase.price <= 20 && purchase.quantity > 0,
+          "Only affordable local offers qualify");
+    buyer.roads.clear();
+    Check(!frontier::BeginStrategyTurn(buyer).ok &&
+              buyer.coins == merchant.coins && buyer.freight_carts.empty(),
+          "Lost road reopens plan without charging");
+    buyer.roads = merchant.roads;
+    frontier::ApproveTowns(buyer, false);
+    Check(frontier::BeginStrategyTurn(
+              buyer, nullptr,
+              [](const auto&, int) {
+                return frontier::DayConditions{frontier::Hazard::kFlood, true};
+              }).ok &&
+              buyer.freight_carts.size() == 1 && buyer.stocks[0][3] == 0 &&
+              buyer.coins == merchant.coins - purchase.price &&
+              frontier::MoneySupply(buyer) == money,
+          "Municipal purchase uses physical cargo and escrow");
+    const auto departure = buyer.freight_carts.front().position;
+    Run(world, buyer, 300);
+    Check(frontier::Length(buyer.freight_carts.front().position - departure) ==
+                  0 &&
+              buyer.freight_carts.front().payment == purchase.price &&
+              buyer.freight_carts.front().quantity == purchase.quantity,
+          "Flood suspends freight without losing cargo or releasing payment");
+    buyer.cabinets[0].day = buyer.cabinets[1].day = {};
+    Run(world, buyer, 650);
+    Check(buyer.stocks[0][3] == purchase.quantity &&
+              buyer.freight_carts.front().payment == 0 &&
+              frontier::MoneySupply(buyer) == money,
+          "Freight unloads exactly once after the road dries");
+    auto supply = merchant;
+    supply.owners[0] = 1;
+    supply.strategy_mode = true;
+    supply.turn = 4;
+    supply.city_opinions[1][0] = 50;
+    supply.stocks[1][3] = 0;
+    supply.city_products[1]["specialty:village"] = 0;
+    std::erase_if(supply.city_tasks, [](const auto& task) {
+      return task.city == 1 && task.good == 3 && !task.accepted;
+    });
+    frontier::PlanIndependentWorkshops(supply);
+    frontier::PlanIndependentWorkshops(supply);
+    Check(
+        supply.freight_carts.size() == 1 &&
+            supply.freight_carts.front().good == 3 &&
+            supply.stocks[0][3] == 98 && supply.stocks[1][3] == 0 &&
+            !frontier::InspectLocalCraft(supply, 1).job,
+        "Two independent towns reserve one wagon for missing workshop inputs");
+    supply.relations[0].treaty = frontier::Treaty::kWar;
+    Run(world, supply, 650);
+    Check(supply.freight_carts.front().payment > 0 && supply.stocks[1][3] == 0,
+          "Blocked foreign inputs cannot reach the workshop");
+    supply.relations[0].treaty = frontier::Treaty::kPeace;
+    Run(world, supply, 650);
+    frontier::PlanIndependentWorkshops(supply);
+    Check(frontier::InspectLocalCraft(supply, 1).job &&
+              supply.stocks[1][3] == 0 && supply.stocks[1][0] == 96 &&
+              frontier::MoneySupply(supply) == money,
+          "Only unloaded materials can be reserved by the local artisan");
+    auto pieces = merchant;
+    const std::string item = "specialty:village";
+    auto gallery = pieces;
+    Check(frontier::ExhibitSpecialty(gallery, 0, item, true).ok &&
+              !frontier::ExhibitSpecialty(gallery, 0, item, true).ok &&
+              gallery.city_products[0].at(item) == 0 &&
+              !frontier::IsFreightProduct("exhibit:" + item),
+          "Public display reserves a single real piece");
+    const auto gallery_path = directory / "exhibit.json";
+    frontier::WriteSave(gallery_path, gallery);
+    gallery = frontier::LoadSave(gallery_path);
+    Check(frontier::ExhibitSpecialty(gallery, 0, item, false).ok &&
+              !frontier::ExhibitSpecialty(gallery, 0, item, false).ok &&
+              gallery.city_products[0].at(item) == 1,
+          "Taking down a saved exhibit returns exactly one piece");
+    const int ask = frontier::SpecialtyPrice(pieces, 1, item, true);
+    const int original = pieces.treasury[1];
+    Check(ask > 0 && frontier::TradeSpecialty(pieces, 0, 1, item, true).ok &&
+              !frontier::TradeSpecialty(pieces, 0, 1, item, true).ok &&
+              pieces.city_products[1].at(item) == 0 &&
+              pieces.city_products[0].at(item) == 1 &&
+              pieces.treasury[1] == original &&
+              frontier::MoneySupply(pieces) == money,
+          "Only one inherited piece can be loaded; money stays in escrow");
+    const auto piece_path = directory / "regional.json";
+    frontier::WriteSave(piece_path, pieces);
+    pieces = frontier::LoadSave(piece_path);
+    pieces.relations[1].treaty = frontier::Treaty::kWar;
+    Run(world, pieces, 650);
+    Check(pieces.city_products[0].at(item) == 1 &&
+              pieces.freight_carts.front().payment == ask &&
+              pieces.freight_carts.front().product == item,
+          "Blocked roads retain the exact piece and escrow");
+    pieces.relations[1].treaty = frontier::Treaty::kPeace;
+    Run(world, pieces, 650);
+    const int bid = frontier::SpecialtyPrice(pieces, 1, item, false);
+    const int town_cash = pieces.treasury[0];
+    Check(pieces.city_products[0].at(item) == 2 &&
+              pieces.treasury[1] == original + ask && bid > 0 && bid < ask &&
+              frontier::TradeSpecialty(pieces, 0, 1, item, false).ok &&
+              !frontier::TradeSpecialty(pieces, 0, 1, item, false).ok &&
+              pieces.treasury[0] == town_cash,
+          "Inbound supply covers demand without duplicate sales or profitable "
+          "buyback");
+    Run(world, pieces, 650);
+    Check(pieces.treasury[0] == town_cash + bid &&
+              pieces.city_products[1].at(item) == 1 &&
+              frontier::MoneySupply(pieces) == money,
+          "Sale pays the town once at arrival");
+    auto relief = merchant;
+    relief.stocks[0][2] = relief.stocks[0][4] = 0;
+    relief.relations[1].treaty = frontier::Treaty::kAlliance;
+    frontier::FinishPolitics(relief);
+    const auto offer = std::find_if(
+        relief.dispatches.begin(), relief.dispatches.end(),
+        [](const auto& d) { return d.city == 1 && d.kind == "supplies"; });
+    Check(offer != relief.dispatches.end() && offer->price == 8,
+          "Ally responds to hunger with discounted food");
+    const auto letter = offer->id;
+    Check(frontier::AnswerDispatch(relief, letter, "accept").ok &&
+              !frontier::AnswerDispatch(relief, letter, "accept").ok &&
+              relief.freight_carts.size() == 1 && relief.stocks[0][2] == 0 &&
+              frontier::MoneySupply(relief) == money,
+          "Relief travels in a single paid wagon");
+    const int seller = merchant.treasury[1];
+    Check(frontier::HireMerchant(merchant, 1, 0, 0, 6, 12).ok &&
+              merchant.stocks[1][0] == 94 && merchant.treasury[1] == seller &&
+              frontier::MoneySupply(merchant) == money,
+          "Merchant loads real stock and holds payment");
+    Run(world, merchant, 35);
+    merchant.relations[1].treaty = frontier::Treaty::kWar;
+    Run(world, merchant, 600);
+    Check(merchant.stocks[0][0] == 100 &&
+              merchant.freight_carts.front().payment == 12,
+          "War blocks goods and payment");
+    const auto shipment = directory / "charter.json";
+    frontier::WriteSave(shipment, merchant);
+    merchant = frontier::LoadSave(shipment);
+    merchant.relations[1].treaty = frontier::Treaty::kPeace;
+    Run(world, merchant, 650);
+    Check(merchant.stocks[0][0] == 106 && merchant.treasury[1] == seller + 12 &&
+              frontier::MoneySupply(merchant) == money,
+          "After reopening only physical arrival settles the bill");
     Check(!frontier::ShipGoods(save, 0, 1, 0, 41).ok && save.stocks[0][0] == 80,
           "Capacity rejection is atomic");
     Check(frontier::ShipGoods(save, 0, 1, 0, 10).ok &&
@@ -336,18 +493,7 @@ int main(int argc, char** argv) {
       std::ofstream output(path);
       output << legacy;
     }
-    auto migrated = frontier::LoadSave(path);
-    Check(migrated.freight_carts.empty(),
-          "v12 migration does not grant or duplicate carts");
-    Check(migrated.shipments.size() == 1 &&
-              migrated.shipments[0].due == ready.game_time + 37 &&
-              migrated.shipments[0].quantity == 5 &&
-              migrated.stocks[0][0] == 75,
-          "Migration preserves existing timer escrow and its exact remaining "
-          "travel time");
-    frontier::WriteSave(path, migrated);
-    Check(std::filesystem::exists(path.string() + ".v12.bak"),
-          "v13 rewrite preserves a v12 backup");
+    frontier::testing::ExpectObsoleteSaveRejected(path);
     std::filesystem::remove_all(directory);
     std::cout << "physical road freight, cargo conservation, route access and "
                  "migration passed\n";

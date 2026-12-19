@@ -95,5 +95,15 @@
   "vessel_raft",
   "vessel_ship",
   "vessel_skiff",
-  "vessel_submarine"
+  "vessel_submarine",
+  "field_brew",
+  "armor",
+  "specialty_academy",
+  "specialty_ancients",
+  "specialty_divers",
+  "specialty_engineers",
+  "specialty_forge",
+  "specialty_port",
+  "specialty_raiders",
+  "specialty_village"
 ]

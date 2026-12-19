@@ -38,6 +38,35 @@ void ScrollBar(Rectangle box, float scroll, float total) {
       1, 6, {116, 153, 96, 255});
 }
 }  // namespace
+void Renderer::LedgerText(const std::string& text, Rectangle box, float size,
+                          Color color, bool centered) const {
+  if (box.width <= 0 || box.height <= 0 || text.empty()) {
+    return;
+  }
+  size = std::min(size * ActiveSettings().text_scale, box.height);
+  const auto& font = GetFont(size);
+  auto width = [&] { return MeasureTextEx(font, text.c_str(), size, 1).x; };
+  while (size > 11 && width() > box.width) {
+    size -= 1;
+  }
+  if (width() > box.width) {
+    std::string shortened = text;
+    while (!shortened.empty() &&
+           MeasureTextEx(font, (shortened + "...").c_str(), size, 1).x >
+               box.width) {
+      int bytes = 0;
+      GetCodepointPrevious(shortened.c_str() + shortened.size(), &bytes);
+      shortened.resize(shortened.size() - std::max(1, bytes));
+    }
+    DrawTextEx(font, (shortened + "...").c_str(),
+               {box.x, box.y + (box.height - size) * .5f}, size, 1, color);
+    return;
+  }
+  const float x = box.x + (centered ? (box.width - width()) * .5f : 0);
+  DrawTextEx(font, text.c_str(),
+             {std::round(x), std::round(box.y + (box.height - size) * .5f)},
+             size, 1, color);
+}
 void Renderer::Icon(const std::string& id, Rectangle box, Color tint) const {
   auto found = icon_ids_.find(id);
   if (found == icon_ids_.end()) {
@@ -47,6 +76,21 @@ void Renderer::Icon(const std::string& id, Rectangle box, Color tint) const {
     return;
   }
   int n = found->second;
+  if ((id.starts_with("good_") || id == "coins" || id == "heart") &&
+      box.width >= 22) {
+    const Color rim =
+        id == "coins"                      ? Color{242, 190, 82, 255}
+        : id == "heart" || id == "good_2"  ? Color{215, 126, 102, 255}
+        : id == "good_0" || id == "good_3" ? Color{219, 171, 103, 255}
+                                           : Color{119, 186, 186, 255};
+    const Vector2 center{box.x + box.width * .5f, box.y + box.height * .5f};
+    const float r = std::min(box.width, box.height) * .5f;
+    DrawCircleV({center.x, center.y + 1.5f}, r + 1, {7, 17, 20, 190});
+    DrawCircleV(center, r, ColorTint(rim, tint));
+    DrawCircleV(center, r - 1.3f, {12, 32, 37, 255});
+    DrawCircleV(center, r - 3, ColorTint(ColorBrightness(rim, -.66f), tint));
+    DrawRing(center, r - 4, r - 3, 200, 314, 16, {255, 246, 193, 116});
+  }
   DrawTexturePro(icons_,
                  {static_cast<float>(n % 16 * 64),
                   static_cast<float>(n / 16 * 64), 64, 64},
@@ -424,14 +468,16 @@ void Renderer::DrawSummary(const Save& save, SummaryView& view, Rectangle box,
     DrawRectangleRounded(
         {body.x, y, body.width - 12, kRowHeight - 5}, .12f, 8,
         i % 2 ? Color{25, 43, 34, 255} : Color{29, 47, 37, 255});
-    Icon(entry.icon, {body.x + 8, y + 12, 32, 32});
-    float count_width = entry.count >= 0 ? 100 : 0;
+    Icon(entry.icon, {body.x + 6, y + 9, 40, 40});
+    float count_width = entry.count >= 0 ? 112 : 0;
     Wrapped(entry.name, body.x + 52, y + 7, body.width - 72 - count_width, 18,
             kInk, 1);
     if (entry.count >= 0) {
-      auto count = std::to_string(entry.count);
-      Text(count, body.x + body.width - 25 - Measure(count, 18), y + 8, 18,
-           kGold);
+      Rectangle amount{body.x + body.width - 125, y + 4, 102, 28};
+      DrawRectangleRounded(amount, 1, 8, {12, 29, 32, 255});
+      DrawRectangleRoundedLinesEx(amount, 1, 8, 1, {163, 139, 84, 180});
+      LedgerText(std::to_string(entry.count), amount, 19,
+                 entry.count ? kGold : kMuted);
     }
     if (!entry.detail.empty()) {
       Wrapped(entry.detail, body.x + 52, y + 34, body.width - 72, 16, kMuted,

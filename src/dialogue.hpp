@@ -6,6 +6,7 @@
 #include <vector>
 
 namespace frontier {
+inline constexpr int kCouncilSpeaker = -2;
 struct Message {
   std::string role;
   std::string text;
@@ -29,7 +30,8 @@ class Dialogue {
   explicit Dialogue(int port = 8080, bool enabled = true);
   ~Dialogue();
   bool Ask(int npc_id, const std::string& system,
-           const std::vector<Message>& messages);
+           const std::vector<Message>& messages,
+           const std::vector<std::string>& choices = {});
   Reply Snapshot() const;
   // Consume completion exactly once; it can belong to a closed dialogue panel.
   bool TakeCompletion(Reply& out);

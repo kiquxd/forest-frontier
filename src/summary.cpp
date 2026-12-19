@@ -13,13 +13,13 @@
 
 namespace frontier {
 std::string RecipeIcon(const Recipe& recipe) {
+  if (recipe.id == "field_brew") {
+    return recipe.id;
+  }
   std::string icon = recipe.result;
   std::replace(icon.begin(), icon.end(), ':', '_');
   if (icon == "ammo") {
     return "arrows";
-  }
-  if (icon == "armor") {
-    return "outfit_leather_armor";
   }
   if (icon == "steel") {
     return "good_10";

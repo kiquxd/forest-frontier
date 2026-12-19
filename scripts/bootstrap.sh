@@ -34,14 +34,9 @@ else
 fi
 fetch https://raw.githubusercontent.com/nlohmann/json/v3.12.0/single_include/nlohmann/json.hpp third_party/json.hpp
 fetch https://raw.githubusercontent.com/yhirose/cpp-httplib/v0.20.0/httplib.h third_party/httplib.h
-if [[ ! -s assets/NotoSans.ttf ]]; then
-  if [[ -f '/usr/share/fonts/google-noto-vf/NotoSans[wght].ttf' ]]; then
-    cp '/usr/share/fonts/google-noto-vf/NotoSans[wght].ttf' assets/NotoSans.ttf
-  else
-    fetch 'https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/NotoSans%5Bwdth,wght%5D.ttf' assets/NotoSans.ttf
-  fi
-fi
-fetch https://raw.githubusercontent.com/google/fonts/main/ofl/notosans/OFL.txt assets/FONT-LICENSE.txt
+font_base=https://raw.githubusercontent.com/ryanoasis/nerd-fonts/v3.4.0/patched-fonts/Iosevka
+fetch "$font_base/LICENSE.md" assets/IOSEVKA-LICENSE.md
+fetch "$font_base/IosevkaNerdFont-Medium.ttf" assets/IosevkaNerdFont-Medium.ttf
 cmake -S . -B "$build_dir" "${cmake_options[@]}"
 cmake --build "$build_dir" -j "$BUILD_JOBS"
 ctest --test-dir "$build_dir" --output-on-failure

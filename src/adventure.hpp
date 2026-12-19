@@ -44,6 +44,7 @@ struct ProgressNode {
 const std::vector<ProgressNode>& ResearchNodes();
 std::string ResearchRequirements(const Save& save, const ProgressNode& node);
 bool ResearchReady(const Save& save, const ProgressNode& node);
+bool ResearchBranchKnown(const Save& save, const std::string& id);
 Action Research(Save& save, int index);
 const std::vector<std::string>& ResidentJobs();
 Citizen* GetCitizen(Save& save, int npc);

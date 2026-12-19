@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "content.hpp"
+#include "exchange_state.hpp"
 
 namespace frontier {
 struct Vec {
@@ -55,6 +56,21 @@ enum class ResourceKind {
   kSalvage
 };
 enum class Terrain { kForest, kSand, kShallow, kDeep };
+// Climate is independent of collision and object IDs in existing worlds.
+enum class Biome {
+  kWoodland,
+  kMeadow,
+  kSteppe,
+  kMarsh,
+  kHighlands,
+  kTundra,
+  kCoast,
+  kOcean
+};
+// Beyond the northern sea, even the south rim of an island is polar.
+inline constexpr float kPolarLatitude = -3800;
+Biome BiomeAt(Vec position, uint64_t seed);
+const char* BiomeName(Biome biome);
 Terrain TerrainAt(Vec position, uint64_t seed);
 const char* TerrainName(Terrain terrain);
 struct Resource {
@@ -89,6 +105,7 @@ struct Tile {
   uint8_t variant;
   bool path;
   Terrain terrain{Terrain::kForest};
+  Biome biome{Biome::kWoodland};
 };
 struct Chunk {
   Coord coord;
@@ -127,8 +144,12 @@ struct Building {
   int variant;
   bool hall{};
   std::string facility{};
+  bool warehouse{};
 };
 const std::vector<Settlement>& Settlements();
+std::vector<Settlement> GenerateSettlements(uint64_t seed);
+std::vector<Npc> MakeNpcs(const std::vector<Settlement>& locations,
+                          uint64_t seed);
 void ConfigureWorld(uint64_t seed);
 bool PathAt(Vec position);
 std::vector<Npc> MakeNpcs();
@@ -170,7 +191,12 @@ struct Wall {
   Vec a;
   Vec b;
   int hp{200};
+  bool gate{};
+  bool open{};
 };
+inline bool WallSolid(const Wall& wall) {
+  return wall.hp > 0 && !(wall.gate && wall.open);
+}
 constexpr float kMapCellSize = 96;
 Coord MapCell(Vec position);
 bool ExploredAt(const std::unordered_set<Coord, CoordHash>& cells,
@@ -199,8 +225,10 @@ struct Citizen {
   std::unordered_set<std::string> vessels{};
   bool underwater{};
   float air{100};
+  double sonar_ready{};
   int hull{100};
   int vehicle{};
+  int work_priority{1};  // Low 0, normal 1, high 2; equal-deadline work only.
   struct Order {
     std::string kind = "idle";
     int good{};
@@ -212,15 +240,163 @@ struct Citizen {
     float progress{};
     // Routes are a disposable cache; rebuild against current geometry on load.
     std::vector<Vec> route;
+    // Explicit player waypoints persist; route above is only the local cache.
+    std::vector<Vec> waypoints;
+    size_t waypoint{};
+    bool exact{};
+    Vec site{};
     float retry{};
     double next_update{-1};
   } order{};
+  // Qualifications travel with the person, not the town or selected view.
+  std::unordered_map<std::string, int> practice{};
+  uint64_t workplace{};
+  std::string studying{};
+  int lessons{};
+  int teacher{-1};
+  int commander{-1};
+  int renown{};
+  int reputation{};
+  int origin{-1};
+};
+struct ResidentKit {
+  std::string name;
+  std::string outfit;
+  std::vector<std::string> tools;
+  std::string weapon{};
+  std::unordered_map<std::string, int> quantities{};
+  bool operator==(const ResidentKit&) const = default;
+};
+struct ChatExchange {
+  std::string user;
+  std::string assistant;
 };
 struct HistoryEntry {
   std::string kind;
   std::string description;
   int64_t timestamp{};
   int city{-1};
+  int64_t turn{};
+  int state{-1};
+  int other_state{-1};
+  int person{-1};
+  uint64_t id{};
+  uint64_t cause{};
+  int amount{};
+  int other_city{-1};
+};
+enum class CivicPlan {
+  kReview,
+  kHold,
+  kBalanced,
+  kFood,
+  kTimber,
+  kReeds,
+  kIndustry
+};
+enum class Authority { kLabor, kSales, kWorkshop, kSupply, kBuilding, kCount };
+struct CivicOrder {
+  std::string recipe;
+  uint64_t facility{};
+  int artisan{-1};
+  int supplier{-1};
+  int good{-1};
+  int quantity{};
+  int price{};
+  std::string building;
+  float x{};
+  float y{};
+  bool operator==(const CivicOrder&) const = default;
+};
+struct Directives {
+  std::array<int, kGoodTypes> targets{};
+  std::array<int64_t, static_cast<int>(Authority::kCount)> until{};
+  int product_target{2};
+  bool purchases{true};
+  bool building_allowed{};
+  bool expand_housing{};
+  std::string building;
+  float x{};
+  float y{};
+  int rest{-1};
+  std::string recipe;
+};
+struct Officer {
+  int npc{-1};
+  int64_t since{};
+  bool vacant{};
+};
+enum class Hazard { kNone, kCropFailure, kFlood, kGale, kBreakdown };
+struct DayConditions {
+  Hazard hazard{Hazard::kNone};
+  bool hit{};
+};
+struct TownQuote {
+  int64_t turn{};
+  int available{};
+  int workers{};
+  int wood{};
+  int berries{};
+  int reeds{};
+  int fish{};
+  int morale{};
+  int overhead{};
+  int export_good{-1};
+  int proceeds{};
+  bool build_sawmill{};
+  CivicOrder order;
+  std::vector<int> crew;
+  std::array<int, kGoodTypes> opening{};
+  std::array<int, kGoodTypes> projected{};
+  int harvest{};
+  int material{-1};
+  int repairs{};
+  bool operator==(const TownQuote&) const = default;
+};
+struct Cabinet {
+  DayConditions day;
+  int maintenance{};
+  int paid{};
+  Directives rules;
+  std::array<Officer, 2> advisers{};
+  std::string report;
+  std::string objective;
+  int64_t horizon{};
+  int supplier{-1};
+  bool vacant{};
+  CivicPlan plan{CivicPlan::kReview};
+  CivicPlan preference{CivicPlan::kBalanced};
+  int spending_limit{20};
+  bool allow_exports{true};
+  bool allow_mill{true};
+  int protected_good{-1};
+  TownQuote approved_terms;
+  int workforce{};
+  int governor{-1};
+  int64_t appointed{};
+  int allowance{};
+  int reserve{3};
+  int fulfilled{};
+  int broken{};
+  int64_t next_contact{};
+  int64_t treaty_until{};
+  uint64_t last_event{};
+  int memorial{-1};
+  bool sawmill{};
+  int64_t mandate_until{};
+  int64_t review_turn{};
+  int forecast{};
+};
+struct Dispatch {
+  uint64_t id{};
+  int city{};
+  std::string kind;
+  uint64_t task{};
+  int64_t expires{};
+  int quantity{};
+  int price{};
+  int rounds{};
+  uint64_t event{};
 };
 struct MapNote {
   Vec position;
@@ -238,6 +414,18 @@ struct Facility {
   std::string kind;
   Vec position;
   uint64_t id{};
+  bool placed{};
+  bool mothballed{};
+  int64_t active_turn{-1};
+  int64_t shifts{};
+  int64_t completed{};
+  int64_t charges{};
+};
+struct BuildingProject {
+  int city;
+  std::string kind;
+  Vec position;
+  int remaining;
 };
 struct Road {
   int from;
@@ -261,6 +449,7 @@ struct WorkshopJob {
   double due;
   std::array<int, kGoodTypes> materials;
   int fee{};
+  int artisan{-1};
 };
 struct GrowingPlot {
   int city;
@@ -283,6 +472,8 @@ struct CityTask {
   std::string reward;
   int baseline{};
   double expires{};
+  std::string product{};  // Nonempty for counted equipment commissions.
+  uint64_t commitment{};
 };
 struct Shipment {
   uint64_t id;
@@ -316,6 +507,10 @@ struct FreightCart {
   std::vector<Vec> local_route;
   float retry{};
   double next_update{-1};
+  std::string
+      product{};  // Empty means resource cargo; otherwise warehouse product.
+  bool charter{};
+  int payment{};
 };
 struct Traveler {
   int npc;
@@ -325,6 +520,13 @@ struct Traveler {
   bool declined{};
 };
 struct Save {
+  Exchange exchange;
+  bool strategy_mode{};
+  int64_t turn{};
+  std::vector<int> city_morale;
+  bool charter_victory{};
+  int completed_commissions{};
+  int turn_steps{};  // Persist unfinished resolution; no offline catch-up.
   Vec player{120, 140};
   Inventory inventory;
   uint64_t seed{742019};
@@ -338,11 +540,14 @@ struct Save {
   std::vector<int> treasury{150, 150};
   std::vector<Relations> relations;
   std::unordered_set<std::string> technologies;
+  std::string research_topic;
+  int research_left{};
   std::unordered_set<Coord, CoordHash> explored;
   std::unordered_set<Coord, CoordHash> explored_underwater;
   std::vector<Wall> walls;
   bool submerged{};
   float oxygen{100};
+  double sonar_ready{};
   int hull{100};
   int vehicle{};
   bool campaign{};
@@ -367,6 +572,11 @@ struct Save {
   int wolf_kills{};
   std::array<bool, kGoodTypes> known_goods{};
   std::vector<HistoryEntry> history;
+  std::vector<HistoryEntry> history_archive;
+  std::vector<Cabinet> cabinets;
+  std::vector<Dispatch> dispatches;
+  std::vector<ResidentKit> custom_kits;
+  std::unordered_map<int, std::vector<ChatExchange>> npc_memory;
   std::vector<MapNote> map_notes;
   std::unordered_map<uint64_t, KnownDeposit> known_deposits;
   std::unordered_set<Coord, CoordHash> visible_surface;
@@ -378,6 +588,9 @@ struct Save {
   std::vector<float> city_radii;
   std::vector<int> previous_owners;
   std::vector<Facility> facilities;
+  // Completed homes and extensions keep their site; finished workshops move
+  // into facilities only when their final turn has resolved.
+  std::vector<BuildingProject> buildings;
   std::vector<Road> roads;
   std::vector<Tribute> tributes;
   bool nation{};
@@ -391,6 +604,9 @@ struct Save {
   std::vector<int> housing;
   double production_time{};
   std::vector<WorkshopJob> production;
+  // Generated local teachers stay outside the player's controllable roster
+  // until their town joins. Their work, position and practice are persistent.
+  std::vector<Citizen> local_artisans;
   std::vector<GrowingPlot> plots;
   std::vector<CityTask> city_tasks;
   std::vector<Shipment> shipments;
@@ -413,6 +629,7 @@ class World {
   static constexpr size_t kMaxWorkChunks = 512;
   void RequestWork(const std::unordered_set<Coord, CoordHash>& requested);
   bool ActiveAt(Vec position) const;
+  bool WorkTerrainRequested(Coord coord) const;
   int Integrate(int budget = 3);
   size_t Pending() const;
   void Tick(float dt, const Save& save, double time);

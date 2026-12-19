@@ -145,6 +145,7 @@ bool DrawSettingsPanel(Renderer& renderer, SettingsPanel& panel,
                         "Cancel · Esc") ||
           MenuBack()) {
         panel.pending_key = -1;
+        return false;
       }
     }
     if (!panel.capturing && panel.pending_key < 0 &&

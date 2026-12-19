@@ -5,9 +5,15 @@
 #include <iostream>
 #include <set>
 #include <stdexcept>
+#include <thread>
 
 #include "adventure.hpp"
+#include "careers.hpp"
+#include "conditions.hpp"
+#include "construction.hpp"
+#include "exchange.hpp"
 #include "nation.hpp"
+#include "obsolete_save.hpp"
 #include "progress.hpp"
 #include "save_slots.hpp"
 #include "settlement_system.hpp"
@@ -30,6 +36,37 @@ void Advance(frontier::Save& save, float seconds) {
   frontier::TickTowns(save, seconds);
   frontier::TickNation(save, seconds);
   frontier::TickProduction(save, seconds);
+}
+bool Construct(frontier::Save& save, int city, const std::string& kind) {
+  const auto center = frontier::Settlements()[city].pos;
+  frontier::World world(save.seed);
+  world.Request(center, 1);
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (world.Pending() && std::chrono::steady_clock::now() < deadline) {
+    world.Integrate(32);
+    std::this_thread::yield();
+  }
+  Check(!world.Pending(), "Construction terrain ready");
+  world.SyncInfrastructure(save);
+  for (int y = -260; y <= 260; y += 16) {
+    for (int x = -260; x <= 260; x += 16) {
+      save.explored.insert(
+          frontier::MapCell(center + frontier::Vec{float(x), float(y)}));
+    }
+  }
+  for (int y = -220; y <= 220; y += 16) {
+    for (int x = -220; x <= 220; x += 16) {
+      const auto site = center + frontier::Vec{float(x), float(y)};
+      if (frontier::StartConstruction(world, save, city, kind, site).ok) {
+        for (int i = 0; i < frontier::BuildTurns(kind); ++i) {
+          frontier::FinishConstructionTurn(world, save);
+        }
+        return frontier::FacilityAccess(save, city, kind);
+      }
+    }
+  }
+  return false;
 }
 }  // namespace
 int main(int argc, char** argv) {
@@ -129,8 +166,8 @@ int main(int argc, char** argv) {
       save.skills.insert(skill.id);
     }
     save.stocks[home][0] = save.stocks[home][1] = save.stocks[home][2] = 1000;
-    Check(frontier::BuildFacility(save, home, "forge").ok &&
-              !frontier::BuildFacility(save, home, "forge").ok,
+    Check(!frontier::BuildFacility(save, home, "forge").ok &&
+              Construct(save, home, "forge") && !Construct(save, home, "forge"),
           "Small population limits new forges");
     auto poor = save;
     poor.stocks[home][0] = 0;
@@ -178,16 +215,7 @@ int main(int argc, char** argv) {
       std::ofstream out(folder / "v9.json");
       out << legacy_json;
     }
-    auto migrated_clock = frontier::LoadSave(folder / "v9.json");
-    Check(migrated_clock.production_time == runtime.production_time &&
-              frontier::GetProductionProgress(migrated_clock,
-                                              migrated_clock.production.front())
-                      .fraction == .5,
-          "v9 migration retains the exact remaining queue time");
-    frontier::WriteSave(folder / "v9.json", migrated_clock);
-    Check(nlohmann::json::parse(std::ifstream(folder / "v9.json.v9.bak")) ==
-              legacy_json,
-          "Latest migration preserves the original v9 backup");
+    frontier::testing::ExpectObsoleteSaveRejected(folder / "v9.json");
     Check(
         frontier::CancelProduction(runtime, runtime.production.front().id).ok &&
             frontier::GetProductionProgress(runtime, runtime.production.front())
@@ -285,7 +313,7 @@ int main(int argc, char** argv) {
     Check(frontier::SelectResident(save, newcomer).ok &&
               frontier::SelectResident(save, first).ok,
           "Newly accepted resident can be directly controlled");
-    Check(frontier::BuildFacility(save, home, "infirmary").ok,
+    Check(Construct(save, home, "infirmary"),
           "Build the first medical facility");
     save.health = 40;
     Check(frontier::TreatResident(save, first).ok && save.health == 80 &&
@@ -364,10 +392,84 @@ int main(int argc, char** argv) {
       amount = 1000;
     }
     advanced.technologies.insert("steelworking");
-    Check(
-        frontier::QueueProduction(advanced, Recipe("steel"), home, forge).ok &&
-            frontier::QueueProduction(advanced, Recipe("campfire"), home).ok,
-        "Different physical workshops accept parallel jobs");
+    const auto forge_site =
+        std::find_if(advanced.facilities.begin(), advanced.facilities.end(),
+                     [&](const auto& f) { return f.id == forge; });
+    Check(forge_site != advanced.facilities.end() &&
+              !frontier::QueueProduction(advanced, Recipe("steel"), home, forge)
+                   .ok,
+          "Knowledge alone cannot operate an unstaffed forge");
+    auto* smith = frontier::GetCitizen(advanced, newcomer);
+    smith->position = forge_site->position + frontier::Vec{80, 0};
+    smith->workplace = forge;
+    Check(frontier::Study(advanced, newcomer, forge).ok,
+          "Begin local smith apprenticeship");
+    frontier::FinishLessons(advanced);
+    const auto at_forge = smith->position;
+    smith->position = frontier::Settlements()[foreign].pos;
+    frontier::FinishLessons(advanced);
+    Check(smith->lessons == 1, "Absence pauses training");
+    smith->position = at_forge;
+    frontier::FinishLessons(advanced);
+    Check(frontier::Proficiency(*smith, "forge") == 1 &&
+              !frontier::QueueProduction(advanced, Recipe("steel"), home, forge)
+                   .ok,
+          "Apprentice cannot make steel");
+    Check(Construct(advanced, home, "school") &&
+              frontier::Study(advanced, newcomer, forge).ok,
+          "School allows advanced smith training");
+    for (int lesson = 0; lesson < 3; ++lesson) {
+      frontier::FinishLessons(advanced);
+    }
+    Check(frontier::Proficiency(*smith, "forge") == 2,
+          "Training unlocks steel");
+    auto closed = advanced;
+    const auto close = "close:" + std::to_string(forge);
+    const auto restart = "restart:" + std::to_string(forge);
+    const int bill = frontier::BuildingCost(closed, home);
+    const int town_cash = closed.treasury[home];
+    Check(frontier::ExchangeOrder(closed, home, close).ok &&
+              frontier::BuildingCost(closed, home) == bill - 1 &&
+              !frontier::QueueProduction(closed, Recipe("steel"), home, forge)
+                   .ok &&
+              !frontier::Study(closed, newcomer, forge).ok,
+          "Closed forge neither bills nor works");
+    Check(frontier::ExchangeOrder(closed, home, restart).ok &&
+              !frontier::ExchangeOrder(closed, home, restart).ok &&
+              closed.treasury[home] == town_cash - 1 &&
+              frontier::MoneySupply(closed) == closed.money_supply &&
+              frontier::QueueProduction(closed, Recipe("steel"), home, forge)
+                  .ok &&
+              !frontier::ExchangeOrder(closed, home, close).ok,
+          "Restart is paid once; a queue prevents closure");
+    closed.turn_steps = 1;
+    frontier::TickProduction(closed, 1);
+    frontier::TickProduction(closed, 1);
+    const auto active =
+        std::find_if(closed.facilities.begin(), closed.facilities.end(),
+                     [&](const auto& site) { return site.id == forge; });
+    Check(active->shifts == 1,
+          "Count a productive turn once, not once per step");
+    frontier::TickProduction(
+        closed, closed.production.front().due - closed.production_time);
+    closed.turn_steps = 0;
+    Check(active->completed == 1 &&
+              frontier::ExchangeOrder(closed, home, close).ok &&
+              frontier::BuildingCost(closed, home) == bill,
+          "Closing cannot erase a worked period");
+    const auto bench = std::find_if(
+        advanced.facilities.begin(), advanced.facilities.end(),
+        [&](const auto& f) { return f.city == home && f.kind == "workbench"; });
+    auto* carpenter = frontier::GetCitizen(advanced, second);
+    carpenter->position = bench->position + frontier::Vec{80, 0};
+    carpenter->workplace = bench->id;
+    carpenter->job = "idle";
+    const auto smelt =
+        frontier::QueueProduction(advanced, Recipe("steel"), home, forge);
+    Check(smelt.ok, smelt.message.c_str());
+    const auto fire =
+        frontier::QueueProduction(advanced, Recipe("campfire"), home);
+    Check(fire.ok, fire.message.c_str());
     auto steel_due = advanced.production[0].due;
     Check(
         frontier::QueueProduction(advanced, Recipe("steel"), home, forge).ok &&
@@ -375,17 +477,20 @@ int main(int argc, char** argv) {
         "A workshop serializes its own jobs");
     Check(advanced.production[1].due < steel_due,
           "Workbench does not wait for a forge's longer job");
+    const auto away = smith->position;
+    smith->position = frontier::Settlements()[foreign].pos;
     Advance(advanced, 60);
+    Check(advanced.production.front().due == steel_due + 60,
+          "Absent smith pauses the forge only");
+    smith->position = away;
     Check(advanced.city_products[home]["campfire"] == 1 &&
               advanced.production.size() == 2,
           "The independent workbench finishes while the forge remains busy");
-    Check(frontier::BuildFacility(advanced, home, "school").ok,
-          "Build a school for hospital research");
     Check(!frontier::ResearchHospital(advanced).ok,
           "Hospital research requires medical knowledge");
     advanced.technologies.insert("medical_care");
     Check(frontier::ResearchHospital(advanced).ok &&
-              frontier::BuildFacility(advanced, home, "hospital").ok,
+              Construct(advanced, home, "hospital"),
           "Medical knowledge unlocks the hospital upgrade");
     advanced.health = 1;
     Check(frontier::TreatResident(advanced, first).ok && advanced.health == 100,
@@ -420,9 +525,47 @@ int main(int argc, char** argv) {
           "New discoveries reward shared knowledge without changing money");
     frontier::WriteSave(folder / "advanced.json", advanced);
     auto advanced_loaded = frontier::LoadSave(folder / "advanced.json");
+    Check(frontier::Proficiency(
+              *frontier::GetCitizen(advanced_loaded, newcomer), "forge") == 2,
+          "Smith qualification survives reload");
     Check(advanced_loaded.production.size() == 2 &&
               advanced_loaded.technologies.contains("hospitals"),
           "Pending workshop jobs and hospital progression survive reload");
+    auto academy = advanced_loaded;
+    ++academy.outfit_copies["forager"];
+    ++academy.city_products[home]["outfit:forager"];
+    academy.technologies.erase("apprenticeship");
+    const auto school = std::find_if(
+        academy.facilities.begin(), academy.facilities.end(),
+        [&](const auto& f) { return f.city == home && f.kind == "school"; });
+    auto* scholar = frontier::GetCitizen(academy, second);
+    scholar->workplace = school->id;
+    scholar->position = school->position + frontier::Vec{80, 0};
+    Check(!frontier::Research(academy, 0).ok &&
+              frontier::Study(academy, second, school->id).ok,
+          "School alone cannot research without a trained scholar");
+    frontier::FinishLessons(academy);
+    frontier::FinishLessons(academy);
+    const auto grant = frontier::Research(academy, 0);
+    Check(grant.ok, grant.message.c_str());
+    Check(!frontier::Research(academy, 0).ok &&
+              !academy.technologies.contains("apprenticeship"),
+          "Fund one project without an instant discovery");
+    scholar->position = frontier::Settlements()[foreign].pos;
+    frontier::AdvanceResearch(academy);
+    Check(academy.research_left == 6,
+          "Unstaffed school cannot advance research");
+    scholar->position = school->position + frontier::Vec{80, 0};
+    for (int turn = 0; turn < 6; ++turn) {
+      frontier::AdvanceResearch(academy);
+    }
+    Check(academy.technologies.contains("apprenticeship") &&
+              scholar->renown >= 5 &&
+              frontier::Dedicate(academy, home, second).ok &&
+              !frontier::Dedicate(academy, home, second).ok &&
+              frontier::MoneySupply(academy) == total,
+          "Actual scholar earns a unique dedication and research preserves "
+          "money");
     auto reports = frontier::TownReports(save, frontier::MakeNpcs());
     Check(reports[0].residents == frontier::CityPopulation(save, home),
           "Town summaries include accepted wanderers");
@@ -430,6 +573,18 @@ int main(int argc, char** argv) {
     advanced.relations[foreign].treaty = frontier::Treaty::kUnion;
     frontier::InitializeAdventure(advanced);
     advanced.stocks[foreign][2] = 100;
+    auto relocation = advanced;
+    relocation.housing[foreign] =
+        frontier::CityPopulation(relocation, foreign) + 1;
+    auto* migrant = frontier::GetCitizen(relocation, newcomer);
+    migrant->position =
+        frontier::Settlements()[foreign].pos + frontier::Vec{55, 55};
+    Check(frontier::MoveResident(relocation, newcomer, foreign).ok &&
+              migrant->workplace == 0 &&
+              frontier::Proficiency(*migrant, "forge") == 2 &&
+              migrant->origin == home,
+          "Physical relocation keeps the smith's identity and releases the old "
+          "post");
     Check(!frontier::MoveResident(advanced, first, foreign).ok,
           "Changing a home town cannot teleport a resident");
     advanced.player =
@@ -473,13 +628,11 @@ int main(int argc, char** argv) {
         }
         advanced.relations[city] = {40, frontier::Treaty::kPeace, true};
         advanced.technologies.insert(type.technology);
-        int before = advanced.stocks[home][material];
-        Check(frontier::OrderRareGoods(advanced, city, home, material, 1).ok,
-              "A knowledgeable peaceful specialist accepts a paid order");
-        Advance(advanced, 1000);
-        Check(advanced.stocks[home][material] == before + 1 &&
+        const auto before = frontier::WriteNation(advanced);
+        Check(!frontier::OrderRareGoods(advanced, city, home, material, 1).ok &&
+                  frontier::WriteNation(advanced) == before &&
                   frontier::MoneySupply(advanced) == total,
-              "Specialist cargo arrives while its payment stays in the system");
+              "Specialist orders without roads cannot charge a buyer");
         specialist_checked = true;
         break;
       }

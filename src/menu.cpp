@@ -1,6 +1,7 @@
 #include "menu.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -121,6 +122,7 @@ std::string UpdatedAt(std::filesystem::file_time_type value) {
   out << std::put_time(&local, "%Y-%m-%d %H:%M");
   return out.str();
 }
+}  // namespace
 int MenuScene() {
   const char* names[] = {"forest", "coast", "town", "underwater"};
   if (const char* requested = std::getenv("FRONTIER_MENU_SCENE")) {
@@ -137,6 +139,7 @@ int MenuScene() {
   previous = chosen;
   return chosen;
 }
+namespace {
 void LandscapeTriangle(Vector2 a, Vector2 b, Vector2 c, Color color) {
   // Screen-space Y is downward; keep all procedural faces front-facing.
   if ((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x) > 0) {
@@ -144,49 +147,146 @@ void LandscapeTriangle(Vector2 a, Vector2 b, Vector2 c, Color color) {
   }
   DrawTriangle(a, b, c, color);
 }
-void Landscape(int scene, float w, float h) {
+void Pine(float x, float y, float height, Color ink) {
+  DrawLineEx({x, y}, {x, y - height * .9f}, std::max(1.f, height * .033f), ink);
+  for (int j = 0; j < 7; ++j) {
+    const float top = y - height * (1 - j * .106f),
+                r = height * (.046f + j * .018f);
+    const float base = top + height * (.23f + j * .012f);
+    LandscapeTriangle({x, top}, {x - r, base}, {x + r, base - height * .025f},
+                      ink);
+    LandscapeTriangle({x, top}, {x - r * .8f, base}, {x, base - height * .04f},
+                      {106, 164, 136, 28});
+  }
+}
+
+void AlpineLake(int scene, float w, float h, float horizon, float time) {
+  const Color sky =
+      scene == 2 ? Color{60, 58, 98, 255} : Color{32, 81, 101, 255};
+  const Color light =
+      scene == 2 ? Color{252, 140, 96, 255} : Color{255, 201, 125, 255};
+  DrawRectangleGradientV(0, 0, w, horizon, sky, light);
+  const Vector2 sun{w * .78f, h * .225f};
+  for (int ring = 9; ring > 0; --ring) {
+    DrawCircleV(sun, h * (.106f + ring * .017f), {255, 211, 130, 13});
+  }
+  DrawCircleV(sun, h * .106f, {255, 232, 167, 255});
+  for (int i = 1; i < 32; ++i) {
+    const float x = w * ((i * 71) % 99) * .01f + std::sin(time * .12f + i) * 12;
+    const float y = h * (.04f + .01f * ((i * 31) % 34));
+    DrawEllipse(x, y, w * (.02f + (i % 5) * .02f), 1 + (i % 4),
+                {255, 220, 170, 57});
+  }
+  const std::array<Color, 3> ridges{
+      {{114, 110, 117, 255}, {65, 91, 103, 255}, {34, 70, 78, 255}}};
+  for (int depth = 0; depth < 3; ++depth) {
+    for (int i = 0; i < 11; ++i) {
+      const float x = w * (i * .112f + depth * .031f);
+      const float peak =
+          h * (.185f + depth * .098f + .047f * std::sin(i * 4.8f + depth));
+      const float r = w * (.22f - .03f * depth);
+      LandscapeTriangle({x - r, horizon}, {x, peak}, {x + r, horizon},
+                        ridges[depth]);
+      LandscapeTriangle({x, peak}, {x + r * .22f, horizon}, {x + r, horizon},
+                        {241, 180, 118, 58});
+      if (depth == 0) {
+        const float snow = (horizon - peak) * .22f;
+        LandscapeTriangle({x, peak}, {x - r * .22f, peak + snow},
+                          {x, peak + snow * .55f}, {222, 209, 187, 255});
+        LandscapeTriangle({x, peak}, {x, peak + snow * .55f},
+                          {x + r * .29f, peak + snow * 1.32f},
+                          {255, 224, 175, 255});
+      }
+    }
+  }
+  for (int i = 0; i < 8; ++i) {
+    const float x = w * (.50f + i * .023f) + std::sin(time * .12f) * 13;
+    const float y = h * (.12f + .022f * std::cos(i * .9f)),
+                wing = 4 + std::sin(time * 2 + i) * 3;
+    DrawLineEx({x - 8, y - wing}, {x, y}, 2, kBackground);
+    DrawLineEx({x, y}, {x + 8, y - wing}, 2, kBackground);
+  }
+  DrawRectangleGradientV(0, horizon - 1, w, h - horizon + 2,
+                         {68, 123, 128, 255}, {12, 32, 47, 255});
+  for (int i = 0; i < 135; ++i) {
+    const float x = w * (i * 83 % 157) / 157 + std::sin(i + time * .6f) * 10;
+    const float y = horizon + h * (i * 37 % 139) * .0034f;
+    DrawLineEx({x, y}, {x + 11 + (i % 7) * 7, y}, 1 + i % 3,
+               {133, 189, 175, 65});
+  }
+  for (int i = 0; i < 45; ++i) {
+    const float x = sun.x + std::sin(i * 11.f + time * .34f) * h * .04f,
+                y = horizon + i * h * .007f;
+    const float r = h * (.014f + .022f * std::sin(i + time * .7f));
+    DrawLineEx({x - r, y}, {x + r, y}, 2, Fade(light, .68f - i * .013f));
+  }
+}
+
+void Lodge(float w, float h, float time) {
+  const float x = w * .635f, y = h * .575f, s = h / 800;
+  DrawEllipse(x - 110 * s, y + 12 * s, 274 * s, 22 * s, {24, 49, 47, 255});
+  for (int i = 0; i < 25; ++i) {
+    Pine(x + s * (i * 14 - 243), y, (83 + (i * 61) % 121) * s,
+         {22, 59, 57, 255});
+  }
+  auto point = [&](float dx, float dy) {
+    return Vector2{x + s * dx, y + s * dy};
+  };
+  auto block = [&](float dx, float dy, float width, float height, Color ink) {
+    DrawRectangleRec({x + s * dx, y + s * dy, width * s, height * s}, ink);
+  };
+  for (int i = 0; i < 7; ++i) {
+    const float age = std::fmod(time * .3f + i / 7.f, 1.f);
+    DrawCircleV(point(-40 + age * 38, -124 - age * 78), (5 + age * 11) * s,
+                Fade(kInk, .34f * (1 - age)));
+  }
+  block(-46, -125, 14, 66, kBackground);
+  block(-50, -129, 22, 6, kBackground);
+  block(-81, -60, 162, 69, {101, 64, 43, 255});
+  block(-3, -60, 84, 69, {58, 46, 39, 255});
+  for (int i = 0; i < 7; ++i) {
+    block(-81, -56 + i * 10, 162, 2, {45, 36, 32, 150});
+  }
+  LandscapeTriangle(point(-99, -58), point(-46, -110), point(42, -110),
+                    {93, 49, 37, 255});
+  LandscapeTriangle(point(-99, -58), point(42, -110), point(12, -58),
+                    {115, 62, 43, 255});
+  LandscapeTriangle(point(-9, -58), point(42, -110), point(96, -58),
+                    {65, 47, 39, 255});
+  DrawLineEx(point(-12, -54), point(42, -111), 6 * s, kBackground);
+  DrawLineEx(point(42, -111), point(97, -54), 6 * s, kBackground);
+  DrawLineEx(point(-46, -110), point(42, -110), 4 * s, kGold);
+  block(26, -43, 26, 52, kBackground);
+  for (int window : {-63, -28, 61}) {
+    DrawCircleV(point(window + 8, -29), 24 * s, {249, 145, 55, 25});
+    block(window, -42, 15, 23, kGold);
+    block(window + 6, -42, 2, 23, kBackground);
+    block(window, -32, 15, 2, kBackground);
+    block(window - 2, -19, 19, 3, kBackground);
+  }
+  DrawCircleV(point(41, -75), 6 * s, kGold);
+  for (int i = 0; i < 16; ++i) {
+    block(-59 + std::sin(i + time) * 10, 32 + i * 5, 18, 2,
+          Fade(kGold, .7f - i * .04f));
+  }
+}
+
+void Landscape(int scene, float w, float h, bool home = false) {
+  const float time = GetTime();
   const Color skies[] = {Color{36, 70, 67, 255}, Color{48, 82, 111, 255},
                          Color{83, 65, 87, 255}, Color{15, 64, 78, 255}};
   DrawRectangleGradientV(0, 0, static_cast<int>(w), static_cast<int>(h),
                          skies[scene], {12, 25, 28, 255});
-  float horizon = h * .52f;
+  float horizon = h * .50f;
   if (scene != 3) {
-    DrawCircleV(
-        {w * .79f, h * .2f}, h * .07f,
-        scene == 2 ? Color{238, 184, 125, 255} : Color{213, 226, 203, 255});
-    for (int i = 0; i < 8; i++) {
-      float x = i * w / 6.f, peak = h * (.26f + .07f * std::sin(i * 2.f));
-      LandscapeTriangle({x, horizon}, {x + w * .32f, horizon},
-                        {x + w * .16f, peak}, {39, 64, 69, 255});
-    }
-    DrawRectangleGradientV(0, static_cast<int>(horizon), static_cast<int>(w),
-                           static_cast<int>(h - horizon), {30, 72, 82, 255},
-                           {14, 35, 40, 255});
-    for (int i = 0; i < 30; i++) {
-      float x = w * .45f + std::sin(i * 4.f) * w * .45f,
-            y = horizon + static_cast<float>(i % 12) * h * .036f;
-      DrawLineEx({x, y}, {x + 30 + i % 5 * 15.f, y}, 1, {86, 132, 135, 60});
-    }
+    AlpineLake(scene, w, h, horizon, time);
   }
   if (scene == 0) {
-    for (int i = 0; i < 26; i++) {
-      float x = i * w / 24.f, base = h * (.59f + .045f * std::sin(i * 2.3f)),
-            height = h * (.1f + .06f * (i % 3));
-      DrawRectangle(static_cast<int>(x - 3),
-                    static_cast<int>(base - height * .4f), 6,
-                    static_cast<int>(height * .5f), {48, 54, 35, 255});
-      LandscapeTriangle({x, base - height}, {x + height * .37f, base},
-                        {x - height * .37f, base}, {21, 48, 38, 255});
-      LandscapeTriangle(
-          {x, base - height * 1.15f}, {x + height * .29f, base - height * .24f},
-          {x - height * .29f, base - height * .24f}, {31, 65, 45, 255});
-    }
-    DrawEllipse(static_cast<int>(w * .75f), static_cast<int>(h * .91f),
-                w * .46f, h * .13f, {17, 39, 31, 255});
+    Lodge(w, h, time);
   } else if (scene == 1) {
     LandscapeTriangle({w * .88f, h * .54f}, {w, h}, {w * .65f, h},
                       {42, 58, 52, 255});
-    float x = w * .72f, y = h * .7f;
+    float x = w * .70f, y = h * .63f + 3 * std::sin(time);
     LandscapeTriangle({x - 90, y}, {x + 95, y}, {x + 40, y + 30},
                       {103, 71, 44, 255});
     DrawLineEx({x, y}, {x, y - 155}, 4, {148, 116, 70, 255});
@@ -194,14 +294,42 @@ void Landscape(int scene, float w, float h) {
                       {210, 208, 173, 255});
     LandscapeTriangle({x - 5, y - 122}, {x - 5, y - 12}, {x - 70, y - 12},
                       {174, 190, 160, 255});
-    float lx = w * .93f, ly = h * .49f;
+    DrawLineEx({x - 78, y + 7}, {x + 72, y + 7}, 4, kGold);
+    LandscapeTriangle({x, y - 155}, {x, y - 135},
+                      {x + 46, y - 145 + 4 * std::sin(time * 2)},
+                      {175, 64, 43, 255});
+    for (int i = 0; i < 5; ++i) {
+      DrawCircleV({x - 36 + 21 * i, y + 13}, 3, kBackground);
+    }
+    float lx = w * .89f, ly = h * .56f;
+    DrawCircleV({lx, ly - 100}, 44, {255, 210, 120, 31});
+    LandscapeTriangle({lx, ly - 100}, {lx - w * .39f, ly - 110},
+                      {lx - w * .39f, ly - 195}, {255, 233, 161, 46});
     DrawRectangle(static_cast<int>(lx - 15), static_cast<int>(ly - 105), 30,
                   110, {172, 166, 132, 255});
     DrawRectangle(static_cast<int>(lx - 19), static_cast<int>(ly - 110), 38, 20,
                   {220, 183, 97, 255});
+    for (int i = 0; i < 3; ++i) {
+      DrawRectangleRec({lx - 15, ly - 79 + i * 31, 30, 12}, {148, 66, 54, 255});
+    }
     LandscapeTriangle({lx, ly - 135}, {lx + 25, ly - 111}, {lx - 25, ly - 111},
                       {86, 69, 52, 255});
   } else if (scene == 2) {
+    for (int i = 0; i < 3; ++i) {
+      const float x = w * (.56f + .085f * i), top = h * (i == 1 ? .24f : .31f),
+                  r = h * .037f;
+      DrawRectangleRec({x - r, top, 2 * r, horizon - top}, {42, 51, 60, 255});
+      DrawRectangleRec({x, top, r, horizon - top}, {90, 71, 65, 255});
+      LandscapeTriangle({x - r - 9, top}, {x, top - r * 2}, {x + r + 9, top},
+                        {73, 43, 45, 255});
+      DrawLineEx({x, top - r * 2}, {x, top - r * 2 - 33}, 2, kBackground);
+      LandscapeTriangle({x, top - r * 2 - 32}, {x, top - r * 2 - 14},
+                        {x + 39, top - r * 2 - 19 + 3 * std::sin(time * 2)},
+                        {179, 66, 43, 255});
+      for (int j = -1; j < 2; ++j) {
+        DrawRectangleRec({x + j * r * .55f - 3, top + 14, 6, 13}, kGold);
+      }
+    }
     for (int i = 0; i < 11; i++) {
       float x = w * .48f + i * w * .05f, y = horizon - 10 + (i % 3) * 18;
       float bh = 55 + (i % 4) * 17.f;
@@ -221,9 +349,27 @@ void Landscape(int scene, float w, float h) {
       DrawRectangle(static_cast<int>(w * .46f + i * w * .033f),
                     static_cast<int>(horizon - 2), 18, 14, {79, 90, 73, 255});
     }
-    DrawEllipse(static_cast<int>(w * .8f), static_cast<int>(h * .84f), w * .28f,
-                h * .12f, {25, 43, 39, 255});
+    for (int i = 0; i < 52; ++i) {
+      const float x = w * (.46f + .04f * (i % 13)) + 5 * std::sin(time + i);
+      DrawLineEx({x, horizon + 42 + i * 2}, {x + 15, horizon + 42 + i * 2}, 2,
+                 {246, 177, 89, 116});
+    }
   } else {
+    DrawRectangleGradientV(0, 0, w, h, {40, 141, 148, 255}, {8, 24, 46, 255});
+    for (int i = 0; i < 80; ++i) {
+      const Vector2 p{w * (i * 43 % 97) / 97 + std::sin(time + i) * 6,
+                      h - std::fmod(i * 79.f + time * 17, h)};
+      DrawCircleLinesV(p, 1 + i % 6, {164, 233, 207, 100});
+    }
+    for (int i = 0; i < 17; ++i) {
+      const Vector2 p{
+          w * (.44f + (i * 19 % 31) * .016f) + std::sin(time * .4f) * 27,
+          h * (.18f + .025f * (i % 6)) + std::cos(time + i) * 8};
+      const Color fish{20, 74, 87, 211};
+      DrawEllipse(p.x, p.y, 11, 4, fish);
+      LandscapeTriangle({p.x - 8, p.y}, {p.x - 17, p.y - 6},
+                        {p.x - 17, p.y + 6}, fish);
+    }
     for (int i = 0; i < 7; i++) {
       LandscapeTriangle({w * (.46f + i * .085f), 0}, {w * (.5f + i * .085f), 0},
                         {w * (.22f + i * .12f), h}, {53, 124, 133, 24});
@@ -239,21 +385,220 @@ void Landscape(int scene, float w, float h) {
                       static_cast<int>(y - 140 - (i % 4) * 55), 3 + i % 4,
                       {94, 168, 169, 120});
     }
-    float x = w * .77f, y = h * .48f;
+    float x = w * .72f, y = h * .49f + 6 * std::sin(time * .63f);
+    LandscapeTriangle({x + 65, y}, {w, h * .4f}, {w, h * .73f},
+                      {231, 222, 140, 38});
+    DrawEllipse(x - 104, y, 11, 25, {56, 84, 81, 255});
+    DrawEllipse(x, y + 5, 98, 33, {41, 60, 65, 255});
     DrawEllipse(static_cast<int>(x), static_cast<int>(y), 96, 31,
                 {165, 151, 83, 255});
     DrawRectangleRounded({x - 31, y - 51, 61, 28}, .4f, 8, {124, 126, 78, 255});
     DrawLineEx({x + 4, y - 49}, {x + 4, y - 78}, 6, {173, 171, 108, 255});
+    DrawLineEx({x + 1, y - 77}, {x + 22, y - 77}, 7, kGold);
+    DrawCircleV({x + 90, y}, 7, kGold);
+    DrawLineEx({x - 81, y + 17}, {x + 78, y + 17}, 3, {93, 69, 41, 255});
     for (int i = 0; i < 4; i++) {
       DrawCircleV({x - 58 + i * 34.f, y}, 11, {50, 73, 76, 255});
       DrawCircleV({x - 58 + i * 34.f, y}, 7, {93, 161, 170, 255});
     }
   }
-  // Keep controls readable while retaining the landscape on the right.
-  DrawRectangleGradientH(0, 0, static_cast<int>(w), static_cast<int>(h),
-                         {12, 22, 21, 245}, {12, 22, 21, 35});
+  if (scene != 3) {
+    for (int i = 0; i < 38; ++i) {
+      const float x = w * (.29f + i * .021f);
+      const float distance = std::abs(x / w - .70f);
+      const float tree =
+          h * (.12f + distance * distance * 4 + .18f * std::sin(i * 4.12f));
+      Pine(x, h * 1.04f, std::max(tree, h * .12f), {13, 37, 42, 255});
+    }
+    Pine(w * .975f, h, h * .73f, {8, 30, 36, 255});
+    Pine(w * .389f, h, h * .79f, {8, 30, 36, 255});
+  }
+  DrawRectangleGradientV(0, h * .72f, w, h * .28f + 1, {7, 19, 25, 0},
+                         {7, 19, 25, 205});
+  if (!home) {
+    DrawRectangleGradientH(0, 0, w, h, {12, 22, 21, 245}, {12, 22, 21, 155});
+  }
+}
+void DrawCrest(Vector2 center, float size) {
+  const auto [x, y] = center;
+  DrawCircleLinesV(center, size, kGold);
+  DrawCircleLinesV(center, size - 4, {162, 136, 82, 255});
+  for (int i = 0; i < 4; ++i) {
+    DrawPoly({x + size * std::cos(i * PI / 2), y + size * std::sin(i * PI / 2)},
+             4, 4, 0, kGold);
+  }
+  for (int i = -1; i <= 1; ++i) {
+    const float px = x + i * size * .36f, tree = i ? size * .67f : size;
+    const Color ink = i ? Color{134, 167, 140, 255} : kGold;
+    for (int j = 0; j < 3; ++j) {
+      const float py = y + size * .39f - tree * (1.07f - j * .31f),
+                  r = tree * (.2f + .05f * j);
+      DrawTriangle({px, py}, {px - r, py + tree * .49f},
+                   {px + r, py + tree * .49f}, ink);
+    }
+    DrawLineEx({px, y + size * .34f}, {px, y + size * .57f}, 3, ink);
+  }
 }
 }  // namespace
+
+void Renderer::DrawMenuEntry(Rectangle box, MenuMark mark,
+                             const std::string& label, bool selected,
+                             bool enabled) const {
+  const bool focus = UiFocused(box);
+  const bool hover = CheckCollisionPointRec(GetMousePosition(), box);
+  const bool highlight = enabled && (focus || (!UiFocusActive() && selected));
+  const auto bg = highlight          ? kGold
+                  : hover && enabled ? Color{44, 79, 77, 255}
+                                     : Color{17, 40, 44, 235};
+  const auto ink = !enabled    ? Color{122, 143, 139, 255}
+                   : highlight ? Color{15, 37, 40, 255}
+                               : Color{240, 228, 199, 255};
+  const auto accent = highlight || !enabled ? ink : kGold;
+  DrawRectangleRounded(box, .17f, 6, bg);
+  DrawRectangleRoundedLinesEx(box, .17f, 6, focus ? 2 : 1,
+                              focus              ? WHITE
+                              : hover && enabled ? kGold
+                                                 : Color{110, 137, 123, 128});
+  const float x = box.x + 32, y = box.y + box.height / 2;
+  auto line = [&](float a, float b, float c, float d) {
+    DrawLineEx({x + a, y + b}, {x + c, y + d}, 2, accent);
+  };
+  switch (mark) {
+    case MenuMark::kPlay:
+      DrawTriangle({x - 6, y - 10}, {x - 6, y + 10}, {x + 10, y}, accent);
+      break;
+    case MenuMark::kNew:
+      DrawPoly({x, y}, 4, 12, 0, accent);
+      DrawPoly({x, y}, 4, 9, 0, bg);
+      line(-5, 0, 5, 0);
+      line(0, -5, 0, 5);
+      break;
+    case MenuMark::kWorlds:
+      DrawCircleLinesV({x, y}, 11, accent);
+      DrawCircleLinesV({x, y}, 10, accent);
+      DrawTriangle({x + 6, y - 7}, {x - 3, y - 2}, {x + 3, y + 2}, accent);
+      DrawTriangle({x - 6, y + 7}, {x + 3, y + 2}, {x - 3, y - 2}, accent);
+      break;
+    case MenuMark::kSettings:
+      for (int i = -1; i <= 1; ++i) {
+        line(-10, i * 7, 10, i * 7);
+        DrawCircleV({x + (i ? -4 : 5), y + i * 7}, 3, accent);
+      }
+      break;
+    case MenuMark::kSave:
+      DrawRectangleLinesEx({x - 10, y - 10, 20, 20}, 2, accent);
+      line(-5, -9, -5, -3);
+      line(-5, -3, 5, -3);
+      line(5, -3, 5, -9);
+      line(-5, 4, 5, 4);
+      break;
+    case MenuMark::kReturn:
+      line(-11, 0, 0, -10);
+      line(0, -10, 11, 0);
+      line(-8, -2, -8, 9);
+      line(-8, 9, 8, 9);
+      line(8, 9, 8, -2);
+      line(0, 9, 0, 2);
+      break;
+    case MenuMark::kQuit:
+      DrawRing({x, y}, 8, 10, -63, 243, 32, accent);
+      line(0, -12, 0, 0);
+      break;
+  }
+  DrawLineEx({x + 25, y - 12}, {x + 25, y + 12}, 1, Fade(accent, .4f));
+  LedgerText(label, {x + 43, box.y, box.width - 116, box.height}, 22, ink,
+             false);
+  if (highlight || (hover && enabled)) {
+    DrawPoly({box.x + box.width - 23, y}, 4, 5, 0, accent);
+  }
+}
+
+int Renderer::DrawHome(int scene, const SaveSlot* slot, int& choice) {
+  const float w = GetScreenWidth(), h = GetScreenHeight();
+  Landscape(scene, w, h, true);
+  const float panel = std::round(std::clamp(w * .36f, 350.f, 560.f));
+  const float pad = std::round(panel * .105f), span = panel - 2 * pad;
+  const float scale = std::min({h / 800, panel / 440, 1.22f});
+  const float top = std::round((h - 712 * scale) / 2);
+  DrawRectangleRec({0, 0, panel, h}, {10, 29, 34, 239});
+  DrawRectangleGradientH(panel, 0, static_cast<int>(w * .16f), h,
+                         {6, 21, 26, 125}, BLANK);
+  DrawLineEx({panel, 0}, {panel, h}, 2, {183, 146, 84, 255});
+  DrawLineEx({panel - 6, 0}, {panel - 6, h}, 1, {178, 154, 100, 95});
+  DrawCrest({panel / 2, top + 55 * scale}, 42 * scale);
+  auto title = [&](const char* text, float dy, float size, float spacing,
+                   Color color) {
+    const auto& font = GetFont(size * scale);
+    const float width =
+        MeasureTextEx(font, text, size * scale, spacing * scale).x;
+    DrawTextEx(font, text,
+               {std::round((panel - width) / 2), std::round(top + dy * scale)},
+               size * scale, spacing * scale, color);
+  };
+  title("FOREST", 120, 36, 11, kGold);
+  title("FRONTIER", 159, 55, 3, kInk);
+  const float rule = top + 245 * scale;
+  DrawLineEx({pad, rule}, {panel - pad, rule}, 1, {162, 136, 82, 195});
+  DrawPoly({panel / 2, rule}, 4, 7, 0, kGold);
+  DrawPoly({panel / 2, rule}, 4, 4, 0, kBackground);
+  constexpr std::array actions{"Continue", "Saved worlds", "New game",
+                               "Settings", "Quit"};
+  constexpr std::array marks{MenuMark::kPlay, MenuMark::kWorlds, MenuMark::kNew,
+                             MenuMark::kSettings, MenuMark::kQuit};
+  const int first = slot ? 0 : 1;
+  if (!slot && choice == 0) {
+    choice = 2;
+  }
+  if (MenuUp()) {
+    choice = choice == first ? 4 : choice - 1;
+  }
+  if (MenuDown()) {
+    choice = choice == 4 ? first : choice + 1;
+  }
+  int result = -1;
+  for (int i = 0; i < 5; ++i) {
+    const bool active = i >= first;
+    const Rectangle box{pad, top + (281 + 73 * i) * scale, span, 60 * scale};
+    DrawMenuEntry(box, marks[i], actions[i], choice == i, active);
+    if (UiActivate(box, active, std::string("home:") + actions[i]) ||
+        (active && choice == i && MenuConfirm())) {
+      result = i;
+    }
+  }
+  LedgerText("Arrows / Tab   Navigate    ·    Enter   Select",
+             {pad, top + 660 * scale, span, 32}, 16, kMuted);
+  if (slot) {
+    const auto& save = *slot->save;
+    ConfigureWorld(save.seed);
+    const float width = std::min(w - panel - 48, 540.f),
+                height = std::round(158 * scale);
+    const float left = w - width - 24, y = h - height - 26;
+    DrawRectangleRec({left, y, width, height}, {11, 31, 36, 242});
+    DrawRectangleLinesEx({left, y, width, height}, 1, kGold);
+    const float text_width = width - height - 24;
+    LedgerText("LAST WORLD    /    TURN " + std::to_string(save.turn),
+               {left + 19, y + height * .09f, text_width, height * .18f}, 16,
+               kGold, false);
+    LedgerText(slot->path.stem().string(),
+               {left + 19, y + height * .29f, text_width, height * .33f}, 27,
+               kInk, false);
+    LedgerText(std::to_string(slot->discovered) +
+                   (slot->discovered == 1 ? " known town   ·   "
+                                          : " known towns   ·   ") +
+                   std::to_string(slot->owned) + " owned   ·   " +
+                   std::to_string(save.skills.size()) + " skills",
+               {left + 19, y + height * .66f, text_width, height * .22f}, 16,
+               kMuted, false);
+    if ((save.submerged ? save.explored_underwater : save.explored).empty()) {
+      DrawCrest({left + width - height * .5f, y + height * .5f}, height * .29f);
+    } else {
+      DrawSavedMap(
+          save, {left + width - height + 10, y + 10, height - 20, height - 20});
+    }
+  }
+  return result;
+}
+
 std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
   Renderer renderer;
   const int scene = MenuScene();
@@ -330,63 +675,32 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
     renderer.UpdateAudio();
     BeginDrawing();
     ClearBackground(kBackground);
-    Landscape(scene, w, h);
+    if (frame_page != Page::kHome) {
+      Landscape(scene, w, h);
+    }
     const float top = 120, left = 40,
                 list_width = std::clamp(w * .25f, 230.f, 330.f),
                 right = left + list_width + 24, detail_width = w - right - 40;
     if (frame_page == Page::kHome) {
-      const std::vector<std::string> actions = {"Continue", "Saved worlds",
-                                                "New game", "Settings", "Quit"};
-      if (MenuUp()) {
-        home_choice = (home_choice + 4) % 5;
-      }
-      if (MenuDown()) {
-        home_choice = (home_choice + 1) % 5;
-      }
-      for (int i = 0; i < 5; i++) {
-        bool active = i != 0 || valid();
-        if (Button(renderer, {left, top + i * 62, 280, 50}, actions[i], active,
-                   home_choice == i) ||
-            (active && home_choice == i && MenuConfirm())) {
-          if (i == 0) {
-            EndDrawing();
-            return slots[selected].path;
-          }
-          if (i == 1) {
-            page = Page::kSaves;
-          }
-          if (i == 2) {
-            page = Page::kNew;
-          }
-          if (i == 3) {
-            settings_panel = {};
-            settings_panel.draft = options.settings;
-            page = Page::kSettings;
-          }
-          if (i == 4) {
-            EndDrawing();
-            return std::nullopt;
-          }
-        }
-      }
-      if (valid()) {
-        auto& slot = slots[selected];
-        auto& save = *slot.save;
-        ConfigureWorld(save.seed);
-        renderer.Text("Last selected world", right, top, 20, kMuted);
-        renderer.Text(slot.path.stem().string(), right, top + 34, 28, kInk);
-        renderer.Text(std::to_string(slot.discovered) + " known towns · " +
-                          std::to_string(slot.owned) + " owned · " +
-                          std::to_string(save.skills.size()) + " skills",
-                      right, top + 77, 18, kGold);
-        float size = std::min(detail_width, h - top - 185);
-        renderer.DrawSavedMap(save, {right, top + 115, size, size});
-      } else {
-        renderer.Text("Your journey starts here.", right, top + 30, 28, kInk);
-        renderer.Wrapped(
-            "Create a new world. Start with one town, no equipment and "
-            "everything to discover.",
-            right, top + 80, detail_width, 20, kMuted, 4);
+      switch (renderer.DrawHome(scene, valid() ? &slots[selected] : nullptr,
+                                home_choice)) {
+        case 0:
+          EndDrawing();
+          return slots[selected].path;
+        case 1:
+          page = Page::kSaves;
+          break;
+        case 2:
+          page = Page::kNew;
+          break;
+        case 3:
+          settings_panel = {};
+          settings_panel.draft = options.settings;
+          page = Page::kSettings;
+          break;
+        case 4:
+          EndDrawing();
+          return std::nullopt;
       }
     }
     if (frame_page == Page::kSaves) {
@@ -694,8 +1008,10 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
         operation_name_focus = false;
       }
     }
-    renderer.Text("FOREST FRONTIER", 40, 30, 36, kGold);
-    if (page != Page::kHome &&
+    if (frame_page != Page::kHome) {
+      renderer.Text("FOREST FRONTIER", 40, 30, 36, kGold);
+    }
+    if (frame_page != Page::kHome && page != Page::kHome &&
         Button(renderer, {w - 155, 32, 115, 44}, "Back",
                !confirm_delete && operation.empty() && !expanded_summary)) {
       page = Page::kHome;
@@ -845,11 +1161,14 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
         operation.clear();
       }
     }
-    DrawRectangle(30, static_cast<int>(h - 32), static_cast<int>(w - 60), 27,
-                  kPanel);
-    renderer.Wrapped(
-        "Arrows: choose · Enter: activate · Tab / Shift+Tab: focus · Esc: back",
-        40, h - 29, w - 80, 16, kMuted, 1);
+    if (frame_page != Page::kHome) {
+      DrawRectangle(30, static_cast<int>(h - 32), static_cast<int>(w - 60), 27,
+                    kPanel);
+      renderer.Wrapped(
+          "Arrows: choose · Enter: activate · Tab / Shift+Tab: focus · Esc: "
+          "back",
+          40, h - 29, w - 80, 16, kMuted, 1);
+    }
     EndUiNavigation();
     if (!notice.empty() && GetTime() < notice_until) {
       DrawRectangle(30, static_cast<int>(h - 32), static_cast<int>(w - 60), 27,

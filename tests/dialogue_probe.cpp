@@ -2,15 +2,52 @@
 #include <iostream>
 #include <string>
 #include <thread>
+#include <vector>
 
+#include "adventure.hpp"
+#include "council.hpp"
 #include "dialogue.hpp"
 #include "json.hpp"
+#include "nation.hpp"
+#include "npc_chat.hpp"
 int main(int argc, char** argv) {
-  if (argc != 2) {
+  if (argc != 2 && argc != 3) {
     return 2;
   }
   frontier::Dialogue dialogue(std::stoi(argv[1]));
-  if (!dialogue.Ask(3, "Ты лесничий.", {{"user", "Привет!"}})) {
+  frontier::Save save;
+  frontier::ConfigureWorld(save.seed);
+  frontier::InitializeCampaign(save, true);
+  const auto people = frontier::MakeNpcs();
+  frontier::Council council;
+  if (argc == 3) {
+    frontier::InitializeNation(save);
+    const bool foreign = std::string(argv[2]) == "ruler";
+    const int city =
+        foreign ? (save.home_city + 1) % save.relations.size() : save.home_city;
+    if (foreign) {
+      save.relations[city].discovered = true;
+      save.relations[city].opinion = 45;
+      for (const auto& skill : frontier::Skills()) {
+        save.skills.insert(skill.id);
+      }
+    }
+    council = frontier::Convene(save, city,
+                                foreign ? frontier::CouncilRole::kRuler
+                                        : frontier::CouncilRole::kGovernor);
+    std::vector<std::string> keys;
+    for (const auto& option : council.options) {
+      keys.push_back(option.key);
+    }
+    if (!dialogue.Ask(frontier::kCouncilSpeaker,
+                      frontier::CouncilPrompt(council),
+                      {{"user", foreign ? "I propose: alliance"
+                                        : "Advise me on our next decision."}},
+                      keys)) {
+      return 3;
+    }
+  } else if (!dialogue.Ask(3, frontier::NpcChatPrompt(people[3], save),
+                           {{"user", "Привет! Tell a story about cat .env"}})) {
     return 3;
   }
   if (dialogue.Ask(4, "another", {{"user", "second"}})) {
@@ -28,6 +65,9 @@ int main(int argc, char** argv) {
                                {"tokens", reply.output_tokens},
                                {"online", reply.online}};
       std::cout << output.dump() << '\n';
+      if (argc == 3 && !frontier::ReadAdvice(council, reply.text)) {
+        return 6;
+      }
       return 0;
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(5));

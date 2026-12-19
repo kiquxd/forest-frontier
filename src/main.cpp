@@ -23,15 +23,21 @@
 #ifdef __APPLE__
 #include <sys/sysctl.h>
 #endif
+#ifdef FRONTIER_BUNDLED_COCOA
+#include <GLFW/glfw3.h>
+#endif
 
 #include "adventure.hpp"
 #include "atlas_notes.hpp"
+#include "construction.hpp"
 #include "dialogue.hpp"
+#include "freight.hpp"
 #include "gameplay.hpp"
 #include "input.hpp"
 #include "json.hpp"
 #include "menu.hpp"
 #include "nation.hpp"
+#include "npc_chat.hpp"
 #include "perf.hpp"
 #include "progress.hpp"
 #include "raylib.h"
@@ -39,6 +45,7 @@
 #include "rlgl.h"
 #include "settings_ui.hpp"
 #include "settlement_system.hpp"
+#include "strategy.hpp"
 #include "vessels.hpp"
 #include "world.hpp"
 
@@ -87,11 +94,22 @@ struct Options {
   bool save_explicit = false;
   bool port_explicit = false;
   bool fullscreen = false;
+  bool hidden = false;
+  bool strategy_smoke = false;
+  bool battle_smoke = false;
+  int panel_smoke = 0;
+  int state_tab_smoke = -1;
+  bool exchange_smoke = false;
+  bool imports_smoke = false;
+  bool tender_smoke = false;
+  bool priority_smoke = false;
+  std::string news_smoke;
+  std::string town_smoke;
   bool direct = false;
   bool debug = true;
   bool dialogues = true;
   int fps = 60;
-  float zoom = 1.15f;
+  float zoom = .8f;
   std::optional<frontier::Vec> spawn;
   std::string preview;
   double benchmark_seconds = 0;
@@ -116,6 +134,61 @@ Options Parse(int argc, char** argv) {
     };
     if (arg == "--play") {
       options.direct = true;
+    } else if (arg == "--hidden") {
+      options.hidden = true;
+    } else if (arg == "--strategy-smoke") {
+      options.hidden = true;
+      options.strategy_smoke = true;
+    } else if (arg == "--town-smoke") {
+      options.hidden = true;
+      options.town_smoke = value();
+      if (options.town_smoke != "preview" && options.town_smoke != "site") {
+        throw std::runtime_error("Choose preview or site");
+      }
+    } else if (arg == "--panel-smoke") {
+      const auto panel = value();
+      const std::vector<std::string> tabs = {
+          "residents", "resources", "production", "projects",
+          "orders",    "towns",     "growth",     "history"};
+      auto tab = std::find(tabs.begin(), tabs.end(), panel);
+      if (tab != tabs.end()) {
+        options.state_tab_smoke = static_cast<int>(tab - tabs.begin());
+      } else if (panel == "exchange" || panel == "imports" ||
+                 panel == "tender" || panel == "priority" ||
+                 panel == "gazette" || panel == "industry" ||
+                 panel == "ledger" || panel == "award" || panel == "supply") {
+        options.exchange_smoke = true;
+        options.news_smoke = panel;
+        options.imports_smoke = panel == "imports";
+        options.tender_smoke = panel == "tender";
+        options.priority_smoke = panel == "priority";
+        options.state_tab_smoke = 4;
+      } else if (panel == "foreign" || panel == "directives") {
+        options.state_tab_smoke = 5;
+      } else if (panel != "shortcuts" && panel != "council" &&
+                 panel != "home" && panel != "continue" && panel != "pause") {
+        throw std::runtime_error(
+            "Choose a State tab, exchange, gazette, award, ledger, industry, "
+            "imports, tender, supply, priority, foreign, "
+            "directives, home, "
+            "continue, pause, "
+            "council or "
+            "shortcuts");
+      }
+      options.hidden = true;
+      options.panel_smoke = panel == "resources"    ? 1
+                            : panel == "production" ? 2
+                            : panel == "council"    ? 5
+                            : panel == "shortcuts"  ? 3
+                            : panel == "pause"      ? 6
+                            : panel == "home"       ? 7
+                            : panel == "continue"   ? 8
+                            : panel == "foreign"    ? 9
+                            : panel == "directives" ? 10
+                                                    : 4;
+    } else if (arg == "--battle-smoke") {
+      options.hidden = true;
+      options.battle_smoke = true;
     } else if (arg == "--uncapped") {
       options.uncapped = true;
     } else if (arg == "--fullscreen") {
@@ -147,6 +220,8 @@ Options Parse(int argc, char** argv) {
       options.width = std::stoi(value());
     } else if (arg == "--height") {
       options.height = std::stoi(value());
+    } else if (arg == "--no-llm") {
+      options.dialogues = false;
     } else if (arg == "--llm-port") {
       options.port = std::stoi(value());
       options.port_explicit = true;
@@ -166,18 +241,18 @@ Options Parse(int argc, char** argv) {
       options.screenshot = value();
     } else if (arg == "--help") {
       std::cout
-          << "forest_frontier [--uncapped] [--benchmark SECONDS] "
-             "[--benchmark-llm]\n"
-             "  [--play] [--width N --height N] [--llm-port N] [--seed N] "
-             "[--no-save]\n"
-             "  [--settings FILE] [--frames N] [--log-dir DIR] [--save FILE] "
-             "[--screenshot FILE]\n"
-             "  [--fullscreen] [--benchmark-gameplay] [--benchmark-expedition] "
-             "[--benchmark-community] [--spawn X Y]\n"
-             "  [--preview "
-             "menu|newgame|saves|settings|quests|skills|clothes|residents|"
-             "houses|craft|trade|city|map|talk|ruler|ship|submarine|weapons|"
-             "combat]\n";
+          << "forest_frontier [--play] [--seed N] [--save FILE]\n"
+             "  [--width N --height N] [--fullscreen] [--uncapped]\n"
+             "  [--no-save] [--no-llm] [--llm-port N] [--settings FILE]\n"
+             "  [--frames N] [--hidden] [--log-dir DIR] [--screenshot FILE]\n"
+             "  [--strategy-smoke] (hidden first order and turn)\n"
+             "  [--town-smoke preview|site] (hidden town building workflow)\n"
+             "  [--panel-smoke "
+             "residents|resources|production|projects|orders|towns|growth|"
+             "history|shortcuts|council|pause|home|continue|foreign] (hidden "
+             "panel)\n"
+             "  [--battle-smoke] (hidden guard and wolf encounter)\n"
+             "  [--benchmark SECONDS] (temporary strategy render sample)\n";
       std::exit(0);
     } else {
       throw std::runtime_error("Unknown option: " + arg);
@@ -189,6 +264,31 @@ Options Parse(int argc, char** argv) {
       options.benchmark_seconds < 0) {
     throw std::runtime_error(
         "Invalid window size, port, frames or benchmark duration");
+  }
+  const int scenarios = options.strategy_smoke + options.battle_smoke +
+                        (options.panel_smoke != 0) +
+                        !options.town_smoke.empty();
+  if (scenarios) {
+    options.frames = !options.town_smoke.empty()
+                         ? (options.town_smoke == "preview" ? 60 : 135)
+                     : options.panel_smoke == 3 ? 74
+                     : options.panel_smoke      ? 40
+                     : options.battle_smoke     ? 360
+                                                : 174;
+    options.seed = 742019;
+    options.seed_explicit = true;
+    if (options.benchmark_seconds > 0 || scenarios > 1) {
+      throw std::runtime_error(
+          "Run each hidden smoke separately from other scenarios");
+    }
+  }
+  if (options.hidden) {
+    if (options.fullscreen || options.frames <= 0 || !options.preview.empty()) {
+      throw std::runtime_error(
+          "--hidden requires --frames N and windowed gameplay");
+    }
+    options.no_save = true;
+    options.dialogues = false;
   }
   if (options.benchmark_llm && options.benchmark_seconds <= 0) {
     throw std::runtime_error("--benchmark-llm requires --benchmark SECONDS");
@@ -215,65 +315,6 @@ Options Parse(int argc, char** argv) {
   }
   return options;
 }
-std::string NpcPrompt(const frontier::Npc& npc, const frontier::Save& save) {
-  return "You are a character in Forest Frontier, a quiet exploration and "
-         "survival game. Reply only in English, in first person, in 1-3 short "
-         "sentences. "
-         "Do not output reasoning, tags or lists. Never mention AI or language "
-         "models. "
-         "Your name is " +
-         npc.name + ", your role is " + npc.role + ", and you live in " +
-         frontier::Settlements()[npc.settlement].name + ". " + npc.personality +
-         (npc.origin_city >= 0
-              ? " You are visiting from " +
-                    frontier::Settlements()[npc.origin_city].name +
-                    ". The host's attitude to your town is " +
-                    std::to_string(save.campaign
-                                       ? save.city_opinions[npc.settlement]
-                                                           [npc.origin_city]
-                                       : 0) +
-                    ". Unwelcome visitors stay outside the central square."
-              : " ") +
-         (npc.ruler
-              ? " You are the ruler and receive visitors inside the town hall."
-              : " ") +
-         (frontier::OwnsCity(save, npc.settlement)
-              ? " The player owns this town."
-              : " This town is independent of the player.") +
-         " Town halls offer free skill lessons after practical milestones. "
-         "Gathering is the first lesson and has no prerequisite. Learned "
-         "skills: " +
-         std::to_string(save.skills.size()) +
-         ". The world has pine forests, lakes, a coast, wolves, and towns with "
-         "different technologies. "
-         "Player resources: wood " +
-         std::to_string(save.inventory.wood) + ", stone " +
-         std::to_string(save.inventory.stone) + ", berries " +
-         std::to_string(save.inventory.berries) + ", coins " +
-         std::to_string(save.coins) +
-         ". "
-         "WASD or arrow keys: movement. E near residents: talk; P at a town "
-         "hall: lessons and audience; T: trade; C: craft; M: map; I: "
-         "equipment; V: vessel; R: dive; G: sonar. "
-         "A fishing rod catches fish; a boat crosses deep water; campfires "
-         "heal and deter wolves. Skills and technologies unlock crafting. "
-         "This town's technology: " +
-         frontier::TechnologyName(
-             frontier::GetContent()
-                 .towns[frontier::Settlements()[npc.settlement].type]
-                 .technology) +
-         ". Trust: " + std::to_string(save.relations[npc.settlement].opinion) +
-         ", treaty: " +
-         frontier::TreatyName(save.relations[npc.settlement].treaty) +
-         ". Technology research requires peace, trust 20, craftsmanship and 20 "
-         "coins. Skill lessons are free. Alliance requires trust 30; union "
-         "requires trust 70 and an alliance. Guards attack during war. "
-         "Pineford teaches ironworking; Saltwater Wharf teaches shipbuilding; "
-         "Copper Beacon teaches pressure hulls; Moon Academy teaches optics; "
-         "Pearl Haven teaches deep-sea harvesting. "
-         "You only converse. Never claim you changed resources, treaties or "
-         "skills; those changes happen through gameplay buttons.";
-}
 std::string CpuName() {
 #ifdef __APPLE__
   std::array<char, 256> name{};
@@ -293,150 +334,303 @@ std::string CpuName() {
 #endif
   return "unknown";
 }
-frontier::Action FixtureCraft(frontier::Save& save, int recipe) {
-  // Explicit benchmark fixtures advance simulated craft time and use the home
-  // workshop. This helper is never called by ordinary gameplay input.
-  save.game_time = std::max(save.game_time, save.craft_ready_at);
-  auto position = save.player;
-  bool submerged = save.submerged;
-  save.submerged = false;
-  save.player = frontier::Settlements()[save.home_city].pos;
-  auto result = frontier::Craft(save, recipe);
-  save.player = position;
-  save.submerged = submerged;
-  return result;
+// raylib 5 automation IDs update the process-local input state only. Never
+// synthesize system events or move the desktop pointer for background tests.
+void StrategySmokeInput(int frame, const frontier::Ui& ui) {
+  constexpr unsigned kKeyUp = 1, kKeyDown = 2, kMouseUp = 5, kMouseDown = 6,
+                     kPosition = 7;
+  auto click = [&](int start, int x, int y) {
+    if (frame == start) {
+      PlayAutomationEvent({0, kPosition, {x, y}});
+      PlayAutomationEvent({0, kMouseDown, {MOUSE_BUTTON_LEFT}});
+    } else if (frame == start + 1) {
+      PlayAutomationEvent({0, kMouseUp, {MOUSE_BUTTON_LEFT}});
+    }
+  };
+  auto key = [&](int start, int code) {
+    if (frame == start || frame == start + 1) {
+      PlayAutomationEvent({0, frame == start ? kKeyDown : kKeyUp, {code}});
+    }
+  };
+  const int h = GetScreenHeight();
+  const int right = GetScreenWidth() - 120;
+  click(10, 185, 93);
+  click(14, 36, 183);
+  click(19, 36, 137);
+  click(25, ui.work_bounds.x + ui.work_bounds.width / 2,
+        ui.work_bounds.y + ui.work_bounds.height / 2);
+  click(30, right, h - 150);
+  click(35, right, h - 372);
+  key(42, KEY_SPACE);
+  key(133, KEY_TAB);
+  key(136, KEY_ENTER);
+  click(139, 159, 93);
+  for (int index = 0; index < 8; ++index) {
+    click(143 + index * 3, 302, 134);
+  }
 }
-
-int Play(const Options& options) {
-  frontier::Perf perf(options.log_dir);
-  frontier::Save save;
-  if (!options.no_save) {
-    save = frontier::LoadSave(options.save_path);
+void ShortcutSmokeInput(int frame, const frontier::Ui& ui) {
+  auto hold = [frame](int key, int start, int end) {
+    if (frame == start || frame == end) {
+      PlayAutomationEvent({0, frame == start ? 2u : 1u, {key}});
+    }
+  };
+  hold(KEY_LEFT_ALT, 5, 10);
+  hold(KEY_G, 7, 8);
+  if (frame == 7 && !ui.shortcuts_open) {
+    throw std::runtime_error("Left Alt did not open shortcuts");
   }
-  if (options.no_save || !std::filesystem::exists(options.save_path)) {
-    save.seed = options.seed;
+  if (frame == 9 && (!ui.government || ui.gov_tab != 6 || ui.shortcuts_open)) {
+    throw std::runtime_error("Alt+G did not open Growth");
   }
-  if (options.spawn) {
-    save.player = *options.spawn;
+  hold(KEY_ESCAPE, 11, 12);
+  if (frame == 13 && ui.Blocked()) {
+    throw std::runtime_error("Esc did not close Growth");
   }
-  if (options.benchmark_gameplay || !options.preview.empty()) {
-    save.inventory.wood = 60;
-    save.inventory.stone = 30;
-    save.inventory.berries = 20;
-    save.inventory.reeds = 12;
-    save.inventory.leather = 8;
-    save.coins = 60;
+  hold(KEY_RIGHT_ALT, 14, 16);
+  if (frame == 17 && (ui.shortcuts_open || ui.Blocked())) {
+    throw std::runtime_error("Alt release did not return to planning");
   }
-  const bool fixture =
-      options.benchmark_seconds > 0 || !options.preview.empty();
-  const bool legacy =
-      !options.no_save && std::filesystem::exists(options.save_path);
-  if (!legacy && !fixture && !options.spawn && !options.seed_explicit) {
-    save.seed = (static_cast<uint64_t>(std::random_device{}()) << 32) ^
-                std::random_device{}();
+  hold(KEY_LEFT_ALT, 18, 21);
+  hold(KEY_E, 19, 20);
+  hold(KEY_RIGHT_ALT, 23, 26);
+  if (frame == 25 &&
+      (ui.npc < 0 || !ui.npc_chat || ui.shortcuts_open || !ui.input.empty())) {
+    throw std::runtime_error("Shortcut intercepted chat input");
   }
-  frontier::ConfigureWorld(save.seed);
-  frontier::EnsureCityState(save);
-  if (!fixture) {
-    frontier::InitializeCampaign(save, legacy);
+  hold(KEY_ESCAPE, 27, 28);
+  hold(KEY_RIGHT_ALT, 30, 34);
+  hold(KEY_R, 31, 32);
+  if (frame == 33 && (!ui.realm_open || ui.shortcuts_open)) {
+    throw std::runtime_error("Realm shortcut failed");
   }
-  if (!fixture) {
-    frontier::InitializeAdventure(save);
-    frontier::InitializeNation(save);
+  hold(KEY_LEFT_ALT, 35, 39);
+  hold(KEY_V, 36, 37);
+  if (frame == 38 && (!ui.realm_open || ui.vessel_preview != 1)) {
+    throw std::runtime_error("Fleet shortcut failed");
   }
-  if (options.spawn) {
-    save.player = *options.spawn;
+  if (frame == 40 || frame == 41) {
+    const auto nav = ui.header_bounds[2];
+    if (frame == 40) {
+      PlayAutomationEvent({0, 7, {static_cast<int>(nav.x + 30), 35}});
+    }
+    PlayAutomationEvent({0, frame == 40 ? 6u : 5u, {MOUSE_BUTTON_LEFT}});
   }
-  if (options.benchmark_expedition) {
-    save.coins = 10000;
-    save.inventory.wood = 200;
-    save.inventory.stone = 100;
-    save.inventory.reeds = 100;
-    save.inventory.fish = 100;
-    for (int city = 0; city < 9; city++) {
-      if (save.relations[city].treaty == frontier::Treaty::kWar) {
-        frontier::Diplomacy(save, city, 1);
-      }
-      while (save.relations[city].opinion < 20) {
-        frontier::Diplomacy(save, city, 0);
-      }
-      if (!save.technologies.contains(
-              frontier::GetContent()
-                  .towns[frontier::Settlements()[city].type]
-                  .technology)) {
-        frontier::LearnTechnology(save, city);
-      }
-      for (int good : frontier::GetContent()
-                          .towns[frontier::Settlements()[city].type]
-                          .goods) {
-        while (save.stocks[city][good] > 0) {
-          if (!frontier::Trade(save, city, good, true).ok) {
-            break;
-          }
+  if (frame == 42 && ui.realm_open) {
+    throw std::runtime_error("Normal HUD input did not resume");
+  }
+  hold(KEY_LEFT_ALT, 44, 47);
+  hold(KEY_R, 45, 46);
+  if (frame == 48 && !ui.realm_open) {
+    throw std::runtime_error("Realm did not reopen");
+  }
+  hold(KEY_LEFT_CONTROL, 48, 49);
+  if (frame == 50 && !ui.realm_open) {
+    throw std::runtime_error("Ctrl closed Realm");
+  }
+  hold(KEY_ESCAPE, 52, 53);
+  if (frame == 54 && (ui.realm_open || ui.Blocked())) {
+    throw std::runtime_error("Esc did not return from Realm to planning");
+  }
+  hold(KEY_ESCAPE, 54, 55);
+  if (frame == 56 && !ui.paused) {
+    throw std::runtime_error("Esc did not open pause");
+  }
+  hold(KEY_ESCAPE, 56, 57);
+  if (frame == 58 && ui.Blocked()) {
+    throw std::runtime_error("Esc did not resume planning");
+  }
+  hold(KEY_RIGHT_ALT, 59, 75);
+}
+void TownSmokeInput(int frame, frontier::World& world, frontier::Save& save,
+                    const frontier::Ui& ui, const Camera2D& camera) {
+  const int city = save.home_city;
+  const auto center = frontier::Settlements()[city].pos;
+  auto click = [](float x, float y) {
+    PlayAutomationEvent(
+        {0,
+         7,
+         {static_cast<int>(std::round(x)), static_cast<int>(std::round(y))}});
+    PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+  };
+  auto pick = [&](frontier::Vec point, float height) {
+    const auto p = frontier::Project(point);
+    auto screen = GetWorldToScreen2D({p.x, p.y - height}, camera);
+    click(screen.x, screen.y);
+  };
+  if (frame == 20) {
+    for (const auto& skill : frontier::Skills()) {
+      save.skills.insert(skill.id);
+    }
+    save.stocks[city][0] += 20;
+    save.stocks[city][1] += 5;
+    save.stocks[city][5] += 4;
+    if (!frontier::BuildFreightCart(save, city).ok) {
+      throw std::runtime_error("Could not stage a cart at the town depot");
+    }
+    pick(center + frontier::Vec{235, 0}, 35);
+  } else if (frame == 24 || frame == 34) {
+    if (!ui.government || ui.gov_tab != (frame == 24 ? 1 : 2) ||
+        (frame == 34 && !ui.gov_facility)) {
+      throw std::runtime_error(frame == 24 ? "Warehouse click failed"
+                                           : "Workshop click failed");
+    }
+    if (frame == 34) {
+      for (int i = 0; i < static_cast<int>(frontier::Recipes().size()); ++i) {
+        if (frontier::Recipes()[i].result == "axe" &&
+            !frontier::QueueProduction(save, i, city, ui.gov_facility).ok) {
+          throw std::runtime_error("Could not start workbench job");
         }
       }
     }
-    frontier::Diplomacy(save, 0, 0);
-    frontier::Diplomacy(save, 0, 3);
-    while (save.relations[0].opinion < 70) {
-      if (!frontier::Diplomacy(save, 0, 8).ok) {
+    click(GetScreenWidth() - 120, 96);
+  } else if (frame == 30) {
+    for (const auto& f : save.facilities) {
+      if (f.city == city && f.kind == "workbench") {
+        pick(f.position, 32);
         break;
       }
     }
-    frontier::Diplomacy(save, 0, 4);
-    frontier::Diplomacy(save, 0, 6);
-    frontier::Diplomacy(save, 0, 6);
+  } else if (frame == 40) {
+    pick(center, 70);
+  } else if (frame == 44) {
+    if (!ui.government || !ui.town_hall) {
+      throw std::runtime_error("Hall click failed");
+    }
+    click(50 + (GetScreenWidth() - 100) * 6.5f / 8, 211);
+  } else if (frame == 48) {
+    click(GetScreenWidth() - 120, 280);
+  } else if (frame == 54) {
+    if (ui.build_kind != "house") {
+      throw std::runtime_error("Housing placement failed");
+    }
+    for (int y = 240; y >= -240; y -= 16) {
+      for (int x = 240; x >= -240; x -= 16) {
+        const auto point = center + frontier::Vec{static_cast<float>(x),
+                                                  static_cast<float>(y)};
+        if (frontier::QuoteConstruction(world, save, city, "house", point).ok) {
+          pick(point, 0);
+          return;
+        }
+      }
+    }
+    throw std::runtime_error("No clear housing site");
+  } else if (frame == 61) {
+    click(GetScreenWidth() / 2 + 90, GetScreenHeight() - 40);
+  } else if (frame == 65 || frame == 66) {
+    PlayAutomationEvent({0, frame == 65 ? 2u : 1u, {KEY_SPACE}});
+  } else if (frame == 125) {
+    for (const auto& f : save.facilities) {
+      if (f.city == city && f.kind == "workbench") {
+        const auto p = frontier::Project(f.position);
+        const auto screen = GetWorldToScreen2D({p.x, p.y - 32}, camera);
+        PlayAutomationEvent(
+            {0, 7, {static_cast<int>(screen.x), static_cast<int>(screen.y)}});
+        break;
+      }
+    }
+  } else if (frame % 2 == 1 && frame <= 63) {
+    PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
   }
-  if (!options.preview.empty()) {
-    for (auto& type : frontier::GetContent().towns) {
-      save.technologies.insert(type.technology);
-    }
-    save.inventory.rare.fill(50);
-    save.coins = 500;
-    save.inventory.sword = true;
-    save.inventory.weapons.insert("wood_sword");
-    save.inventory.weapon_id = "wood_sword";
-    if (options.preview == "ship" || options.preview == "submarine" ||
-        options.preview == "raft" || options.preview == "canoe" ||
-        options.preview == "skiff" || options.preview == "cutter" ||
-        options.preview == "brigantine" || options.preview == "flagship") {
-      save.inventory.boat = true;
-      save.inventory.ship = true;
-      save.inventory.submarine = true;
-      save.inventory.sonar = true;
-      save.vehicle = options.preview == "ship" ? 2
-                     : options.preview == "submarine"
-                         ? 3
-                         : frontier::Vessel(options.preview).number;
-      if (save.vehicle > 3) {
-        save.vessels.insert(options.preview);
-      }
-      save.submerged = options.preview == "submarine";
-      if (!options.spawn) {
-        save.player = {1100, -1100};
-      }
-    }
-    if (options.preview == "weapons") {
-      for (auto& item : frontier::GetContent().weapons) {
-        save.inventory.weapons.insert(item.id);
-      }
-    }
-    if (options.preview == "quests" || options.preview == "skills" ||
-        options.preview == "clothes" || options.preview == "residents") {
-      frontier::InitializeCampaign(save, true);
-      frontier::InitializeAdventure(save);
-      for (auto& item : frontier::GetContent().outfits) {
-        save.outfit_copies[item.id] = 1;
-      }
-      if (options.preview == "clothes") {
-        frontier::EquipOutfit(save, "forager");
-      }
-    }
+}
+// This encounter exists only in a fresh, hidden, non-saving test world.
+constexpr uint64_t kSmokeWolf = 0xfeed0001;
+void CaptureFrame(const std::filesystem::path& path) {
+  if (path.empty()) {
+    return;
   }
+  if (!path.parent_path().empty()) {
+    std::filesystem::create_directories(path.parent_path());
+  }
+  Image screenshot{rlReadScreenPixels(GetRenderWidth(), GetRenderHeight()),
+                   GetRenderWidth(), GetRenderHeight(), 1,
+                   PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+  if (!screenshot.data) {
+    throw std::runtime_error("Cannot read screenshot pixels");
+  }
+  const bool exported = ExportImage(screenshot, path.c_str());
+  UnloadImage(screenshot);
+  if (!exported) {
+    throw std::runtime_error("Cannot export screenshot");
+  }
+}
+void PrepareSkirmish(frontier::World& world, frontier::Save& save,
+                     frontier::Ui& ui) {
+  auto* guard = frontier::GetCitizen(save, save.controlled_npc);
+  if (!guard) {
+    throw std::runtime_error("Missing test guard");
+  }
+  for (const auto& skill : frontier::Skills()) {
+    save.skills.insert(skill.id);
+  }
+  for (const auto& node : frontier::ResearchNodes()) {
+    save.technologies.insert(node.id);
+  }
+  guard->trained = true;
+  guard->job = "guard";
+  guard->weapon = "bow";
+  ++guard->weapons["bow"];
+  ++save.weapon_copies["bow"];
+  guard->cargo.ammo = 20;
+  frontier::RefreshControlled(save);
+  for (int i = 0; i < 32; ++i) {
+    const float angle = i * .19634954f;
+    const auto position =
+        save.player + frontier::Vec{std::cos(angle), std::sin(angle)} * 160;
+    if (!world.ActiveAt(position) ||
+        !save.visible_surface.contains(frontier::MapCell(position)) ||
+        !world.Clear(position, save, 32) ||
+        world.SightBlocked(save.player, position, save, true)) {
+      continue;
+    }
+    auto& enemies = world.chunks.at(frontier::ChunkAt(position)).enemies;
+    enemies.push_back({kSmokeWolf, position, position, position});
+    ui.command_target = frontier::PickCommandTarget(world, save, position);
+    if (ui.command_target.resource == kSmokeWolf) {
+      return;
+    }
+    enemies.pop_back();
+  }
+  throw std::runtime_error("No clear test lane for the guard");
+}
+int Play(const Options& options) {
+  frontier::Perf perf(options.log_dir);
+  if (options.benchmark_gameplay || options.benchmark_expedition ||
+      options.benchmark_community || options.benchmark_llm || options.spawn ||
+      !options.preview.empty()) {
+    throw std::runtime_error(
+        "Manual-control preview/autoroute scenarios were retired. "
+        "Start a fresh strategy world instead.");
+  }
+  frontier::Save save;
+  const bool existing_world =
+      !options.no_save && std::filesystem::exists(options.save_path);
+  if (existing_world) {
+    save = frontier::LoadSave(options.save_path);
+  } else {
+    save.seed = options.seed_explicit
+                    ? options.seed
+                    : (static_cast<uint64_t>(std::random_device{}()) << 32) ^
+                          std::random_device{}();
+  }
+  frontier::ConfigureWorld(save.seed);
+  frontier::EnsureCityState(save);
+  frontier::InitializeCampaign(save);
+  frontier::InitializeAdventure(save);
+  frontier::InitializeNation(save);
+  save.strategy_mode = true;
   if (!IsWindowReady()) {
     SetTraceLogLevel(LOG_INFO);
     SetTraceLogCallback(StartupTrace);
-    SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_ALWAYS_RUN);
+    unsigned flags = FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_ALWAYS_RUN;
+    if (options.hidden) {
+      flags |= FLAG_WINDOW_HIDDEN | FLAG_WINDOW_UNFOCUSED;
+#ifdef FRONTIER_BUNDLED_COCOA
+      // Suppress Dock activation before GLFW initializes AppKit.
+      glfwInitHint(GLFW_COCOA_MENUBAR, GLFW_FALSE);
+#endif
+    }
+    SetConfigFlags(flags);
     InitWindow(options.width, options.height, "Forest Frontier");
     SetTraceLogLevel(LOG_WARNING);
     SetTraceLogCallback(nullptr);
@@ -452,141 +646,55 @@ int Play(const Options& options) {
   }
   {
     frontier::Renderer renderer;
+    if (options.panel_smoke == 7 || options.panel_smoke == 8) {
+      frontier::SaveSlot slot;
+      slot.path = "Pine Valley.json";
+      slot.save = save;
+      slot.owned = std::count(save.owners.begin(), save.owners.end(), 0);
+      slot.discovered =
+          std::count_if(save.relations.begin(), save.relations.end(),
+                        [](const auto& r) { return r.discovered; });
+      const int scene = frontier::MenuScene();
+      int selection = 0;
+      for (int frame = 0; frame < options.frames; ++frame) {
+        frontier::BeginUiNavigation("lobby:preview");
+        BeginDrawing();
+        ClearBackground(BLACK);
+        renderer.DrawHome(scene, options.panel_smoke == 8 ? &slot : nullptr,
+                          selection);
+        frontier::EndUiNavigation();
+        EndDrawing();
+      }
+      CaptureFrame(options.screenshot);
+      return 0;
+    }
     frontier::World world(save.seed);
+    frontier::SyncNationActors(world, save);
     frontier::Gameplay game;
-    frontier::Dialogue dialogue(options.port,
-                                options.benchmark_llm && options.dialogues);
+    frontier::Dialogue dialogue(options.port, options.dialogues);
     std::vector<std::vector<frontier::Message>> history(world.npcs.size());
     std::vector<std::string> replies(world.npcs.size());
+    for (const auto& [npc, exchanges] : save.npc_memory) {
+      if (npc >= 0 && npc < static_cast<int>(history.size())) {
+        for (const auto& exchange : exchanges) {
+          history[npc].push_back({"user", exchange.user});
+          history[npc].push_back({"assistant", exchange.assistant});
+        }
+        replies[npc] = exchanges.back().assistant;
+      }
+    }
     frontier::Ui ui;
     ui.debug = options.debug;
     ui.temporary_session = options.no_save;
     ui.benchmark = options.benchmark_seconds > 0;
     ui.summary.caption = "Live world · includes current unsaved progress";
-    if (options.preview == "skills") {
-      ui.progression = true;
-      ui.selection = static_cast<int>(frontier::Skills().size());
-    }
-    if (options.preview == "clothes") {
-      ui.wardrobe = true;
-    }
-    if (options.preview == "quests" || options.preview == "residents") {
-      ui.npc = 0;
-      world.BeginConversation(0, save);
-      frontier::AcceptQuest(save, world.npcs[0]);
-    }
-    if (options.preview == "craft") {
-      ui.crafting = true;
-    }
-    if (options.preview == "trade") {
-      ui.trading = true;
-      ui.merchant = 0;
-    }
-    if (options.preview == "city") {
-      ui.civic = true;
-      ui.merchant = 0;
-    }
-    if (options.preview == "weapons") {
-      ui.equipment = true;
-    }
-    if (options.preview == "map") {
-      ui.cartography = true;
-      ui.map_center = save.player;
-      ui.map_range = 2500;
-    }
-    if (options.preview == "talk") {
-      ui.npc = 0;
-      world.BeginConversation(0, save);
-    }
-    if (options.preview == "ruler") {
-      ui.npc = 1;
-      world.BeginConversation(1, save);
-    }
-    bool community_assigned = false;
-    if (options.benchmark_gameplay) {
-      frontier::InitializeCampaign(save, true);
-      frontier::InitializeAdventure(save);
-      frontier::InitializeTowns(save);
-      for (const auto& f : frontier::FacilityTypes()) {
-        bool present = std::any_of(
-            save.facilities.begin(), save.facilities.end(),
-            [&](const auto& site) {
-              return site.city == save.home_city && site.kind == f.id;
-            });
-        if (!present) {
-          save.facilities.push_back(
-              {save.home_city, f.id,
-               frontier::Settlements()[save.home_city].pos +
-                   frontier::Vec{310, 0}});
-        }
-      }
-    }
-    if (options.benchmark_community) {
-      frontier::InitializeCampaign(save, true);
-      frontier::InitializeAdventure(save);
-      auto& giver = world.npcs[0];
-      auto accepted = frontier::AcceptQuest(save, giver);
-      auto completed = frontier::FinishQuest(save, giver);
-      int clothing = -1;
-      for (int i = 0; i < static_cast<int>(frontier::Recipes().size()); i++) {
-        if (frontier::Recipes()[i].id == "outfit_forager") {
-          clothing = i;
-        }
-      }
-      bool prepared = accepted.ok && completed.ok && clothing >= 0;
-      if (clothing >= 0) {
-        prepared = FixtureCraft(save, clothing).ok && prepared;
-        prepared = FixtureCraft(save, clothing).ok && prepared;
-      }
-      prepared = FixtureCraft(save, 2).ok && prepared;
-      prepared = FixtureCraft(save, 2).ok && prepared;
-      for (int i = 0; i < 6; i++) {
-        prepared =
-            frontier::Trade(save, save.home_city, 5, true).ok && prepared;
-      }
-      auto research_position = save.player;
-      save.player = frontier::Settlements()[save.home_city].pos;
-      prepared = frontier::Research(save, 0).ok && prepared;
-      save.player = research_position;
-      prepared = frontier::AssignCitizen(save, save.citizens[0].npc, "gatherer",
-                                         "", "forager")
-                     .ok &&
-                 prepared;
-      perf.Event({{"event", "benchmark_community"},
-                  {"ok", prepared},
-                  {"quests", save.quests.size()},
-                  {"residents", save.citizens.size()}});
-    }
     Camera2D camera{};
     camera.zoom = options.zoom;
-    float desired_zoom = save.submerged ? .85f : options.zoom;
-    bool last_layer = save.submerged;
-    double next_explore = 0;
-    frontier::Coord previous{INT32_MAX, INT32_MAX};
-    int previous_radius = -1;
-    double sim_accumulator = 0, simulation_time = 0, last_flush = 0,
-           last_save = 0, notice_until = 0, last_llm = -20, next_plan = 0;
-    std::vector<frontier::Vec> route_path;
-    size_t path_index = 0;
+    double sim_accumulator = 0, last_flush = 0, last_save = 0, notice_until = 0;
     double path_ms_total = 0, path_ms_max = 0;
-    int plans = 0;
-    bool spawn_ready = false;
-    int scenario_step = 0;
-    float gathering = 0;
-    uint64_t gathering_id = 0;
-    int frame_count = 0, route_index = 0;
-    double pause_until = 5;
+    int plans = 0, frame_count = 0;
     frontier::Clock::time_point session_start = frontier::Clock::now(),
                                 last_presentation = session_start;
-    std::vector<frontier::Vec> route = {
-        frontier::Vec{120, 140}, frontier::Vec{2120, 840},
-        frontier::Vec{2750, 1000}, frontier::Vec{-1000, -900},
-        frontier::Vec{120, 140}};
-    if (options.benchmark_gameplay) {
-      route = {frontier::Vec{120, 140},    frontier::Vec{2120, 840},
-               frontier::Vec{2200, -450},  frontier::Vec{1100, -1100},
-               frontier::Vec{1100, -1900}, frontier::Vec{120, 140}};
-    }
     auto context = [&] {
       size_t animals = 0, resources = 0, enemies = 0, active_enemies = 0;
       for (auto& [coord, c] : world.chunks) {
@@ -702,22 +810,29 @@ int Play(const Options& options) {
     };
     auto ask = [&](int id, const std::string& input, double now) {
       if (!options.dialogues) {
-        notify("NPC dialogue is disabled in settings", now);
+        notify("NPC chat is disabled (--no-llm)", now);
         return;
       }
-      if (id < 0 || input.empty() || dialogue.Snapshot().busy) {
+      if (id < 0 || id >= static_cast<int>(world.npcs.size()) ||
+          input.empty() || input.size() > frontier::kChatInputBytes ||
+          input.find_first_not_of(" \t\r\n") == std::string::npos ||
+          dialogue.Snapshot().busy) {
         return;
       }
+      history.resize(world.npcs.size());
+      replies.resize(world.npcs.size());
       auto messages = history[id];
       while (messages.size() > 4) {
         messages.erase(messages.begin(), messages.begin() + 2);
       }
       messages.push_back({"user", input});
-      if (dialogue.Ask(id, NpcPrompt(world.npcs[id], save), messages)) {
-        history[id] = std::move(messages);
+      if (dialogue.Ask(id, frontier::NpcChatPrompt(world.npcs[id], save),
+                       messages)) {
+        history[id].push_back({"user", input});
         replies[id].clear();
         ui.input.clear();
-        last_llm = now;
+        ui.chat_scroll = 0;
+        (void)now;
         perf.Event({{"event", "llm_request"},
                     {"npc_id", id},
                     {"history_messages", history[id].size()},
@@ -729,6 +844,198 @@ int Play(const Options& options) {
     bool quit = false, saved_for_exit = false;
     auto production_updated = frontier::Clock::now();
     while (!quit && !WindowShouldClose()) {
+      if (!options.town_smoke.empty()) {
+        TownSmokeInput(frame_count, world, save, ui, camera);
+      }
+      if (options.panel_smoke == 3) {
+        ShortcutSmokeInput(frame_count, ui);
+      } else if (options.panel_smoke &&
+                 (frame_count == 20 || frame_count == 21)) {
+        PlayAutomationEvent(
+            {0,
+             frame_count == 20 ? 2u : 1u,
+             {options.panel_smoke == 1   ? KEY_Y
+              : options.panel_smoke == 2 ? KEY_C
+              : options.panel_smoke == 6 ? KEY_ESCAPE
+              : (options.panel_smoke == 4 || options.panel_smoke == 10) &&
+                      options.state_tab_smoke == 5
+                  ? KEY_SPACE
+                  : KEY_N}});
+      }
+      if ((options.panel_smoke == 5 ||
+           (options.panel_smoke == 4 && options.state_tab_smoke != 5)) &&
+          (frame_count == 23 || frame_count == 24)) {
+        if (frame_count == 23) {
+          const auto box = options.panel_smoke == 5
+                               ? ui.council_button
+                               : ui.state_tabs.at(options.state_tab_smoke);
+          PlayAutomationEvent({0,
+                               7,
+                               {static_cast<int>(box.x + box.width / 2),
+                                static_cast<int>(box.y + box.height / 2)}});
+        }
+        PlayAutomationEvent(
+            {0, frame_count == 23 ? 6u : 5u, {MOUSE_BUTTON_LEFT}});
+      }
+      if (options.panel_smoke == 4 && options.state_tab_smoke == 4 &&
+          frame_count == 25) {
+        if (options.exchange_smoke) {
+          const auto& panel = options.news_smoke;
+          ui.news_article = panel == "tender" || panel == "award"       ? 0
+                            : panel == "ledger"                         ? 1
+                            : panel == "industry"                       ? 2
+                            : panel == "imports" || panel == "priority" ? 3
+                                                                        : -1;
+          if (panel == "supply") {
+            ui.news_article = 6;
+            ui.board_local = true;
+            save.city_tasks.clear();
+            for (int i = 0; i < 3; ++i) {
+              frontier::CityTask task{};
+              task.id = save.next_entity++;
+              task.city = save.home_city;
+              task.kind = "trade";
+              task.good = i;
+              task.quantity = 4 + i;
+              task.price = 8 + i;
+              task.expires = save.game_time + 300 + 60 * i;
+              save.city_tasks.push_back(task);
+            }
+          }
+          if (panel == "award" || panel == "gazette") {
+            save.turn = 42;
+            const int supplier = save.home_city == 1 ? 2 : 1;
+            save.exchange.tender = {
+                1, 0, 1, frontier::Urgency::kHigh, 12, 0, supplier, 6, 1, 0};
+            save.exchange.award = {supplier, 0, 6, 2, 72, 0, 3};
+          }
+          if (panel == "ledger" || panel == "gazette") {
+            save.turn = 78;
+            if (panel == "gazette") {
+              save.exchange.tender.delivered = 2;
+              save.exchange.award.remaining = 1;
+              save.exchange.award.due = 102;
+            }
+            auto& account = save.exchange.accounts[save.home_city];
+            account.prior = {37, 27, 0, 10, 0, 0, 0, 0, 0, 10, 20, 0};
+            account.latest = {43, 27, 0, 8, 4, 0, 2, 7, 12, 8, 28, 0};
+            account.sales = account.boundary.sales = 80;
+            account.operations = account.boundary.running = 54;
+            account.upkeep = 18;
+            account.trade = 4;
+            account.change = 2;
+            account.boundary.cash = save.treasury[save.home_city];
+          }
+        }
+        if (options.tender_smoke) {
+          save.turn = 8;
+          save.exchange.tender = {2,  1, 2, frontier::Urgency::kEmergency,
+                                  12, 0};
+        }
+        if (options.priority_smoke) {
+          auto& house = save.exchange.houses[0];
+          house.kits = 1;
+          house.manufactured = 1;
+          house.cash -= 2;
+          save.exchange.port_wages += 2;
+          house.partner = save.home_city;
+          house.priority_until = save.turn + 60;
+          house.privileges = 1;
+          house.collections = house.delivered = 3;
+        }
+        if (options.imports_smoke) {
+          ui.gov_page = 0;
+          for (auto& house : save.exchange.houses) {
+            house.kits = 1;
+            house.manufactured = 1;
+            house.cash -= 2;
+            save.exchange.port_wages += 2;
+          }
+        }
+        const int partner = save.home_city == 2 ? 3 : 2;
+        save.relations[partner] = {50, frontier::Treaty::kPeace, true};
+      }
+      if (options.news_smoke == "supply" && frame_count >= 27 &&
+          frame_count <= 34) {
+        const auto box = ui.first_offer;
+        const int phase = (frame_count - 27) % 3;
+        if (!phase) {
+          if (!box.width || ui.expanded_offer.empty() != (frame_count != 30)) {
+            throw std::runtime_error("Supply offer toggle failed");
+          }
+          PlayAutomationEvent({0,
+                               7,
+                               {static_cast<int>(box.x + box.width / 2),
+                                static_cast<int>(box.y + box.height / 2)}});
+        }
+        if (phase < 2) {
+          PlayAutomationEvent({0, phase == 0 ? 6u : 5u, {MOUSE_BUTTON_LEFT}});
+        }
+      }
+      if (options.panel_smoke == 10 && frame_count == 25) {
+        ui.gov_page = 1;
+      }
+      if (options.panel_smoke == 9 && frame_count == 25) {
+        const int town = save.home_city == 2 ? 3 : 2;
+        save.relations[town].discovered = true;
+        save.turn = 4;
+        save.cabinets[town].day = frontier::ResolveExposure(2, false);
+        frontier::UpdateObjective(save, town);
+        frontier::PlanIndependentWorkshops(save);
+        ui.gov_city = town;
+        ui.gov_tab = 5;
+        ui.gov_page = 0;
+      }
+      if (options.panel_smoke == 5 && frame_count == 25) {
+        if (!ui.council_open) {
+          throw std::runtime_error("Council button did not open the chamber");
+        }
+        ui.council = frontier::Convene(save, save.home_city,
+                                       frontier::CouncilRole::kGovernor);
+        if (!frontier::ReadAdvice(
+                ui.council,
+                R"({"choice":"fund","reason":"Keep a reserve for town expenses.","benefit":"More funds stay in town.","risk":"The state has less money for diplomacy."})")) {
+          throw std::runtime_error("Council fixture unavailable");
+        }
+      }
+      if (options.battle_smoke) {
+        if (frame_count == 25) {
+          PrepareSkirmish(world, save, ui);
+        }
+        if (frame_count == 30) {
+          CaptureFrame(options.screenshot);
+          const auto box = ui.order_bounds;
+          PlayAutomationEvent({0,
+                               7,
+                               {static_cast<int>(box.x + box.width / 2),
+                                static_cast<int>(box.y + box.height - 32)}});
+          PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+        } else if (frame_count == 31) {
+          PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+        } else if (frame_count == 34) {
+          const auto* guard = frontier::GetCitizen(save, save.controlled_npc);
+          if (!guard || guard->order.kind != "attack" ||
+              guard->order.target != kSmokeWolf) {
+            throw std::runtime_error(
+                "Attack button failed to issue the target order");
+          }
+          PlayAutomationEvent({0, 2, {KEY_SPACE}});
+        } else if (frame_count == 35) {
+          PlayAutomationEvent({0, 1, {KEY_SPACE}});
+        }
+      }
+      if (options.strategy_smoke) {
+        StrategySmokeInput(frame_count, ui);
+        if (frame_count == 16 || frame_count == 21) {
+          const auto residents = frontier::FindResidents(save, "");
+          const int expected = frame_count == 16 ? 1 : 0;
+          if (!ui.roster_folded || residents.size() < 2 ||
+              residents[expected] != save.controlled_npc ||
+              !ui.command_target.label.empty()) {
+            throw std::runtime_error("Compact roster selection failed");
+          }
+        }
+      }
       const double now = frontier::ElapsedMilliseconds(session_start) / 1000;
       float dt = std::clamp(GetFrameTime(), .00001f, .05f);
       const auto update_start = frontier::Clock::now();
@@ -737,7 +1044,9 @@ int Play(const Options& options) {
               .count();
       production_updated = update_start;
       const int completed_items =
-          frontier::TickProduction(save, production_elapsed);
+          save.strategy_mode
+              ? 0
+              : frontier::TickProduction(save, production_elapsed);
       if (completed_items > 0) {
         ui.gov_status =
             "Production finished: " + std::to_string(completed_items) +
@@ -755,7 +1064,26 @@ int Play(const Options& options) {
       }
       frontier::Reply completed;
       if (dialogue.TakeCompletion(completed)) {
-        if (completed.error.empty()) {
+        if (completed.npc_id == frontier::kCouncilSpeaker) {
+          ui.council_pending = false;
+          if (!completed.error.empty() ||
+              !frontier::ReadAdvice(ui.council, completed.text)) {
+            ui.gov_status =
+                "No valid proposal. Check the local model and retry.";
+          } else if (ui.gov_city == ui.council.city && ui.gov_tab == 5) {
+            ui.gov_page = 0;
+            ui.gov_status =
+                "Council reply ready. Review the terms before deciding.";
+          }
+        } else if (completed.error.empty()) {
+          if (!history[completed.npc_id].empty() &&
+              !frontier::StoreChatExchange(
+                  save, completed.npc_id, history[completed.npc_id].back().text,
+                  completed.text)) {
+            notify(
+                "Conversation exchange could not be saved; it stays in session",
+                now);
+          }
           history[completed.npc_id].push_back({"assistant", completed.text});
           while (history[completed.npc_id].size() > 8) {
             history[completed.npc_id].erase(
@@ -764,6 +1092,10 @@ int Play(const Options& options) {
           }
           replies[completed.npc_id] = completed.text;
         } else {
+          if (ui.npc == completed.npc_id && ui.input.empty() &&
+              !history[completed.npc_id].empty()) {
+            ui.input = history[completed.npc_id].back().text;
+          }
           if (!history[completed.npc_id].empty() &&
               history[completed.npc_id].back().role == "user") {
             history[completed.npc_id].pop_back();
@@ -787,61 +1119,84 @@ int Play(const Options& options) {
                   ? completed.output_tokens * 1000 / completed.generation_ms
                   : 0}});
       }
+      // One choice per hold. Never capture Option during text entry or when
+      // the player has explicitly bound that modifier to another action.
+      const auto held = [](int key) {
+        const auto& bindings = frontier::ActiveSettings().bindings;
+        return IsKeyDown(key) &&
+               std::none_of(bindings.begin(), bindings.end(),
+                            [key](auto binding) {
+                              return binding.primary == key ||
+                                     binding.alternative == key;
+                            });
+      };
+      if (!held(KEY_LEFT_ALT) && !held(KEY_RIGHT_ALT)) {
+        ui.shortcuts_open = ui.shortcuts_used = false;
+      } else if (!ui.shortcuts_used) {
+        if (!ui.shortcuts_open) {
+          ui.shortcut_start = now;
+        }
+        ui.shortcuts_open = save.strategy_mode && !save.turn_steps &&
+                            !ui.Blocked() && ui.build_kind.empty();
+        ui.shortcuts_used = !ui.shortcuts_open;
+      }
       frontier::BeginUiNavigation(
-          ui.settings_open
+          ui.shortcuts_open ? "shortcuts"
+          : ui.settings_open
               ? "world-settings:" + std::to_string(settings_panel.controls)
           : ui.paused      ? "pause"
           : ui.progression ? "knowledge"
+          : ui.government && ui.gov_tab == 5 && ui.council_open
+              ? "council:" + std::to_string(ui.gov_city) + ":" +
+                    ui.council.choice
           : ui.government  ? "state:" + std::to_string(ui.gov_tab) + ":" +
-                                std::to_string(ui.gov_page)
+                                 std::to_string(ui.gov_page)
           : ui.map_journal ? "map-journal:" + std::to_string(ui.note_edit)
+          : !ui.build_kind.empty() ? "construction:" + ui.build_kind
+          : ui.planting_good >= 0
+              ? "planting:" + std::to_string(ui.planting_good)
+          : ui.resident_route_npc >= 0
+              ? "resident-route:" + std::to_string(ui.resident_route_npc)
           : ui.road_edit   ? "roads"
           : ui.cartography ? "map"
-          : ui.npc >= 0    ? "conversation"
+          : ui.npc >= 0    ? "conversation:" + std::to_string(ui.npc) +
+                                 (ui.npc_chat ? ":chat" : ":services")
           : ui.Blocked()   ? "equipment-menu"
                            : "world",
           !ui.settings_open || !settings_panel.capturing);
       const bool discovery_was_open = !ui.discovered_towns.empty();
-      const bool production_typing =
-          ui.government && ui.gov_tab == 2 && ui.production_search_focus;
-      if (!discovery_was_open && !production_typing && !ui.settings_open &&
-          !ui.map_journal && !ui.road_edit &&
+      const bool text_entry_active =
+          ui.shortcuts_open || !ui.build_kind.empty() ||
+          (ui.government &&
+           ((ui.gov_tab >= 0 && ui.gov_tab <= 4) || ui.gov_tab == 7) &&
+           ui.state_search_focus) ||
+          (ui.npc >= 0 && ui.npc_chat);
+      if (!discovery_was_open && !text_entry_active && !ui.settings_open &&
+          !ui.map_journal && !ui.RouteEditing() &&
           frontier::ActionPressed(frontier::InputAction::kDebug)) {
         ui.debug = !ui.debug;
       }
-      if (!discovery_was_open && !production_typing && !ui.settings_open &&
+      if (!discovery_was_open && !text_entry_active && !ui.settings_open &&
           frontier::ActionPressed(frontier::InputAction::kFullscreen)) {
         ToggleGameFullscreen();
       }
       const bool settings_was_open = ui.settings_open;
       const bool pause_was_active =
           discovery_was_open || ui.paused || ui.progression;
-      if (frontier::ActionPressed(frontier::InputAction::kAutoroute) &&
-          !ui.Blocked()) {
-        ui.benchmark = !ui.benchmark;
-        pause_until = now;
-        route_index = 0;
-        route_path.clear();
-        path_index = 0;
-        next_plan = 0;
-      }
       if (save.nation && !discovery_was_open && ui.request_control >= 0) {
         auto result = frontier::SelectResident(save, ui.request_control);
         notify(result.message, now);
         ui.request_control = -1;
         if (result.ok) {
-          game = frontier::Gameplay{};
-          sim_accumulator = 0;
-          previous = {INT32_MAX, INT32_MAX};
-          spawn_ready = false;
-          auto target = frontier::Project(save.player);
-          camera.target = {target.x, target.y};
+          ui.strategy_camera = save.player;
+          ui.strategy_cursor = save.player;
           ui.government = false;
           frontier::SyncNationActors(world, save);
         }
       }
-      if (save.nation && !discovery_was_open && !production_typing &&
-          !ui.settings_open && !ui.map_journal && !ui.road_edit) {
+      if (save.nation && save.turn_steps == 0 && !discovery_was_open &&
+          !text_entry_active && !ui.settings_open && !ui.map_journal &&
+          !ui.RouteEditing()) {
         bool state_key =
             frontier::ActionPressed(frontier::InputAction::kNation);
         bool resident_key =
@@ -863,14 +1218,15 @@ int Play(const Options& options) {
               frontier::Length(save.player -
                                (frontier::Settlements()[local].pos +
                                 frontier::Vec{55, 55})) < 90;
-          if (hall_key && !near_hall) {
+          if (hall_key && !near_hall && !save.strategy_mode) {
             notify("Approach a town hall entrance", now);
           } else {
             frontier::StoreControlled(save);
             ui.government = !ui.government || resident_key || inventory_key ||
                             projects_key || production_key || hall_key;
             ui.town_hall = hall_key;
-            ui.production_search_focus = false;
+            ui.council_open = false;
+            ui.state_search_focus = false;
             ui.gov_city = local >= 0 ? local : save.home_city;
             ui.gov_tab = resident_key               ? 0
                          : inventory_key            ? 1
@@ -878,6 +1234,7 @@ int Play(const Options& options) {
                          : projects_key || hall_key ? 3
                                                     : 5;
             ui.gov_page = 0;
+            ui.gov_facility = 0;
             ui.gov_status.clear();
             ui.paused = ui.progression = ui.crafting = ui.trading = ui.civic =
                 ui.equipment = ui.cartography = ui.wardrobe = ui.journal =
@@ -888,18 +1245,30 @@ int Play(const Options& options) {
         }
       }
       if (frontier::MenuBack() && !ui.settings_open) {
-        if (discovery_was_open) {
+        if (ui.shortcuts_open) {
+          ui.shortcuts_used = true;
+        } else if (discovery_was_open) {
           perf.Event({{"event", "discovery_dismissed"},
                       {"city", ui.discovered_towns.front()}});
           ui.discovered_towns.erase(ui.discovered_towns.begin());
+        } else if (!ui.build_kind.empty()) {
+          ui.build_kind.clear();
+          ui.strategy_status = "Construction preview closed";
+          frontier::ClearUiFocus();
+        } else if (ui.government && ui.council_open) {
+          ui.council_open = false;
         } else if (ui.government) {
           ui.government = false;
           if (save.nation && !frontier::HasControlled(save)) {
             ui.paused = true;
             ui.pause_selection = 0;
           }
-        } else if (ui.road_edit) {
+        } else if (ui.RouteEditing()) {
+          ui.resident_route_npc = -1;
+          ui.planting_good = -1;
+          ui.resident_route_points.clear();
           ui.road_edit = false;
+          ui.road_replacing = -1;
           ui.road_points.clear();
         } else if (ui.map_journal) {
           ui.map_journal = false;
@@ -921,14 +1290,26 @@ int Play(const Options& options) {
           ui.cartography = false;
           ui.progression = ui.wardrobe = ui.journal = false;
           world.talking_npc = -1;
+        } else if (ui.work_picker) {
+          ui.work_picker = false;
+          frontier::ClearUiFocus();
+        } else if (ui.realm_open || ui.strategy_goals) {
+          ui.realm_open = false;
+          ui.strategy_goals = false;
+          ui.vessel_preview = 0;
+          ui.roster_folded = false;
+          frontier::ClearUiFocus();
+        } else if (!ui.command_target.label.empty()) {
+          ui.command_target = {};
+          frontier::ClearUiFocus();
         } else {
           ui.paused = true;
           ui.pause_selection = 0;
           ui.pause_error.clear();
         }
       }
-      if (!discovery_was_open && !production_typing && !ui.settings_open &&
-          !ui.map_journal && !ui.road_edit &&
+      if (save.turn_steps == 0 && !discovery_was_open && !text_entry_active &&
+          !ui.settings_open && !ui.map_journal && !ui.RouteEditing() &&
           frontier::ActionPressed(frontier::InputAction::kProgress)) {
         ui.government = false;
         bool opened = !ui.progression;
@@ -946,6 +1327,15 @@ int Play(const Options& options) {
           ui.summary.tab = 4;
           ui.summary.status.clear();
         }
+      }
+      if (save.turn_steps == 0 && !discovery_was_open && !text_entry_active &&
+          !ui.settings_open && !ui.paused && !ui.map_journal &&
+          !ui.RouteEditing() &&
+          frontier::ActionPressed(frontier::InputAction::kMap)) {
+        ui.cartography = !ui.cartography;
+        ui.government = false;
+        ui.progression = false;
+        ui.map_center = ui.strategy_camera;
       }
       if (ui.progression) {
         renderer.SummaryInput(ui.summary,
@@ -991,13 +1381,21 @@ int Play(const Options& options) {
       if (ui.paused && !ui.settings_open) {
         if (frontier::MenuUp()) {
           ui.pause_selection = (ui.pause_selection + 3) % 4;
+          if (options.no_save && ui.pause_selection == 1) {
+            ui.pause_selection = 0;
+          }
         }
         if (frontier::MenuDown()) {
           ui.pause_selection = (ui.pause_selection + 1) % 4;
+          if (options.no_save && ui.pause_selection == 1) {
+            ui.pause_selection = 2;
+          }
         }
         bool activate = frontier::MenuConfirm();
         for (int i = 0; i < 4; ++i) {
-          if (frontier::UiActivate(frontier::Renderer::PauseButton(i))) {
+          if (frontier::UiActivate(frontier::Renderer::PauseButton(i),
+                                   i != 1 || !options.no_save,
+                                   "pause:" + std::to_string(i))) {
             ui.pause_selection = i;
             activate = true;
           }
@@ -1039,792 +1437,30 @@ int Play(const Options& options) {
           }
         }
       }
+      if (ui.cartography && ui.discovered_towns.empty() && !ui.government &&
+          !ui.paused && !ui.settings_open && !ui.map_journal && !quit) {
+        ui.map_range = std::clamp(
+            ui.map_range * (1 - GetMouseWheelMove() * .12f), 900.f, 18000.f);
+        if (IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)) {
+          auto delta = GetMouseDelta();
+          ui.map_center =
+              ui.map_center -
+              frontier::Vec{delta.x, delta.y} *
+                  (ui.map_range * 2 /
+                   std::min(GetScreenWidth() - 120, GetScreenHeight() - 160));
+        }
+      }
       const frontier::Resource* resource = nullptr;
-      if (ui.discovered_towns.empty() && !ui.government && !ui.paused &&
-          !ui.progression && !ui.map_journal && !ui.road_edit && !quit &&
-          !pause_was_active) {
-        game.Advance(dt);
-        if (ui.cartography) {
-          ui.map_range = std::clamp(
-              ui.map_range * (1 - GetMouseWheelMove() * .12f), 900.f, 18000.f);
-          if (IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)) {
-            auto delta = GetMouseDelta();
-            ui.map_center =
-                ui.map_center -
-                frontier::Vec{delta.x, delta.y} *
-                    (ui.map_range * 2 /
-                     std::min(GetScreenWidth() - 120, GetScreenHeight() - 160));
-          }
-        }
-        if ((ui.npc < 0 && !ui.crafting && !ui.trading && !ui.civic &&
-             !ui.equipment && !ui.cartography && !ui.progression &&
-             !ui.wardrobe && !ui.journal) ||
-            ui.benchmark) {
-          if (!ui.cartography) {
-            desired_zoom = std::clamp(desired_zoom + GetMouseWheelMove() * .1f,
-                                      .65f, 1.7f);
-          }
-          frontier::Vec move{};
-          if (ui.benchmark) {
-            if (now >= pause_until) {
-              auto d = route[route_index] - save.player;
-              if (frontier::Length(d) < 55) {
-                route_index =
-                    (route_index + 1) % static_cast<int>(route.size());
-                pause_until = now + 5;
-                route_path.clear();
-                path_index = 0;
-                next_plan = 0;
-              } else {
-                if ((now >= next_plan || (path_index >= route_path.size() &&
-                                          !route_path.empty())) &&
-                    spawn_ready) {
-                  auto t = frontier::Clock::now();
-                  route_path =
-                      world.Path(save.player, route[route_index], save);
-                  path_index = 0;
-                  double cost = frontier::ElapsedMilliseconds(t);
-                  path_ms_total += cost;
-                  path_ms_max = std::max(path_ms_max, cost);
-                  plans++;
-                  next_plan = now + 2;
-                }
-                while (path_index < route_path.size() &&
-                       frontier::Length(route_path[path_index] - save.player) <
-                           10) {
-                  path_index++;
-                }
-                frontier::Vec direction =
-                    path_index < route_path.size()
-                        ? route_path[path_index] - save.player
-                        : frontier::Vec{};
-                move = frontier::Normalized(direction) *
-                       std::min(frontier::Length(direction), dt * 480);
-              }
-            }
-          } else {
-            frontier::Vec screen{
-                static_cast<float>(
-                    frontier::ActionDown(frontier::InputAction::kRight) -
-                    frontier::ActionDown(frontier::InputAction::kLeft)),
-                static_cast<float>(
-                    frontier::ActionDown(frontier::InputAction::kDown) -
-                    frontier::ActionDown(frontier::InputAction::kUp))};
-            if (frontier::Length(screen) == 0 && IsGamepadAvailable(0)) {
-              screen = {GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_X),
-                        GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_Y)};
-              if (frontier::Length(screen) < .2f) {
-                screen = {};
-              }
-            }
-            move = frontier::Normalized(frontier::Unproject(screen)) *
-                   (dt * (frontier::ActionDown(frontier::InputAction::kSprint)
-                              ? 340.f
-                              : 185.f));
-          }
-          if (!save.nation || frontier::HasControlled(save)) {
-            game.MovePlayer(world, save, move);
-          }
-          if (frontier::Length(save.player) > 1e6f) {
-            save.player = frontier::Normalized(save.player) * 1e6f;
-          }
-        }
-        int nearest_npc = -1;
-        float npc_distance = 150;
-        for (auto& n : world.npcs) {
-          if (n.ruler || (save.nation && n.id == save.controlled_npc) ||
-              !frontier::ResidentActive(save, n.id)) {
-            continue;
-          }
-          float d = frontier::Length(n.pos - save.player);
-          if (d < npc_distance) {
-            npc_distance = d;
-            nearest_npc = n.id;
-          }
-        }
-        int nearby_hall = -1;
-        for (size_t city = 0; city < frontier::Settlements().size(); city++) {
-          if (frontier::Length(save.player -
-                               (frontier::Settlements()[city].pos +
-                                frontier::Vec{55, 55})) < 90) {
-            nearby_hall = static_cast<int>(city);
-          }
-        }
-        if (ui.npc < 0 && !ui.crafting && !ui.trading && !ui.civic &&
-            !ui.equipment && !ui.cartography && !ui.progression &&
-            !ui.wardrobe && !ui.journal &&
-            frontier::ActionPressed(frontier::InputAction::kTalk) &&
-            nearest_npc >= 0) {
-          ui.npc = nearest_npc;
-          world.BeginConversation(ui.npc, save);
-          ui.input.clear();
-          ui.resident_job = ui.resident_weapon = ui.resident_outfit = 0;
-          perf.Event({{"event", "conversation_started"},
-                      {"npc", ui.npc},
-                      {"city", world.npcs[ui.npc].settlement}});
-          if (auto resident = frontier::GetCitizen(save, ui.npc)) {
-            auto weapons = frontier::OwnedWeapons(save);
-            auto clothes = frontier::OwnedOutfits(save);
-            clothes.insert(clothes.begin(), "");
-            auto job = std::find(frontier::ResidentJobs().begin(),
-                                 frontier::ResidentJobs().end(), resident->job);
-            ui.resident_job =
-                static_cast<int>(job - frontier::ResidentJobs().begin());
-            auto wi =
-                std::find(weapons.begin(), weapons.end(), resident->weapon);
-            if (wi != weapons.end()) {
-              ui.resident_weapon = static_cast<int>(wi - weapons.begin());
-            }
-            auto oi =
-                std::find(clothes.begin(), clothes.end(), resident->outfit);
-            if (oi != clothes.end()) {
-              ui.resident_outfit = static_cast<int>(oi - clothes.begin());
-            }
-          }
-          while (GetCharPressed()) {
-          }
-        } else if (ui.npc >= 0) {
-          auto& npc = world.npcs[ui.npc];
-          float pw = std::min(720.f, GetScreenWidth() - 50.f),
-                py = GetScreenHeight() - 500.f - 96,
-                px = (GetScreenWidth() - pw) * .5f;
-          if (!save.nation &&
-              (frontier::ActionPressed(frontier::InputAction::kQuestAction) ||
-               (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
-                CheckCollisionPointRec(GetMousePosition(),
-                                       {px + 20, py + 269, pw - 40, 32})))) {
-            auto found = save.quests.find(npc.id);
-            auto result = found == save.quests.end()
-                              ? frontier::AcceptQuest(save, npc)
-                              : frontier::FinishQuest(save, npc);
-            notify(result.message, now);
-            perf.Event(
-                {{"event", "quest"}, {"npc", npc.id}, {"ok", result.ok}});
-          }
-          if (frontier::ActionPressed(frontier::InputAction::kTeacher)) {
-            int city = npc.settlement;
-            auto& type = frontier::GetContent()
-                             .towns[frontier::Settlements()[city].type];
-            if (frontier::GetContent().npcs[npc.type].id != type.teacher) {
-              notify("Find the town master or visit a town hall", now);
-            } else {
-              notify(frontier::LearnTechnology(save, city).message, now);
-            }
-          }
-          if (frontier::GetCitizen(save, npc.id)) {
-            auto weapons = frontier::OwnedWeapons(save);
-            auto clothes = frontier::OwnedOutfits(save);
-            clothes.insert(clothes.begin(), "");
-            if (frontier::ActionPressed(frontier::InputAction::kResidentJob)) {
-              ui.resident_job =
-                  (ui.resident_job + 1) %
-                  static_cast<int>(frontier::ResidentJobs().size());
-            }
-            if (frontier::ActionPressed(
-                    frontier::InputAction::kResidentWeapon)) {
-              ui.resident_weapon =
-                  (ui.resident_weapon + 1) % static_cast<int>(weapons.size());
-            }
-            if (frontier::ActionPressed(
-                    frontier::InputAction::kResidentOutfit)) {
-              ui.resident_outfit =
-                  (ui.resident_outfit + 1) % static_cast<int>(clothes.size());
-            }
-            ui.resident_weapon = std::clamp(
-                ui.resident_weapon, 0, static_cast<int>(weapons.size()) - 1);
-            ui.resident_outfit = std::clamp(
-                ui.resident_outfit, 0, static_cast<int>(clothes.size()) - 1);
-            if (frontier::ActionPressed(
-                    frontier::InputAction::kResidentAssign)) {
-              notify(
-                  frontier::AssignCitizen(
-                      save, npc.id, frontier::ResidentJobs()[ui.resident_job],
-                      weapons[ui.resident_weapon], clothes[ui.resident_outfit])
-                      .message,
-                  now);
-            }
-          }
-        }
-        if (ui.npc < 0) {
-          if (frontier::ActionPressed(frontier::InputAction::kOutfits) ||
-              (!save.nation &&
-               frontier::ActionPressed(frontier::InputAction::kQuests))) {
-            bool progress = false,
-                 clothes =
-                     frontier::ActionPressed(frontier::InputAction::kOutfits);
-            ui.progression = progress && !ui.progression;
-            ui.wardrobe = clothes && !ui.wardrobe;
-            ui.journal = !progress && !clothes && !ui.journal;
-            ui.crafting = ui.trading = ui.civic = ui.equipment =
-                ui.cartography = false;
-            ui.selection = 0;
-          }
-          if (frontier::ActionPressed(frontier::InputAction::kMap)) {
-            ui.cartography = !ui.cartography;
-            ui.map_center = save.player;
-            ui.map_range = std::max(900.f, frontier::SightRange(save) * 1.6f);
-            ui.crafting = ui.trading = ui.civic = ui.equipment =
-                ui.progression = ui.wardrobe = ui.journal = false;
-          }
-          if (frontier::ActionPressed(frontier::InputAction::kWeapons)) {
-            ui.equipment = !ui.equipment;
-            ui.crafting = ui.trading = ui.civic = ui.cartography =
-                ui.progression = ui.wardrobe = ui.journal = false;
-            ui.selection = 0;
-          }
-          if (!save.nation &&
-              frontier::ActionPressed(frontier::InputAction::kCraft)) {
-            ui.crafting = !ui.crafting;
-            ui.trading = ui.civic = ui.equipment = ui.cartography =
-                ui.progression = ui.wardrobe = ui.journal = false;
-            ui.selection = 0;
-          }
-          if (!save.nation &&
-              frontier::ActionPressed(frontier::InputAction::kHall)) {
-            if (nearby_hall < 0) {
-              notify("Approach a town hall entrance", now);
-            } else {
-              ui.civic = !ui.civic;
-              ui.merchant = nearby_hall;
-              ui.crafting = ui.trading = ui.equipment = ui.cartography =
-                  ui.progression = ui.wardrobe = ui.journal = false;
-              ui.selection = save.skills.empty() && save.campaign ? 10 : 0;
-            }
-          }
-          if (frontier::ActionPressed(frontier::InputAction::kTrade)) {
-            if (ui.trading) {
-              ui.trading = false;
-            } else if (nearest_npc >= 0) {
-              ui.trading = true;
-              ui.crafting = ui.civic = ui.equipment = ui.cartography =
-                  ui.progression = ui.wardrobe = ui.journal = false;
-              ui.merchant = world.npcs[nearest_npc].settlement;
-              ui.selection = 0;
-            } else {
-              notify("Approach a town resident to trade", now);
-            }
-          }
-        }
-        if (ui.crafting || ui.trading || ui.civic || ui.equipment ||
-            ui.wardrobe || ui.journal) {
-          auto weapons = frontier::OwnedWeapons(save);
-          auto clothes = frontier::OwnedOutfits(save);
-          std::vector<int> quests;
-          for (auto& [id, q] : save.quests) {
-            quests.push_back(id);
-          }
-          std::sort(quests.begin(), quests.end());
-          if (quests.empty()) {
-            quests.push_back(-1);
-          }
-          int rows =
-              ui.crafting  ? static_cast<int>(frontier::Recipes().size())
-              : ui.trading ? frontier::kGoodTypes
-              : ui.civic   ? static_cast<int>(frontier::CityActions().size())
-              : ui.progression
-                  ? static_cast<int>(frontier::Skills().size() +
-                                     frontier::ResearchNodes().size())
-              : ui.wardrobe ? std::max(1, static_cast<int>(clothes.size()))
-              : ui.journal  ? static_cast<int>(quests.size())
-                            : static_cast<int>(weapons.size());
-          int page_size = frontier::Renderer::MenuPageRows(),
-              shown = std::min(rows, page_size),
-              page = (ui.selection / page_size) * page_size;
-          if (IsKeyPressed(KEY_UP) || IsKeyPressedRepeat(KEY_UP)) {
-            ui.selection = (ui.selection + rows - 1) % rows;
-          }
-          if (IsKeyPressed(KEY_DOWN) || IsKeyPressedRepeat(KEY_DOWN)) {
-            ui.selection = (ui.selection + 1) % rows;
-          }
-          if (IsKeyPressed(KEY_PAGE_DOWN)) {
-            ui.selection = std::min(rows - 1, ui.selection + page_size);
-          }
-          if (IsKeyPressed(KEY_PAGE_UP)) {
-            ui.selection = std::max(0, ui.selection - page_size);
-          }
-          ui.selection =
-              std::clamp(ui.selection - static_cast<int>(GetMouseWheelMove()),
-                         0, rows - 1);
-          page = ui.selection / page_size * page_size;
-          bool perform = frontier::MenuConfirm(),
-               buy = !IsKeyDown(KEY_LEFT_SHIFT);
-          if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            auto box = frontier::Renderer::MenuBounds(shown);
-            auto mouse = GetMousePosition();
-            int row = static_cast<int>(std::floor(
-                (mouse.y - box.y - frontier::Renderer::kMenuListTop) /
-                frontier::Renderer::kMenuRowHeight));
-            if (CheckCollisionPointRec(mouse, box) && row >= 0 && row < shown &&
-                page + row < rows) {
-              ui.selection = page + row;
-              if (ui.trading) {
-                float y = box.y + frontier::Renderer::kMenuListTop +
-                          row * frontier::Renderer::kMenuRowHeight;
-                bool buy_hit = CheckCollisionPointRec(
-                    mouse, {box.x + box.width - 254, y - 2, 102, 29});
-                bool sell_hit = CheckCollisionPointRec(
-                    mouse, {box.x + box.width - 130, y - 2, 102, 29});
-                if (buy_hit || sell_hit) {
-                  perform = true;
-                  buy = buy_hit;
-                }
-              }
-            }
-            if (!ui.trading &&
-                CheckCollisionPointRec(
-                    mouse,
-                    {box.x + box.width - 274,
-                     box.y + frontier::Renderer::kMenuListTop +
-                         shown * frontier::Renderer::kMenuRowHeight + 108,
-                     250, 40})) {
-              perform = true;
-            }
-          }
-          int lesson =
-              ui.progression &&
-                      ui.selection < static_cast<int>(frontier::Skills().size())
-                  ? ui.selection
-              : ui.civic && ui.selection >= 10 &&
-                      ui.selection <
-                          10 + static_cast<int>(frontier::Skills().size())
-                  ? ui.selection - 10
-                  : -1;
-          if (perform && lesson >= 0 &&
-              frontier::GetLessonState(save, lesson).learned) {
-            perform = false;
-          }
-          if (perform && ui.civic && ui.selection == 9 &&
-              !frontier::OwnsCity(save, ui.merchant)) {
-            for (auto& n : world.npcs) {
-              if (n.ruler && n.settlement == ui.merchant) {
-                ui.npc = n.id;
-                world.BeginConversation(n.id, save);
-                ui.civic = false;
-                ui.input.clear();
-                break;
-              }
-            }
-          } else if (perform) {
-            frontier::Action result =
-                ui.crafting ? frontier::Craft(save, ui.selection)
-                : ui.trading
-                    ? frontier::Trade(save, ui.merchant, ui.selection, buy)
-                : ui.civic
-                    ? frontier::Diplomacy(save, ui.merchant, ui.selection)
-                : ui.progression
-                    ? (ui.selection <
-                               static_cast<int>(frontier::Skills().size())
-                           ? frontier::TrainSkill(save, ui.selection)
-                           : frontier::Research(
-                                 save,
-                                 ui.selection - static_cast<int>(
-                                                    frontier::Skills().size())))
-                : ui.wardrobe
-                    ? (clothes.empty()
-                           ? frontier::Action{false, "No clothes yet"}
-                           : frontier::EquipOutfit(save, clothes[ui.selection]))
-                : ui.journal
-                    ? frontier::Action{quests[ui.selection] >= 0,
-                                       quests[ui.selection] >= 0
-                                           ? "Quest tracked"
-                                           : "No quests yet"}
-                    : frontier::EquipWeapon(save, weapons[ui.selection]);
-            if (ui.journal && result.ok) {
-              save.tracked_quest = quests[ui.selection];
-            }
-            notify(result.message, now);
-            perf.Event({{"event", ui.crafting ? "craft" : "trade"},
-                        {"item", ui.selection},
-                        {"ok", result.ok},
-                        {"coins", save.coins}});
-          }
-        } else if (!ui.Blocked()) {
-          if (frontier::ActionPressed(frontier::InputAction::kAttack) ||
-              (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
-               GetMousePosition().y < ui.action_bar_top)) {
-            auto result = game.Attack(world, save);
-            if (!result.message.empty()) {
-              notify(result.message, now);
-            }
-          }
-          if (frontier::ActionPressed(frontier::InputAction::kHeal)) {
-            notify(frontier::Consume(save, true).message, now);
-          }
-          if (frontier::ActionPressed(frontier::InputAction::kEat)) {
-            notify(frontier::Consume(save, false).message, now);
-          }
-          if (frontier::ActionPressed(frontier::InputAction::kCampfire)) {
-            notify(game.PlaceCampfire(world, save).message, now);
-          }
-          if (frontier::ActionPressed(frontier::InputAction::kVehicle)) {
-            notify(frontier::CycleVehicle(save).message, now);
-          }
-          if (frontier::ActionPressed(frontier::InputAction::kDive)) {
-            notify(frontier::Dive(save).message, now);
-          }
-          if (frontier::ActionPressed(frontier::InputAction::kRepair)) {
-            notify(frontier::RepairVessel(save).message, now);
-          }
-          if (frontier::ActionPressed(frontier::InputAction::kSonar)) {
-            if (game.sonar_cooldown > 0) {
-              notify("Sonar recharging", now);
-            } else {
-              auto result = frontier::Sonar(save);
-              notify(result.message, now);
-              if (result.ok) {
-                game.sonar_cooldown = 10;
-              }
-            }
-          }
-        }
-        if (options.benchmark_llm && !ui.crafting && !ui.trading && !ui.civic &&
-            !ui.equipment && !ui.cartography && !ui.progression &&
-            !ui.wardrobe && !ui.journal) {
-          if (nearest_npc < 0) {
-            ui.npc = -1;
-            world.talking_npc = -1;
-          }
-          if (nearest_npc >= 0 && now > 2 && now - last_llm > 15 &&
-              !dialogue.Snapshot().busy) {
-            ui.npc = nearest_npc;
-            world.BeginConversation(ui.npc, save);
-            ask(nearest_npc,
-                "Give a two-sentence greeting based only on your stated role "
-                "and lore. Do not invent a task or reward.",
-                now);
-          }
-        }
-        if (ui.npc >= 0 &&
-            (!frontier::ResidentActive(save, world.npcs[ui.npc].id) ||
-             frontier::Length(world.npcs[ui.npc].pos - save.player) > 190)) {
-          ui.npc = -1;
-          world.talking_npc = -1;
-        }
-        if (save.submerged != last_layer) {
-          desired_zoom = save.submerged ? .85f : options.zoom;
-          last_layer = save.submerged;
-        }
-        camera.zoom += (desired_zoom - camera.zoom) * std::min(1.f, dt * 6);
-        auto iso = frontier::Project(save.player);
-        camera.target = {iso.x, iso.y};
-        camera.offset = {GetScreenWidth() * .5f, GetScreenHeight() * .5f};
-        // Project viewport corners back onto the ground; keep a margin for tall
-        // trees.
-        int radius = 1;
-        for (Vector2 corner : std::array<Vector2, 4>{
-                 {{-180, -180},
-                  {static_cast<float>(GetScreenWidth() + 180), -180},
-                  {-180, static_cast<float>(GetScreenHeight() + 180)},
-                  {static_cast<float>(GetScreenWidth() + 180),
-                   static_cast<float>(GetScreenHeight() + 180)}}}) {
-          auto p = GetScreenToWorld2D(corner, camera);
-          auto d = frontier::Unproject({p.x, p.y}) - save.player;
-          radius = std::max(radius, static_cast<int>(std::ceil(
-                                        std::max(std::abs(d.x), std::abs(d.y)) /
-                                        frontier::kChunkSize)) +
-                                        1);
-        }
-        radius = std::min(radius, 5);
-        frontier::Coord current = frontier::ChunkAt(save.player);
-        if (current != previous || radius != previous_radius) {
-          world.Request(save.player, radius);
-          previous = current;
-          previous_radius = radius;
-        }
-        world.Integrate();
-        if (options.preview == "combat" && scenario_step == 0 &&
-            world.chunks.contains(frontier::ChunkAt(save.player))) {
-          frontier::Vec home = save.player + frontier::Vec{90, 0};
-          world.chunks.at(frontier::ChunkAt(save.player))
-              .enemies.push_back({frontier::Hash(0x123abc), home, home, home});
-          scenario_step = 1;
-        }
-        if (!spawn_ready) {
-          spawn_ready = game.RepairSpawn(world, save);
-          if (spawn_ready && ui.npc >= 0) {
-            world.BeginConversation(ui.npc, save);
-          }
-        }
-        sim_accumulator += dt;
-        int ticks = 0;
-        while (sim_accumulator >= .1 && ticks++ < 3) {
-          simulation_time += .1;
-          world.Tick(.1f, save, simulation_time);
-          game.Tick(world, save, .1f, simulation_time);
-          sim_accumulator -= .1;
-        }
-        game.Combat(world, save, dt);
-        if (options.preview == "combat" && now > .7 &&
-            game.attack_cooldown <= 0) {
-          game.facing = {1, 0};
-          game.Attack(world, save);
-        }
-        if (now >= next_explore) {
-          auto discovered = game.Explore(
-              save, static_cast<float>(GetScreenWidth()),
-              static_cast<float>(GetScreenHeight()), camera.zoom, &world);
-          if (options.preview.empty() && !options.benchmark_gameplay &&
-              options.benchmark_seconds <= 0) {
-            for (int city : discovered) {
-              perf.Event({{"event", "town_discovered"}, {"city", city}});
-            }
-            ui.discovered_towns.insert(ui.discovered_towns.end(),
-                                       discovered.begin(), discovered.end());
-          }
-          next_explore = now + .2;
-        }
-        if (!game.notice.empty()) {
-          notify(game.notice, now);
-          game.notice.clear();
-        }
-        if (options.benchmark_gameplay) {
-          if (scenario_step < 8 && now > 1 + scenario_step * .35) {
-            auto result = FixtureCraft(save, scenario_step);
-            perf.Event({{"event", "benchmark_craft"},
-                        {"item", scenario_step},
-                        {"ok", result.ok}});
-            scenario_step++;
-          }
-          if (options.benchmark_community && scenario_step >= 8 &&
-              !community_assigned) {
-            bool trained = FixtureCraft(save, 5).ok;
-            auto research_position = save.player;
-            save.player = frontier::Settlements()[save.home_city].pos;
-            trained = frontier::Research(save, 1).ok && trained;
-            save.player = research_position;
-            trained =
-                frontier::AssignCitizen(save, save.citizens[1].npc, "guard",
-                                        "wood_sword", "leather_armor")
-                    .ok &&
-                trained;
-            trained = frontier::EquipOutfit(save, "forager").ok && trained;
-            community_assigned = true;
-            perf.Event(
-                {{"event", "benchmark_resident_training"}, {"ok", trained}});
-          }
-          if (scenario_step == 8 && now > 4) {
-            auto buy = frontier::Trade(save, 0, 0, true),
-                 sell = frontier::Trade(save, 0, 0, false);
-            perf.Event(
-                {{"event", "benchmark_trade"}, {"ok", buy.ok && sell.ok}});
-            scenario_step++;
-          }
-          if (scenario_step == 9 && now > 4.4) {
-            auto result = game.PlaceCampfire(world, save);
-            perf.Event({{"event", "benchmark_campfire"}, {"ok", result.ok}});
-            scenario_step++;
-          }
-          if (options.benchmark_expedition && scenario_step == 10 &&
-              now > 4.7) {
-            for (int i = 0; i < 4; i++) {
-              FixtureCraft(save, 10);
-            }
-            bool success = true;
-            for (int recipe : {9, 11, 12, 13, 14}) {
-              auto result = FixtureCraft(save, recipe);
-              success = success && result.ok;
-            }
-            save.vehicle = 2;
-            scenario_step++;
-            perf.Event({{"event", "benchmark_vessels"}, {"ok", success}});
-          }
-          if (options.benchmark_expedition && scenario_step == 11 &&
-              frontier::TerrainAt(save.player, save.seed) ==
-                  frontier::Terrain::kDeep &&
-              now > 25) {
-            save.vehicle = 3;
-            auto result = frontier::Dive(save);
-            if (result.ok) {
-              scenario_step++;
-              perf.Event({{"event", "benchmark_dive"}, {"ok", true}});
-            }
-          }
-          if (options.benchmark_expedition && scenario_step == 12 && now > 33) {
-            auto result = frontier::Sonar(save);
-            game.sonar_cooldown = 10;
-            scenario_step++;
-            perf.Event({{"event", "benchmark_sonar"}, {"ok", result.ok}});
-          }
-          if (options.benchmark_expedition && scenario_step == 13 && now > 45) {
-            if (save.submerged) {
-              frontier::Dive(save);
-            }
-            save.vehicle = 2;
-            scenario_step++;
-            perf.Event(
-                {{"event", "benchmark_surface"}, {"ok", !save.submerged}});
-          }
-          if (now > 6 && game.attack_cooldown <= 0) {
-            bool nearby = false;
-            for (auto& [coord, c] : world.chunks) {
-              for (auto& enemy : c.enemies) {
-                if (!save.defeated.contains(enemy.id) &&
-                    (!enemy.kind || save.relations[enemy.city].treaty ==
-                                        frontier::Treaty::kWar) &&
-                    frontier::Length(enemy.pos - save.player) < 110) {
-                  game.facing = frontier::Normalized(enemy.pos - save.player);
-                  nearby = true;
-                }
-              }
-            }
-            if (nearby) {
-              auto result = game.Attack(world, save);
-              if (result.ok) {
-                pause_until =
-                    std::max(pause_until, now + game.attack_duration + .15);
-              }
-            }
-          }
-          if (save.health < 60) {
-            frontier::Consume(save, true);
-          }
-        }
-        resource = world.Nearest(save.player, save, 90);
-        ui.hint.clear();
-        if (nearest_npc >= 0) {
-          ui.hint = "Nearby: " + world.npcs[nearest_npc].name;
-        } else if (resource) {
-          ui.hint =
-              resource->kind == frontier::ResourceKind::kFish
-                  ? (save.inventory.rod ? "Catch fish with a rod"
-                                        : "Fishing rod required")
-                  : "Resource: " + std::string(frontier::GoodName(
-                                       frontier::ResourceGood(resource->kind)));
-        }
-        if (ui.npc >= 0) {
-          ui.hint = "Talking with " + world.npcs[ui.npc].name +
-                    " · ESC: end conversation";
-        } else if (nearby_hall >= 0) {
-          ui.hint +=
-              ui.hint.empty() ? "Town hall nearby" : " · town hall nearby";
-        }
-        if (ui.npc < 0 && !ui.crafting && !ui.trading && !ui.civic &&
-            !ui.equipment && !ui.cartography && !ui.progression &&
-            !ui.wardrobe && !ui.journal && resource &&
-            frontier::ActionDown(frontier::InputAction::kGather)) {
-          if (gathering_id != resource->id) {
-            gathering = 0;
-            gathering_id = resource->id;
-          }
-          gathering += dt;
-          if (gathering >=
-              frontier::HarvestDuration(*resource, save.inventory) *
-                  frontier::GatherTimeMultiplier(save)) {
-            notify(frontier::Harvest(save, *resource).message, now);
-            gathering = 0;
-            resource = nullptr;
-          }
-        } else {
-          gathering = 0;
-        }
-        ui.actions.clear();
-        auto hint_action = [&](frontier::InputAction action,
-                               const std::string& description) {
-          ui.actions.push_back({frontier::ActionKey(action), description});
-        };
-        if (ui.npc >= 0) {
-          if (frontier::NpcQuest(save, world.npcs[ui.npc])) {
-            hint_action(frontier::InputAction::kQuestAction, "Quest");
-          }
-          const auto& speaker = world.npcs[ui.npc];
-          const auto& town_type =
-              frontier::GetContent()
-                  .towns[frontier::Settlements()[speaker.settlement].type];
-          if (frontier::GetContent().npcs[speaker.type].id ==
-              town_type.teacher) {
-            hint_action(frontier::InputAction::kTeacher, "Specialist lesson");
-          }
-          if (frontier::GetCitizen(save, speaker.id)) {
-            hint_action(frontier::InputAction::kResidentJob, "Job");
-            hint_action(frontier::InputAction::kResidentWeapon, "Work weapon");
-            hint_action(frontier::InputAction::kResidentOutfit, "Work clothes");
-            hint_action(frontier::InputAction::kResidentAssign, "Assign");
-          }
-          ui.actions.push_back({"Esc", "Close conversation"});
-        } else if (ui.cartography) {
-          hint_action(frontier::InputAction::kMap, "Close map");
-          ui.actions.push_back({"Click", "Write / open note"});
-          ui.actions.push_back({"J", "Journal"});
-          ui.actions.push_back({"Tab", "Focus buttons"});
-          ui.actions.push_back({"Middle mouse", "Pan"});
-          ui.actions.push_back({"Wheel", "Zoom"});
-          ui.actions.push_back({"1 / 2 / 3", "Map layers"});
-        } else if (ui.Blocked()) {
-          ui.actions.push_back({"Enter / Esc", "Confirm / close"});
-        } else {
-          const auto& bindings = frontier::ActiveSettings().bindings;
-          std::string movement;
-          for (auto action :
-               {frontier::InputAction::kUp, frontier::InputAction::kLeft,
-                frontier::InputAction::kDown, frontier::InputAction::kRight}) {
-            if (!movement.empty()) {
-              movement += "/";
-            }
-            movement +=
-                frontier::KeyName(bindings[static_cast<int>(action)].primary);
-          }
-          ui.actions.push_back({movement, "Move"});
-          hint_action(frontier::InputAction::kSprint, "Sprint");
-          if (save.nation) {
-            hint_action(frontier::InputAction::kNation, "State");
-            hint_action(frontier::InputAction::kResidents, "Residents");
-            hint_action(frontier::InputAction::kInventory, "Cargo / resources");
-          }
-          hint_action(frontier::InputAction::kProgress, "State knowledge");
-          hint_action(frontier::InputAction::kMap, "Map");
-          if (nearest_npc >= 0) {
-            hint_action(frontier::InputAction::kTalk,
-                        "Talk: " + world.npcs[nearest_npc].name);
-            hint_action(frontier::InputAction::kTrade, "Trade");
-          }
-          if (nearby_hall >= 0) {
-            hint_action(frontier::InputAction::kHall, "Enter town hall");
-          }
-          if (resource) {
-            hint_action(frontier::InputAction::kGather, "Gather (hold)");
-          }
-          hint_action(frontier::InputAction::kCraft, "Craft");
-          hint_action(frontier::InputAction::kWeapons, "Weapons");
-          hint_action(frontier::InputAction::kOutfits, "Outfits");
-          if (!save.submerged && !frontier::Watercraft(save)) {
-            hint_action(frontier::InputAction::kAttack, "Attack");
-          }
-          if (frontier::Watercraft(save)) {
-            hint_action(frontier::InputAction::kVehicle, "Vessel");
-          }
-          if (save.inventory.submarine && frontier::ActiveVehicle(save) == 3) {
-            hint_action(frontier::InputAction::kDive, "Dive / surface");
-          }
-          if (save.submerged && save.inventory.sonar) {
-            hint_action(frontier::InputAction::kSonar, "Sonar");
-          }
-          if (save.hull < 100 && save.inventory.repairs) {
-            hint_action(frontier::InputAction::kRepair, "Repair");
-          }
-          if (save.health < 100 &&
-              (save.inventory.berries || save.inventory.fish)) {
-            hint_action(frontier::InputAction::kEat, "Eat");
-          }
-          if (save.health < 100 && save.inventory.potions) {
-            hint_action(frontier::InputAction::kHeal, "Heal");
-          }
-          if (save.inventory.campfires && !save.submerged &&
-              !frontier::Watercraft(save)) {
-            hint_action(frontier::InputAction::kCampfire, "Place campfire");
-          }
-          hint_action(frontier::InputAction::kQuests, "Quests");
-          ui.actions.push_back({"Esc", "Pause"});
-        }
-        ui.harvest_progress =
-            resource
-                ? gathering /
-                      (frontier::HarvestDuration(*resource, save.inventory) *
-                       frontier::GatherTimeMultiplier(save))
-                : 0;
+      if (!quit && !pause_was_active && !ui.shortcuts_open) {
+        renderer.UpdateStrategy(world, save, game, ui, camera, dt);
+      }
+      if (!game.notice.empty()) {
+        notify(game.notice, now);
+        game.notice.clear();
       }
       const bool autosave_allowed =
-          save.nation ||
-          (!ui.paused && !ui.progression && !ui.map_journal && !ui.road_edit);
+          save.nation || (!ui.paused && !ui.progression && !ui.map_journal &&
+                          !ui.RouteEditing());
       if (!options.no_save && autosave_allowed && !quit &&
           now - last_save > 30) {
         auto started = frontier::Clock::now();
@@ -1847,7 +1483,43 @@ int Play(const Options& options) {
                       {"error", error.what()}});
         }
       }
+      if (ui.council_send) {
+        ui.council_send = false;
+        const auto& c = ui.council;
+        std::vector<std::string> keys;
+        for (const auto& option : c.options) {
+          keys.push_back(option.key);
+        }
+        if (options.dialogues && ui.government && ui.gov_tab == 5 &&
+            ui.gov_city == c.city && !save.turn_steps && c.turn == save.turn &&
+            !keys.empty() &&
+            dialogue.Ask(frontier::kCouncilSpeaker, frontier::CouncilPrompt(c),
+                         {{"user", c.request == "initiative"
+                                       ? "What terms would your town propose?"
+                                   : c.request.empty()
+                                       ? "Advise me on our next decision."
+                                       : "I propose: " + c.request}},
+                         keys)) {
+          ui.council_pending = true;
+          ui.gov_status = "Waiting for council...";
+        } else {
+          ui.gov_status = "Council unavailable. Check the model or retry.";
+        }
+      }
+      if (ui.chat_send) {
+        ui.chat_send = false;
+        if (ui.npc >= 0 && ui.npc_chat && !ui.paused && !ui.settings_open &&
+            ui.discovered_towns.empty() &&
+            frontier::ResidentActive(save, ui.npc) &&
+            (save.strategy_mode ||
+             frontier::Length(world.npcs[ui.npc].pos - save.player) <= 190)) {
+          ask(ui.npc, ui.input, now);
+        }
+      }
+      history.resize(world.npcs.size());
+      replies.resize(world.npcs.size());
       auto state = dialogue.Snapshot();
+      ui.model_busy = state.busy;
       ui.busy = state.busy;
       ui.online = state.online;
       ui.reply = ui.npc >= 0
@@ -1857,6 +1529,17 @@ int Play(const Options& options) {
       // Busy label applies to the current speaker only; another request can
       // keep running after closing.
       ui.busy = state.busy && state.npc_id == ui.npc;
+      ui.chat_enabled = options.dialogues;
+      ui.chat_other_busy = state.busy && state.npc_id != ui.npc;
+      ui.chat_messages.clear();
+      if (ui.npc >= 0 && ui.npc < static_cast<int>(history.size())) {
+        for (const auto& message : history[ui.npc]) {
+          ui.chat_messages.push_back({message.role, message.text});
+        }
+        if (ui.busy && !state.text.empty()) {
+          ui.chat_messages.push_back({"assistant", state.text});
+        }
+      }
       ui.wood = save.inventory.wood;
       ui.stone = save.inventory.stone;
       ui.berries = save.inventory.berries;
@@ -1877,16 +1560,26 @@ int Play(const Options& options) {
       }
       double update_ms = frontier::ElapsedMilliseconds(update_start);
       auto render_start = frontier::Clock::now();
-      if (ui.road_edit) {
+      if (ui.planting_good >= 0) {
+        ui.actions = {{"Click / Enter", "Plant here"},
+                      {"Arrows", "Move cursor"},
+                      {"+ / -", "Zoom"},
+                      {"Esc", "Cancel planting"}};
+        ui.hint =
+            "Plant within reach on explored home-town land using carried "
+            "supplies.";
+      } else if (ui.RouteEditing()) {
         ui.actions = {{"Click", "Town / waypoint"},
                       {"Backspace", "Undo"},
-                      {"Ctrl+Enter", "Build entire road"},
+                      {"Ctrl+Enter", ui.road_edit ? "Build entire road"
+                                                  : "Assign resident route"},
                       {"Esc", "Cancel plan"},
                       {"Middle mouse", "Pan"},
                       {"Wheel", "Zoom"}};
-        ui.hint =
-            "Construction requires an explored route and the full material "
-            "cost.";
+        ui.hint = ui.road_edit ? "Construction requires an explored route and "
+                                 "the full material cost."
+                               : "Resident routes require explored local land "
+                                 "in the active area.";
       }
       if (save.nation) {
         frontier::StoreControlled(save);
@@ -1914,9 +1607,19 @@ int Play(const Options& options) {
                                       static_cast<float>(sim_accumulator / .1),
                                       resource, ui.harvest_progress);
       EndMode2D();
+      renderer.DrawStrategyOverlay(world, save, ui, camera);
       renderer.DrawLabels(world, save, ui, camera);
+      const bool government_was_open = ui.government;
+      if (!ui.government || ui.gov_tab != 5) {
+        ui.council_open = false;
+      }
       renderer.DrawUi(world, save, ui, camera);
-      renderer.DrawNationPanel(save, ui);
+      if (ui.shortcuts_used) {
+        ui.shortcuts_open = false;
+      }
+      if (government_was_open) {
+        renderer.DrawNationPanel(world, save, ui);
+      }
       renderer.DrawDiscovery(world, save, ui);
       if (ui.settings_open && settings_was_open) {
         DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(),
@@ -1926,7 +1629,7 @@ int Play(const Options& options) {
           ui.settings_open = false;
         }
         ui.debug = live_settings.debug;
-        desired_zoom = live_settings.zoom;
+        camera.zoom = live_settings.zoom;
       }
       frontier::EndUiNavigation();
       double submit_ms = frontier::ElapsedMilliseconds(render_start);
@@ -1944,25 +1647,75 @@ int Play(const Options& options) {
         last_flush = now;
       }
       frame_count++;
+      if (options.battle_smoke && save.turn == 1 && save.turn_steps == 0) {
+        quit = true;
+      }
       if ((options.frames > 0 && frame_count >= options.frames) ||
           (options.benchmark_seconds > 0 && now >= options.benchmark_seconds)) {
         quit = true;
       }
     }
-    if (!options.screenshot.empty()) {
-      if (!options.screenshot.parent_path().empty()) {
-        std::filesystem::create_directories(options.screenshot.parent_path());
-      }
-      Image screenshot{rlReadScreenPixels(GetRenderWidth(), GetRenderHeight()),
-                       GetRenderWidth(), GetRenderHeight(), 1,
-                       PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
-      if (!screenshot.data) {
-        throw std::runtime_error("Cannot read screenshot pixels");
-      }
-      bool exported = ExportImage(screenshot, options.screenshot.c_str());
-      UnloadImage(screenshot);
-      if (!exported) {
-        throw std::runtime_error("Cannot export screenshot");
+    if (options.panel_smoke == 3 &&
+        (!ui.shortcuts_open || save.turn_steps || save.turn)) {
+      throw std::runtime_error("Shortcut guide not visible in planning");
+    }
+    if (options.panel_smoke == 5 &&
+        (!ui.council_open || ui.council.choice != "fund" ||
+         ui.council.city != ui.gov_city)) {
+      throw std::runtime_error("Council proposal not visible");
+    }
+    if (options.news_smoke == "supply" && ui.expanded_offer.empty()) {
+      throw std::runtime_error("Supply offer did not reopen");
+    }
+    if (options.panel_smoke == 6 && !ui.paused) {
+      throw std::runtime_error("Escape did not pause the game");
+    }
+    if (options.panel_smoke && options.panel_smoke != 3 &&
+        options.panel_smoke != 6 &&
+        (!ui.government ||
+         ui.gov_tab !=
+             (options.panel_smoke == 5 ? 5 : options.state_tab_smoke) ||
+         save.turn_steps)) {
+      throw std::runtime_error(
+          "State panel shortcut did not open the requested tab");
+    }
+    if (options.town_smoke == "preview" &&
+        (!ui.build_pinned || !ui.build_quote.ok || !save.buildings.empty())) {
+      throw std::runtime_error("Invalid construction preview: " +
+                               ui.build_quote.message);
+    }
+    if (options.town_smoke == "site" &&
+        (save.buildings.size() != 1 ||
+         save.buildings.front().remaining !=
+             (save.cabinets[save.home_city].day.hit &&
+                      save.cabinets[save.home_city].day.hazard ==
+                          frontier::Hazard::kBreakdown
+                  ? 2
+                  : 1) ||
+         save.turn != 1 || save.production.empty())) {
+      throw std::runtime_error(
+          "Workshop and construction did not advance one turn: " +
+          ui.strategy_status);
+    }
+    if (!options.battle_smoke) {
+      CaptureFrame(options.screenshot);
+    }
+    if (options.battle_smoke &&
+        (!save.defeated.contains(kSmokeWolf) || save.turn != 1 ||
+         save.inventory.ammo >= 20 || ui.turn_combat[1] < 1)) {
+      throw std::runtime_error("Guard encounter did not resolve: " +
+                               ui.strategy_status);
+    }
+    if (options.strategy_smoke) {
+      const auto* resident = frontier::GetCitizen(save, save.controlled_npc);
+      if (!resident || resident->order.kind != "gather" ||
+          resident->order.good != 2 || save.turn != 1 || save.turn_steps != 0 ||
+          !ui.realm_open || ui.vessel_preview != 9 ||
+          !ui.command_target.label.empty()) {
+        throw std::runtime_error(
+            "Background strategy smoke failed: " + ui.strategy_status +
+            ", turn " + std::to_string(save.turn) + ", realm " +
+            std::to_string(ui.realm_open));
       }
     }
     if (!options.no_save && !saved_for_exit) {

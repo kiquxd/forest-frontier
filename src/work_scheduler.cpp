@@ -9,6 +9,7 @@
 
 #include "freight.hpp"
 #include "gameplay.hpp"
+#include "nation.hpp"
 #include "resident_orders.hpp"
 #include "settlement_system.hpp"
 
@@ -65,12 +66,15 @@ bool WorkScheduler::Event::operator<(const Event& other) const {
   if (due != other.due) {
     return due > other.due;
   }
+  if (priority != other.priority) {
+    return priority < other.priority;
+  }
   return key != other.key ? key > other.key : ticket > other.ticket;
 }
 void WorkScheduler::Queue(const Key& key, State& state, double due) {
   state.queued = *state.due = due;
   state.ticket = ++next_ticket_;
-  events_.push({due, key, state.ticket});
+  events_.push({due, key, state.ticket, state.priority});
 }
 void WorkScheduler::Reconcile(Save& save) {
   for (auto& [key, state] : states_) {
@@ -84,7 +88,12 @@ void WorkScheduler::Reconcile(Save& save) {
     state.due = &due;
     state.retry = &retry;
     state.seen = true;
-    if (due < 0 || state.queued != due) {
+    const int priority = resident && resident->order.kind != "route" &&
+                                 resident->order.kind != "attack"
+                             ? resident->work_priority
+                             : 1;
+    if (due < 0 || state.queued != due || state.priority != priority) {
+      state.priority = priority;
       Queue(key, state, due < 0 ? save.game_time : due);
     }
   };
@@ -96,7 +105,7 @@ void WorkScheduler::Reconcile(Save& save) {
       resident.order = {};
       continue;
     }
-    if (resident.npc == save.controlled_npc) {
+    if (resident.npc == save.controlled_npc && !save.strategy_mode) {
       resident.order.next_update = -1;
       continue;
     }
@@ -115,7 +124,7 @@ void WorkScheduler::Reconcile(Save& save) {
   if (events_.size() > states_.size() * 4 + 32) {
     events_ = {};
     for (const auto& [key, state] : states_) {
-      events_.push({state.queued, key, state.ticket});
+      events_.push({state.queued, key, state.ticket, state.priority});
     }
   }
 }
@@ -129,6 +138,10 @@ void WorkScheduler::RequestTerrain(World& world, const Save& save) {
   };
   for (const auto& [key, state] : states_) {
     if (state.resident) {
+      if ((state.resident->order.kind == "route" ||
+           state.resident->order.kind == "attack")) {
+        continue;
+      }
       add_city(state.resident->city);
     } else {
       int city = ConnectorCity(*state.cart);
@@ -165,11 +178,39 @@ void WorkScheduler::RequestTerrain(World& world, const Save& save) {
 bool WorkScheduler::TerrainReady(const World& world, const Save& save,
                                  const State& state) const {
   if (state.resident) {
+    if ((state.resident->order.kind == "route" ||
+         state.resident->order.kind == "attack")) {
+      return world.ActiveAt(state.resident->position);
+    }
     return Ready(world, CityChunks(save, state.resident->city));
   }
   int city = ConnectorCity(*state.cart);
   return city >= 0 ? Ready(world, CityChunks(save, city))
                    : Ready(world, CartChunks(*state.cart));
+}
+bool WorkScheduler::Prepare(World& world, Save& save) {
+  Reconcile(save);
+  RequestTerrain(world, save);
+  return std::all_of(states_.begin(), states_.end(), [&](const auto& row) {
+    // Local movement waits outside the active area instead of loading it.
+    const auto& state = row.second;
+    const auto needed =
+        state.resident ? CityChunks(save, state.resident->city)
+                       : (ConnectorCity(*state.cart) >= 0
+                              ? CityChunks(save, ConnectorCity(*state.cart))
+                              : CartChunks(*state.cart));
+    if (!std::all_of(needed.begin(), needed.end(), [&](Coord coord) {
+          return world.WorkTerrainRequested(coord);
+        })) {
+      // A town beyond the bounded service budget waits normally; it must not
+      // deadlock the whole turn. Rotation on simulation seconds provides turns.
+      return true;
+    }
+    return (row.second.resident &&
+            (row.second.resident->order.kind == "route" ||
+             row.second.resident->order.kind == "attack")) ||
+           TerrainReady(world, save, row.second);
+  });
 }
 void WorkScheduler::Tick(World& world, Save& save, float dt, size_t budget) {
   if (!std::isfinite(dt) || dt <= 0) {
@@ -196,7 +237,11 @@ void WorkScheduler::Tick(World& world, Save& save, float dt, size_t budget) {
     ++stats_.events;
     if (!TerrainReady(world, save, state)) {
       if (state.resident) {
-        state.resident->order.status = "Preparing work site";
+        state.resident->order.status =
+            (state.resident->order.kind == "route" ||
+             state.resident->order.kind == "attack")
+                ? "Movement paused outside the active area"
+                : "Preparing work site";
         state.resident->order.route.clear();
       } else {
         state.cart->status = "Preparing next road section";
@@ -209,6 +254,9 @@ void WorkScheduler::Tick(World& world, Save& save, float dt, size_t budget) {
     *state.retry = 0;
     if (state.resident) {
       TickResidentOrder(world, save, *state.resident, kWorkStep);
+      if (save.strategy_mode && state.resident->npc == save.controlled_npc) {
+        RefreshControlled(save);
+      }
     } else {
       TickFreightCart(world, save, *state.cart, kWorkStep);
     }

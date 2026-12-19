@@ -1,6 +1,9 @@
 # Generated builds and downloaded dependencies
 /build*/
-/third_party/
+/third_party/*
+!/third_party/strategy-camera/
+/third_party/strategy-camera/*
+!/third_party/strategy-camera/LICENSE
 /models/
 *.gguf
 *.gguf.part

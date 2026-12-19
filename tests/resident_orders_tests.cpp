@@ -7,6 +7,7 @@
 
 #include "adventure.hpp"
 #include "nation.hpp"
+#include "obsolete_save.hpp"
 #include "resident_orders.hpp"
 #include "settlement_system.hpp"
 
@@ -341,12 +342,7 @@ int main() {
       std::ofstream output(path);
       output << legacy;
     }
-    auto migrated = frontier::LoadSave(path);
-    Check(frontier::GetCitizen(migrated, worker)->order.kind == "idle",
-          "Older resident saves default to idle without resetting progression");
-    frontier::WriteSave(path, migrated);
-    Check(std::filesystem::exists(path.string() + ".v11.bak"),
-          "Writing a migrated v11 save preserves the original backup");
+    frontier::testing::ExpectObsoleteSaveRejected(path);
 
     save.game_time += 180;
     frontier::TickNation(save, .1f);

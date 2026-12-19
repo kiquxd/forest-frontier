@@ -4,12 +4,38 @@
 #include <utility>
 
 #include "adventure.hpp"
+#include "careers.hpp"
+#include "conditions.hpp"
+#include "construction.hpp"
+#include "exchange.hpp"
 #include "freight.hpp"
+#include "management_actions.hpp"
 #include "nation.hpp"
 #include "settlement_system.hpp"
 #include "vessels.hpp"
 
 namespace frontier {
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(CivicOrder, recipe, facility, artisan,
+                                   supplier, good, quantity, price, building, x,
+                                   y)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Directives, targets, until, product_target,
+                                   purchases, building_allowed, expand_housing,
+                                   building, x, y, rest, recipe)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Officer, npc, since, vacant)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(DayConditions, hazard, hit)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(TownQuote, turn, available, workers, wood,
+                                   berries, reeds, fish, morale, overhead,
+                                   export_good, proceeds, build_sawmill, order,
+                                   crew, opening, projected, harvest, material,
+                                   repairs)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
+    Cabinet, governor, appointed, allowance, reserve, fulfilled, broken,
+    next_contact, treaty_until, last_event, memorial, sawmill, mandate_until,
+    review_turn, forecast, plan, preference, spending_limit, allow_exports,
+    workforce, allow_mill, protected_good, approved_terms, rules, advisers,
+    report, objective, horizon, supplier, vacant, day, maintenance, paid)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Dispatch, id, city, kind, task, expires,
+                                   quantity, price, rounds, event)
 namespace {
 using Json = nlohmann::json;
 Json PackInventory(const Inventory& inv) {
@@ -76,6 +102,11 @@ bool KnownRecipe(const std::string& id) {
   return false;
 }
 void ValidateProduct(const std::string& product, int count) {
+  if (product.starts_with("exhibit:")) {
+    Require(Specialty(product.substr(8)) && count >= 0 && count <= 1,
+            "Invalid town exhibit");
+    return;
+  }
   bool known = product == "outfit:traveler";
   for (const auto& r : Recipes()) {
     known = known || product == r.result ||
@@ -91,15 +122,49 @@ nlohmann::json WriteNation(const Save& save) {
   }
   j["state_trait"] = save.state_trait;
   j["controlled"] = save.controlled_npc;
+  j["strategy_mode"] = save.strategy_mode;
+  j["turn"] = save.turn;
+  j["turn_steps"] = save.turn_steps;
+  j["city_morale"] = save.city_morale;
+  j["charter_victory"] = save.charter_victory;
+  j["completed_commissions"] = save.completed_commissions;
   j["region_fund"] = save.region_fund;
   j["money_supply"] = save.money_supply;
+  j["exchange"] = WriteExchange(save.exchange);
   j["next_entity"] = save.next_entity;
   j["economy_cycle"] = save.economy_cycle;
   j["production_time"] = save.production_time;
   j["city_products"] = save.city_products;
   j["housing"] = save.housing;
+  j["cabinets"] = save.cabinets;
+  j["research_topic"] = save.research_topic;
+  j["research_left"] = save.research_left;
+  j["dispatches"] = save.dispatches;
+  if (!save.local_artisans.empty()) {
+    auto& masters = j["local_artisans"] = Json::array();
+    for (const auto& worker : save.local_artisans) {
+      masters.push_back({{"npc", worker.npc},
+                         {"city", worker.city},
+                         {"site", worker.workplace},
+                         {"position", {worker.position.x, worker.position.y}},
+                         {"practice", worker.practice}});
+    }
+  }
+  if (!save.buildings.empty()) {
+    auto& projects = j["construction"];
+    for (const auto& site : save.buildings) {
+      projects.push_back({{"city", site.city},
+                          {"kind", site.kind},
+                          {"position", {site.position.x, site.position.y}},
+                          {"remaining", site.remaining}});
+    }
+  }
   j["residents"] = Json::array();
   for (const auto& c : save.citizens) {
+    Json waypoints = Json::array();
+    for (Vec point : c.order.waypoints) {
+      waypoints.push_back({point.x, point.y});
+    }
     j["residents"].push_back(
         {{"npc", c.npc},
          {"position", {c.position.x, c.position.y}},
@@ -110,6 +175,17 @@ nlohmann::json WriteNation(const Save& save) {
          {"vessels", c.vessels},
          {"underwater", c.underwater},
          {"air", c.air},
+         {"sonar_ready", c.sonar_ready},
+         {"work_priority", c.work_priority},
+         {"origin", c.origin},
+         {"practice", c.practice},
+         {"workplace", c.workplace},
+         {"studying", c.studying},
+         {"lessons", c.lessons},
+         {"teacher", c.teacher},
+         {"commander", c.commander},
+         {"renown", c.renown},
+         {"reputation", c.reputation},
          {"hull", c.hull},
          {"vehicle", c.vehicle},
          {"order",
@@ -119,9 +195,13 @@ nlohmann::json WriteNation(const Save& save) {
            {"status", c.order.status},
            {"target", c.order.target},
            {"planted", c.order.planted},
+           {"exact", c.order.exact},
+           {"site", {c.order.site.x, c.order.site.y}},
            {"destination", {c.order.destination.x, c.order.destination.y}},
            {"progress", c.order.progress},
-           {"next_update", c.order.next_update}}}});
+           {"next_update", c.order.next_update},
+           {"waypoints", waypoints},
+           {"waypoint", c.order.waypoint}}}});
   }
   j["production"] = Json::array();
   for (const auto& job : save.production) {
@@ -132,6 +212,7 @@ nlohmann::json WriteNation(const Save& save) {
                                {"recipe", job.recipe},
                                {"due", job.due},
                                {"materials", job.materials},
+                               {"artisan", job.artisan},
                                {"fee", job.fee}});
   }
   j["plots"] = Json::array();
@@ -156,7 +237,9 @@ nlohmann::json WriteNation(const Save& save) {
                           {"completed", t.completed},
                           {"reward", t.reward},
                           {"baseline", t.baseline},
-                          {"expires", t.expires}});
+                          {"commitment", t.commitment},
+                          {"expires", t.expires},
+                          {"product", t.product}});
   }
   j["shipments"] = Json::array();
   for (const auto& s : save.shipments) {
@@ -183,8 +266,11 @@ nlohmann::json WriteNation(const Save& save) {
          {"from", cart.from},
          {"to", cart.to},
          {"good", cart.good},
+         {"product", cart.product},
          {"quantity", cart.quantity},
          {"returning", cart.returning},
+         {"charter", cart.charter},
+         {"payment", cart.payment},
          {"status", cart.status},
          {"route", route},
          {"waypoint", cart.waypoint},
@@ -207,12 +293,34 @@ void ReadNation(const nlohmann::json& j, Save& save) {
   }
   Require(save.campaign && save.urban && save.adventure,
           "Nation lacks campaign metadata");
+  // The slot browser may be displaying another seed. Validate against this
+  // save's own geography without touching the live generation worker.
+  const auto locations = GenerateSettlements(save.seed);
+  Require(locations.size() == save.stocks.size(), "Invalid town count");
   save.controlled_npc = j.at("controlled");
+  save.strategy_mode = j.at("strategy_mode").get<bool>();
+  save.turn = j.at("turn").get<int64_t>();
+  save.turn_steps = j.at("turn_steps");
+  save.city_morale = j.at("city_morale").get<std::vector<int>>();
+  save.charter_victory = j.at("charter_victory");
+  save.completed_commissions = j.at("completed_commissions");
+  Require(save.completed_commissions >= 0 &&
+              save.completed_commissions <= 1000000000,
+          "Invalid completed commission count");
+  Require(
+      save.city_morale.size() == save.stocks.size() &&
+          std::all_of(save.city_morale.begin(), save.city_morale.end(),
+                      [](int morale) { return morale >= 0 && morale <= 100; }),
+      "Invalid town morale");
+  Require(save.turn >= 0 && save.turn <= 1000000000 && save.turn_steps >= 0 &&
+              save.turn_steps <= 300 &&
+              (save.strategy_mode || save.turn_steps == 0),
+          "Invalid strategy turn state");
   save.region_fund = j.at("region_fund");
   save.money_supply = j.at("money_supply");
   save.next_entity = j.at("next_entity");
   save.economy_cycle = j.at("economy_cycle");
-  save.production_time = j.value("production_time", save.game_time);
+  save.production_time = j.at("production_time").get<double>();
   save.city_products =
       j.at("city_products").get<decltype(save.city_products)>();
   save.housing = j.at("housing").get<decltype(save.housing)>();
@@ -246,6 +354,32 @@ void ReadNation(const nlohmann::json& j, Save& save) {
   };
   for (const auto& f : save.facilities) {
     entity(f.id);
+    Require(
+        f.active_turn >= -1 && f.active_turn <= save.turn && f.shifts >= 0 &&
+            f.shifts <= save.turn + 1 && f.completed >= 0 &&
+            f.completed <= 8 * f.shifts && f.charges >= 0 &&
+            f.charges <=
+                (save.turn + (save.turn_steps > 0)) / kMaintenancePeriod &&
+            (!f.mothballed ||
+             (f.placed && f.kind != "school" && !Profession(f.kind).empty())),
+        "Invalid facility accounts");
+  }
+  if (j.contains("construction")) {
+    const auto& projects = j.at("construction");
+    Require(projects.is_array() && projects.size() <= save.stocks.size() * 72,
+            "Invalid construction count");
+    auto capacity = save.housing;
+    for (const auto& row : projects) {
+      BuildingProject site{row.at("city"), row.at("kind"),
+                           Position(row.at("position")), row.at("remaining")};
+      Require(ValidProjectSite(save, site), "Invalid construction site");
+      if (site.remaining &&
+          (site.kind == "house" || site.kind == "extension")) {
+        capacity[site.city] += site.kind == "house" ? 4 : 2;
+        Require(capacity[site.city] <= 100, "Invalid reserved housing");
+      }
+      save.buildings.push_back(site);
+    }
   }
   const auto& residents = j.at("residents");
   Require(residents.is_array() && residents.size() == save.citizens.size(),
@@ -282,6 +416,42 @@ void ReadNation(const nlohmann::json& j, Save& save) {
     }
     c->underwater = row.at("underwater");
     c->air = row.at("air");
+    c->work_priority = row.value("work_priority", 1);
+    c->origin = row.value("origin", c->city);
+    c->practice = row.value("practice", decltype(c->practice){});
+    c->workplace = row.value("workplace", uint64_t{0});
+    c->studying = row.value("studying", std::string{});
+    c->lessons = row.value("lessons", 0);
+    c->teacher = row.value("teacher", -1);
+    c->commander = row.value("commander", -1);
+    c->renown = row.value("renown", 0);
+    c->reputation = row.at("reputation");
+    Require((c->origin == -1 || city_ok(c->origin)) && c->lessons >= 0 &&
+                c->lessons <= 4 && (c->studying.empty() == (c->lessons == 0)) &&
+                c->renown >= 0 && c->renown <= 1000000 &&
+                c->reputation >= -100 && c->reputation <= 100 &&
+                (c->teacher == -1 || (c->lessons && c->teacher != npc &&
+                                      GetCitizen(save, c->teacher))) &&
+                (c->commander == -1 || GetCitizen(save, c->commander)),
+            "Invalid career");
+    for (const auto& [kind, xp] : c->practice) {
+      Require(!Profession(kind).empty() && xp >= 0 && xp <= 1000000,
+              "Invalid qualification");
+    }
+    if (c->workplace || c->lessons) {
+      Require(std::any_of(save.facilities.begin(), save.facilities.end(),
+                          [&](const auto& f) {
+                            return f.id == c->workplace &&
+                                   (!c->lessons || c->studying == f.kind);
+                          }),
+              "Invalid work site");
+    }
+    Require(c->work_priority >= 0 && c->work_priority <= 2,
+            "Invalid work priority");
+    c->sonar_ready = row.value("sonar_ready", 0.0);
+    Require(std::isfinite(c->sonar_ready) && c->sonar_ready >= 0 &&
+                c->sonar_ready <= save.game_time + 10.001,
+            "Invalid resident sonar deadline");
     c->hull = row.at("hull");
     c->vehicle = row.at("vehicle");
     if (row.contains("order")) {
@@ -292,6 +462,13 @@ void ReadNation(const nlohmann::json& j, Save& save) {
       c->order.status = order.at("status");
       c->order.target = order.at("target");
       c->order.planted = order.at("planted");
+      c->order.exact = order.at("exact").get<bool>();
+      c->order.site = Position(order.at("site"));
+      Require(!c->order.exact ||
+                  ((c->order.kind == "gather" || c->order.kind == "plant") &&
+                   Length(c->order.site - locations[c->city].pos) <=
+                       CityRadius(save, c->city)),
+              "Invalid precise order site");
       c->order.destination = Position(order.at("destination"));
       c->order.progress = order.at("progress");
       c->order.next_update = order.value("next_update", -1.0);
@@ -300,22 +477,69 @@ void ReadNation(const nlohmann::json& j, Save& save) {
                    (c->order.next_update >= 0 &&
                     c->order.next_update <= save.game_time + 60)),
               "Invalid worker update deadline");
-      Require((c->order.kind == "idle" || c->order.kind == "gather" ||
-               c->order.kind == "plant") &&
-                  ((c->order.good >= 0 && c->order.good <= 4) ||
-                   c->order.good == 6) &&
-                  (c->order.kind != "plant" || c->order.good == 0 ||
-                   c->order.good == 2 || c->order.good == 3) &&
-                  (c->order.phase == "seek" || c->order.phase == "travel" ||
-                   c->order.phase == "work" || c->order.phase == "deliver" ||
-                   c->order.phase == "supply") &&
-                  (c->order.kind == "gather" || c->order.phase != "deliver") &&
-                  (c->order.kind == "plant" || c->order.phase != "supply") &&
-                  c->order.status.size() <= 160 &&
-                  std::isfinite(c->order.progress) && c->order.progress >= 0 &&
-                  c->order.progress <= 10 &&
-                  (c->order.kind == "idle" || c->state == "active"),
-              "Invalid resident order");
+      if (order.contains("waypoints")) {
+        Require(order.at("waypoints").is_array() &&
+                    order.at("waypoints").size() <= 16,
+                "Invalid resident route length");
+        for (const auto& point : order.at("waypoints")) {
+          Vec target = Position(point);
+          Require(
+              save.strategy_mode || Length(target - locations[c->city].pos) <=
+                                        CityRadius(save, c->city),
+              "Resident waypoint outside home town");
+          c->order.waypoints.push_back(target);
+        }
+      }
+      c->order.waypoint = order.value("waypoint", size_t{0});
+      const bool voyage =
+          c->order.phase == "sail" || c->order.phase == "survey";
+      const bool patrol =
+          c->order.phase == "patrol" && save.strategy_mode &&
+          c->order.kind == "route" && c->order.waypoints.size() == 2 &&
+          Length(c->order.waypoints[0] - locations[c->city].pos) <=
+              CityRadius(save, c->city) &&
+          Length(c->order.waypoints[1] - locations[c->city].pos) <=
+              CityRadius(save, c->city);
+      if (voyage) {
+        Require(save.strategy_mode && c->order.kind == "route" &&
+                    c->order.target >= 1 && c->order.target <= 9 &&
+                    c->order.target == static_cast<uint64_t>(c->vehicle) &&
+                    c->order.waypoints.size() == 1 && c->order.waypoint == 0 &&
+                    Length(c->order.waypoints.front() - c->order.destination) <
+                        .01f &&
+                    Length(c->order.site - c->order.destination) <= 900 &&
+                    Length(c->position - c->order.site) +
+                            Length(c->position - c->order.destination) <=
+                        Length(c->order.site - c->order.destination) + .1f &&
+                    (c->order.phase != "survey" || c->order.target == 3),
+                "Invalid local vessel order");
+      }
+      Require(c->order.kind != "route" ||
+                  (!c->order.waypoints.empty() &&
+                   c->order.waypoint < c->order.waypoints.size() &&
+                   (voyage || patrol || c->order.phase == "travel")),
+              "Invalid resident route progress");
+      Require(
+          (c->order.kind == "idle" || c->order.kind == "gather" ||
+           c->order.kind == "plant" || c->order.kind == "route" ||
+           c->order.kind == "unload" || c->order.kind == "attack") &&
+              ((c->order.good >= 0 && c->order.good <= 4) ||
+               c->order.good == 6) &&
+              (c->order.kind != "plant" || c->order.good == 0 ||
+               c->order.good == 2 || c->order.good == 3) &&
+              (voyage || patrol ||
+               (save.strategy_mode && c->order.kind == "attack" &&
+                (c->order.phase == "volley" || c->order.phase == "siege")) ||
+               c->order.phase == "seek" || c->order.phase == "travel" ||
+               c->order.phase == "work" || c->order.phase == "deliver" ||
+               c->order.phase == "supply") &&
+              (c->order.kind == "gather" || c->order.phase != "deliver") &&
+              (c->order.kind == "plant" || c->order.phase != "supply") &&
+              c->order.status.size() <= 160 &&
+              std::isfinite(c->order.progress) && c->order.progress >= 0 &&
+              c->order.progress <= 10 &&
+              (c->order.kind == "idle" || c->state == "active"),
+          "Invalid resident order");
       // Cached routes are deliberately absent; current geometry is
       // authoritative.
     }
@@ -324,7 +548,7 @@ void ReadNation(const nlohmann::json& j, Save& save) {
                 c->hull >= 0 && c->hull <= 100 && c->vehicle >= 0 &&
                 c->vehicle <= 9,
             "Invalid resident vessel state");
-    if (c->state != "dead") {
+    if (c->state != "dead" && c->state != "dismissed") {
       Require((c->weapon.empty() || c->weapons[c->weapon] > 0) &&
                   (!c->outfit.empty() && c->clothes[c->outfit] > 0),
               "Equipped gear absent from resident cargo");
@@ -333,23 +557,43 @@ void ReadNation(const nlohmann::json& j, Save& save) {
               "Dead resident retained equipment");
     }
   }
+  const auto masters = j.value("local_artisans", Json::array());
+  Require(masters.is_array() && masters.size() <= save.stocks.size(),
+          "Invalid local artisans");
+  const auto locals = MakeNpcs(locations, save.seed);
+  std::unordered_set<int> represented;
+  save.local_artisans.clear();
+  for (const auto& row : masters) {
+    Citizen worker;
+    worker.npc = row.at("npc");
+    worker.origin = worker.city = row.at("city").get<int>();
+    worker.position = Position(row.at("position"));
+    worker.workplace = row.at("site");
+    worker.practice = row.at("practice").get<decltype(worker.practice)>();
+    Require(
+        city_ok(worker.city) && represented.insert(worker.city).second &&
+            worker.npc >= 0 && worker.npc < static_cast<int>(locals.size()) &&
+            locals[worker.npc].settlement == worker.city &&
+            !locals[worker.npc].ruler && locals[worker.npc].origin_city < 0 &&
+            !GetCitizen(save, worker.npc),
+        "Invalid independent artisan");
+    const auto& type = GetContent().towns[locations[worker.city].type];
+    const auto& kind = Specialty("specialty:" + type.id)->workshop;
+    Require(worker.practice.size() == 1 && worker.practice.contains(kind) &&
+                worker.practice.at(kind) >= 0 &&
+                worker.practice.at(kind) <= 1000000 &&
+                std::any_of(save.facilities.begin(), save.facilities.end(),
+                            [&](const auto& f) {
+                              return f.city == worker.city &&
+                                     f.id == worker.workplace && f.kind == kind;
+                            }),
+            "Invalid local workshop");
+    save.local_artisans.push_back(std::move(worker));
+  }
+  SeedWorkshopTeachers(save, locations, locals, false);
   Require(j.at("production").is_array() && j.at("production").size() <= 2048,
           "Too many production jobs");
-  // Older resident-control saves granted the starting choice only to the
-  // first resident. Recover it even if another resident is now selected or
-  // the founder is a tombstone; never re-award starting coins.
-  save.state_trait = "traveler";
-  const Citizen* founder = nullptr;
-  for (const auto& resident : save.citizens) {
-    if (resident.background != "traveler" &&
-        (!founder || resident.npc < founder->npc)) {
-      founder = &resident;
-    }
-  }
-  if (founder) {
-    save.state_trait = founder->background;
-  }
-  save.state_trait = j.value("state_trait", save.state_trait);
+  save.state_trait = j.at("state_trait");
   (void)Character(save.state_trait);
   for (const auto& row : j.at("production")) {
     WorkshopJob job{row.at("id"),
@@ -361,6 +605,15 @@ void ReadNation(const nlohmann::json& j, Save& save) {
                     row.at("materials").get<std::array<int, kGoodTypes>>(),
                     row.at("fee")};
     entity(job.id);
+    job.artisan = row.value("artisan", -1);
+    Require(
+        job.artisan == -1 || GetCitizen(save, job.artisan) ||
+            std::any_of(save.local_artisans.begin(), save.local_artisans.end(),
+                        [&](const auto& c) {
+                          return c.npc == job.artisan && c.city == job.source &&
+                                 c.workplace == job.facility;
+                        }),
+        "Invalid artisan");
     Require(city_ok(job.source) && city_ok(job.destination) &&
                 KnownRecipe(job.recipe) && std::isfinite(job.due) &&
                 job.due >= 0 && job.due <= save.production_time + 1e8 &&
@@ -368,9 +621,17 @@ void ReadNation(const nlohmann::json& j, Save& save) {
             "Invalid production job");
     bool found = false;
     for (const auto& f : save.facilities) {
-      found = found || f.id == job.facility;
+      found = found || (f.id == job.facility && !f.mothballed);
     }
     Require(found, "Production references a missing workshop");
+    for (const auto& recipe : Recipes()) {
+      if (recipe.id == job.recipe && !recipe.origin.empty()) {
+        Require(save.strategy_mode && job.source == job.destination &&
+                    locations[job.source].type == TownType(recipe.origin) &&
+                    job.materials == recipe.cost && job.fee == 0,
+                "Invalid regional workshop order");
+      }
+    }
     for (int amount : job.materials) {
       Require(amount >= 0 && amount <= 10000, "Invalid reserved materials");
     }
@@ -392,7 +653,7 @@ void ReadNation(const nlohmann::json& j, Save& save) {
       p.resource.kind = p.good == 0   ? ResourceKind::kTree
                         : p.good == 2 ? ResourceKind::kBerry
                                       : ResourceKind::kReed;
-      Require(Length(p.resource.pos - Settlements()[p.city].pos) <=
+      Require(Length(p.resource.pos - locations[p.city].pos) <=
                   CityRadius(save, p.city),
               "Planted resource outside town");
     }
@@ -405,20 +666,23 @@ void ReadNation(const nlohmann::json& j, Save& save) {
                row.at("good"),   row.at("quantity"), row.at("price"),
                row.at("escrow"), row.at("accepted"), row.at("completed"),
                row.at("reward"), row.at("baseline"), row.at("expires")};
+    t.product = row.value("product", std::string{});
+    t.commitment = row.value("commitment", uint64_t{0});
     entity(t.id);
-    Require(
-        city_ok(t.city) && t.good >= 0 && t.good < kGoodTypes &&
-            t.quantity > 0 && t.quantity <= 1000000 && t.price >= 0 &&
-            t.price <= 10000000 && t.escrow >= 0 && t.escrow <= t.price &&
-            deadline(t.expires) &&
-            (t.kind == "project" || t.kind == "survey" || t.kind == "trade" ||
-             (t.kind.starts_with("legacy:") && !t.kind.substr(7).empty())) &&
-            (t.kind == "trade" || (t.price == 0 && t.escrow == 0)) &&
-            (!t.completed || t.escrow == 0),
-        "Invalid city task");
-    if (t.kind.starts_with("legacy:")) {
-      (void)Quest(t.kind.substr(7));
-    }
+    Require(city_ok(t.city) && t.good >= 0 && t.good < kGoodTypes &&
+                t.quantity > 0 && t.quantity <= 1000000 && t.price >= 0 &&
+                t.price <= 10000000 && t.escrow >= 0 && t.escrow <= t.price &&
+                deadline(t.expires) &&
+                (t.kind == "project" || t.kind == "survey" ||
+                 t.kind == "trade" || t.kind == "equipment") &&
+                (t.kind == "trade" || (t.price == 0 && t.escrow == 0)) &&
+                (!t.completed || t.escrow == 0),
+            "Invalid city task");
+    Require(t.kind == "equipment"
+                ? (IsCommissionProduct(t.product) && t.quantity == 2 &&
+                   t.reward == "trust" && t.expires == 0)
+                : t.product.empty(),
+            "Invalid commission product");
     Require(t.reward.size() <= 128, "Invalid city reward");
     save.city_tasks.push_back(t);
   }
@@ -447,8 +711,22 @@ void ReadNation(const nlohmann::json& j, Save& save) {
       cart.from = row.at("from");
       cart.to = row.at("to");
       cart.good = row.at("good");
+      cart.product = row.value("product", std::string{});
+      Require(cart.product.empty() || IsFreightProduct(cart.product),
+              "Invalid freight product");
       cart.quantity = row.at("quantity");
       cart.returning = row.at("returning");
+      cart.charter = row.value("charter", false);
+      cart.payment = row.value("payment", 0);
+      Require(cart.charter
+                  ? (!cart.returning &&
+                     (cart.product.empty() ||
+                      (Specialty(cart.product) && cart.quantity == 1)) &&
+                     cart.quantity <= 10 && cart.payment >= 0 &&
+                     cart.payment <= 1000000 &&
+                     ((cart.payment == 0) == (cart.quantity == 0)))
+                  : cart.payment == 0,
+              "Invalid charter balance");
       cart.status = row.at("status");
       cart.waypoint = row.at("waypoint");
       cart.next_update = row.value("next_update", -1.0);
@@ -471,7 +749,8 @@ void ReadNation(const nlohmann::json& j, Save& save) {
                 "Invalid freight access mode");
       }
       if (cart.route.empty()) {
-        Require(cart.quantity == 0 && cart.waypoint == 0 && !cart.returning &&
+        Require(cart.quantity == 0 && cart.product.empty() &&
+                    cart.waypoint == 0 && !cart.returning &&
                     Length(cart.position - FreightDepot(cart.city)) <= 8,
                 "Parked cart has cargo or is away from its depot");
       } else {
@@ -512,6 +791,144 @@ void ReadNation(const nlohmann::json& j, Save& save) {
             "Invalid traveler");
     save.travelers.push_back(t);
   }
+  save.cabinets = j.value("cabinets", std::vector<Cabinet>{});
+  save.research_topic = j.value("research_topic", std::string{});
+  save.research_left = j.value("research_left", 0);
+  Require(save.research_topic.empty()
+              ? save.research_left == 0
+              : (save.research_left > 0 && save.research_left <= 6 &&
+                 std::any_of(ResearchNodes().begin(), ResearchNodes().end(),
+                             [&](const auto& n) {
+                               return n.id == save.research_topic;
+                             })),
+          "Invalid research project");
+  Require(save.cabinets.size() == save.stocks.size(), "Invalid state registry");
+  const int native_count = static_cast<int>(locals.size());
+  for (int city = 0; city < static_cast<int>(save.cabinets.size()); ++city) {
+    const auto& c = save.cabinets[city];
+    Require(c.day.hazard >= Hazard::kNone &&
+                c.day.hazard <= Hazard::kBreakdown &&
+                (!c.day.hit || c.day.hazard != Hazard::kNone) &&
+                c.maintenance >= 0 && c.maintenance <= 10000 && c.paid >= 0 &&
+                c.paid <= c.maintenance && (!save.turn_steps || !c.paid),
+            "Invalid daily conditions");
+    const int locals_here =
+        std::count_if(locals.begin(), locals.end(), [city](const auto& npc) {
+          return npc.settlement == city && !npc.ruler && npc.origin_city < 0;
+        });
+    Require(
+        c.plan >= CivicPlan::kReview && c.plan <= CivicPlan::kIndustry &&
+            c.preference >= CivicPlan::kBalanced &&
+            c.preference <= CivicPlan::kIndustry &&
+            (c.protected_good == -1 || c.protected_good == 0 ||
+             c.protected_good == 3) &&
+            (c.plan <= CivicPlan::kHold ||
+             (c.approved_terms.turn == save.turn &&
+              c.approved_terms.overhead >= 0 &&
+              c.approved_terms.overhead <= c.spending_limit &&
+              (!c.approved_terms.build_sawmill ||
+               (c.allow_mill && c.spending_limit >= 20)))) &&
+            c.spending_limit >= 0 && c.spending_limit <= 100 &&
+            c.workforce >= 0 &&
+            c.workforce <= static_cast<int>(save.citizens.size()) + locals_here,
+        "Invalid municipal plan");
+    const auto& rules = c.rules;
+    auto valid_site = [&](const std::string& kind, float x, float y) {
+      return std::isfinite(x) && std::isfinite(y) &&
+             (kind.empty() ||
+              (BuildingPlan(kind) && Length(Vec{x, y} - locations[city].pos) <=
+                                         CityRadius(save, city)));
+    };
+    const auto& order = c.approved_terms.order;
+    const auto& terms = c.approved_terms;
+    Require(terms.available >= 0 && terms.repairs >= 0 &&
+                terms.repairs <= terms.available &&
+                terms.available == static_cast<int>(terms.crew.size()) &&
+                terms.proceeds >= 0 && terms.proceeds <= 6 &&
+                terms.harvest >= 0 &&
+                terms.harvest <= 2 * terms.available + 1 &&
+                (terms.export_good == -1 || terms.export_good == 0 ||
+                 terms.export_good == 3) &&
+                (terms.material == -1 || terms.material == 0 ||
+                 terms.material == 3) &&
+                (order.recipe.empty() ||
+                 (KnownRecipe(order.recipe) &&
+                  GetCitizen(save, order.artisan) && order.facility)) &&
+                (order.supplier < 0 ||
+                 (order.quantity > 0 && order.price > 0 && order.good >= 0)) &&
+                std::all_of(terms.opening.begin(), terms.opening.end(),
+                            [](int n) { return n >= 0 && n <= 1000000; }) &&
+                std::all_of(terms.projected.begin(), terms.projected.end(),
+                            [](int n) { return n >= 0 && n <= 1000000; }) &&
+                (c.plan <= CivicPlan::kHold ||
+                 static_cast<int64_t>(order.price) + terms.overhead +
+                         (terms.build_sawmill ? 20 : 0) <=
+                     c.spending_limit),
+            "Invalid approved forecast");
+    Require(std::all_of(rules.targets.begin(), rules.targets.end(),
+                        [](int n) { return n >= 0 && n <= 100; }) &&
+                std::all_of(
+                    rules.until.begin(), rules.until.end(),
+                    [&](auto n) { return n >= 0 && n <= save.turn + 20; }) &&
+                rules.product_target >= 0 && rules.product_target <= 8 &&
+                valid_site(rules.building, rules.x, rules.y) &&
+                valid_site(order.building, order.x, order.y) &&
+                (rules.rest == -1 || GetCitizen(save, rules.rest)) &&
+                (rules.recipe.empty() ||
+                 std::any_of(
+                     Recipes().begin(), Recipes().end(),
+                     [&](const auto& r) { return r.id == rules.recipe; })) &&
+                c.report.size() <= 4096 &&
+                (c.objective.empty() || c.objective == "Food security" ||
+                 c.objective == "Timber investment" ||
+                 c.objective == "Workshop supply" ||
+                 c.objective == "Trade surplus") &&
+                c.horizon >= 0 && c.horizon <= save.turn + 16 &&
+                c.supplier >= -1 &&
+                c.supplier < static_cast<int>(locations.size()) &&
+                order.good >= -1 && order.good < kGoodTypes &&
+                order.supplier >= -1 &&
+                order.supplier < static_cast<int>(locations.size()) &&
+                order.quantity >= 0 && order.quantity <= 10 &&
+                order.price >= 0 && order.price <= 100 &&
+                c.approved_terms.crew.size() <= save.citizens.size() &&
+                std::all_of(
+                    c.approved_terms.crew.begin(), c.approved_terms.crew.end(),
+                    [&](int id) { return GetCitizen(save, id) != nullptr; }),
+            "Invalid civic directives");
+    for (const auto& officer : c.advisers) {
+      Require((officer.npc == -1 || GetCitizen(save, officer.npc)) &&
+                  officer.since >= 0 && officer.since <= save.turn,
+              "Invalid adviser");
+    }
+    Require(c.governor >= -1 &&
+                (c.governor < native_count || GetCitizen(save, c.governor)) &&
+                c.appointed >= 0 && c.appointed <= save.turn &&
+                c.allowance >= 0 && c.allowance <= 100 && c.reserve >= 1 &&
+                c.reserve <= 10 && c.fulfilled >= 0 &&
+                c.fulfilled <= 1000000000 && c.broken >= 0 &&
+                c.broken <= 1000000000 && c.next_contact >= 0 &&
+                c.treaty_until >= 0 &&
+                (c.memorial == -1 || GetCitizen(save, c.memorial)) &&
+                c.mandate_until >= 0 && c.review_turn >= 0 && c.forecast >= 0 &&
+                c.forecast <= 12,
+            "Invalid cabinet");
+  }
+  save.dispatches = j.value("dispatches", std::vector<Dispatch>{});
+  std::unordered_set<int> senders;
+  for (const auto& d : save.dispatches) {
+    entity(d.id);
+    Require(
+        city_ok(d.city) && d.city < static_cast<int>(save.cabinets.size()) &&
+            senders.insert(d.city).second && d.expires >= 0 &&
+            d.expires <= save.turn + 4 && d.rounds >= 0 && d.rounds <= 2 &&
+            d.price >= 0 && d.price <= 1000000 && d.quantity >= 0 &&
+            d.quantity <= 12 &&
+            (d.kind == "repairs" || d.kind == "aid" || d.kind == "supplies" ||
+             d.kind == "alliance" || d.kind == "truce" ||
+             (d.kind == "trade" && d.task && d.quantity && d.price)),
+        "Invalid dispatch");
+  }
   // Compare physical allocations with state totals; active view is not a copy.
   std::unordered_map<std::string, int64_t> weapons, clothes;
   for (const auto& c : save.citizens) {
@@ -529,6 +946,13 @@ void ReadNation(const nlohmann::json& j, Save& save) {
       } else if (id.starts_with("outfit:")) {
         clothes[id.substr(7)] += count;
       }
+    }
+  }
+  for (const auto& cart : save.freight_carts) {
+    if (cart.product.starts_with("weapon:")) {
+      weapons[cart.product.substr(7)] += cart.quantity;
+    } else if (cart.product.starts_with("outfit:")) {
+      clothes[cart.product.substr(7)] += cart.quantity;
     }
   }
   for (const auto& [id, count] : save.weapon_copies) {
@@ -556,6 +980,9 @@ void ReadNation(const nlohmann::json& j, Save& save) {
                 c->outfit == save.outfit_id && c->vessels == save.vessels,
             "Controlled resident view differs from saved cargo");
   }
+  Require(j.contains("exchange") && j.at("exchange").contains("tender"),
+          "World predates staged tenders; start a new world");
+  ReadExchange(j.at("exchange"), save);
   Require(MoneySupply(save) == save.money_supply, "Money ledger mismatch");
 }
 }  // namespace frontier

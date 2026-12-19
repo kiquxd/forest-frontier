@@ -2,7 +2,8 @@
 set -euo pipefail
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
   echo 'Usage: ./scripts/run-model.sh [MODEL_FILE]'
-  echo 'Run CPU-only llama-server on localhost. LLM_PORT=8080; LLM_THREADS=4.'
+  echo 'Run llama-server on localhost. LLM_PORT=8080; LLM_THREADS=4.'
+  echo 'LLM_GPU_LAYERS=0 (CPU) except gemma-3-4b-it-*.gguf on Apple Silicon (99).'
   echo 'Relative model paths are resolved from the project directory. Logs go to logs/.'
   exit 0
 fi
@@ -12,6 +13,20 @@ model="${1:-models/Qwen3-1.7B-Q4_K_M.gguf}"
 server="${LLAMA_SERVER:-third_party/llama-build/bin/llama-server}"
 port=${LLM_PORT:-8080}
 threads=${LLM_THREADS:-4}
+layers=${LLM_GPU_LAYERS:-0}
+# Keep Gemma's common prefix across turns and limit prefill bursts during rendering.
+set --
+if [[ ${model##*/} == gemma-3-4b-it-*.gguf ]]; then
+  set -- --swa-full -ub 64 --poll 0
+  if [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]]; then
+    layers=${LLM_GPU_LAYERS:-99}
+  fi
+fi
+if [[ ! $layers =~ ^[0-9]{1,4}$ ]]; then
+  echo 'LLM_GPU_LAYERS must be an integer between 0 and 9999.' >&2; exit 2
+fi
+layers=$((10#$layers))
+if ((layers == 0)); then set -- "$@" --device none; fi
 if [[ ! $port =~ ^[0-9]{1,5}$ ]] || ((10#$port < 1 || 10#$port > 65535)); then
   echo 'LLM_PORT must be an integer between 1 and 65535.' >&2; exit 2
 fi
@@ -36,6 +51,6 @@ log="${LLM_LOG_FILE:-logs/model-$(date +%Y%m%d-%H%M%S)-$$.log}"
 mkdir -p "$(dirname -- "$log")"
 echo "Model server log: $log"
 exec "$server" -m "$model" --alias forest-npc --host 127.0.0.1 --port "$port" \
- -ngl 0 -t "$threads" -tb "$threads" -c 2048 -np 1 \
+  -ngl "$layers" -t "$threads" -tb "$threads" -c 2048 -np 1 "$@" \
   --jinja --reasoning off --reasoning-budget 0 \
   --log-verbosity 0 >"$log" 2>&1

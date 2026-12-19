@@ -1,5 +1,6 @@
 {
   "id": "village",
+  "specialty": {"name": "Barkwood music box", "workshop": "workbench", "cost": {"0": 4, "3": 2}, "effect": "A reed comb plays the foresters' morning call."},
   "name": "Forest Village",
   "weight": 65,
   "rarity": 0,

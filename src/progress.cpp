@@ -2,19 +2,31 @@
 
 #include <algorithm>
 #include <chrono>
+#include <utility>
 
 #include "nation.hpp"
 #include "settlement_system.hpp"
 namespace frontier {
-void RecordHistory(Save& save, const std::string& kind,
-                   const std::string& description, int city) {
+uint64_t RecordHistory(Save& save, const std::string& kind,
+                       const std::string& description, int city, int person,
+                       int other_state, uint64_t cause, int amount,
+                       int other_city) {
   auto now = std::chrono::duration_cast<std::chrono::seconds>(
                  std::chrono::system_clock::now().time_since_epoch())
                  .count();
-  save.history.push_back({kind, description, now, city});
+  const int state = city >= 0 && city < static_cast<int>(save.owners.size())
+                        ? save.owners[city]
+                    : save.nation ? 0
+                                  : -1;
+  const auto id = save.history.size() + save.history_archive.size() + 1;
+  save.history.push_back({kind, description, now, city,
+                          save.turn + (save.turn_steps > 0), state, other_state,
+                          person, id, cause, amount, other_city});
   if (save.history.size() > 512) {
+    save.history_archive.push_back(std::move(save.history.front()));
     save.history.erase(save.history.begin());
   }
+  return id;
 }
 void RememberResources(Save& save) {
   for (int g = 0; g < kGoodTypes; ++g) {

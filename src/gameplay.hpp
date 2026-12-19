@@ -15,13 +15,15 @@ struct Action {
   std::string message;
 };
 const std::vector<Recipe>& Recipes();
+float GuardReach(const WeaponDef& weapon);
+int GuardDamage(const Save& save, const WeaponDef& weapon);
 const char* GoodName(int good);
 int& GoodCount(Inventory& inventory, int good);
 int GoodCount(const Inventory& inventory, int good);
 bool Equipped(const Inventory& inventory, int recipe);
 bool Equipped(const Save& save, int recipe);
 void EnsureCityState(Save& save);
-void InitializeCampaign(Save& save, bool legacy = false);
+void InitializeCampaign(Save& save, bool sandbox = false);
 bool OwnsCity(const Save& save, int city);
 struct Skill {
   std::string id;
@@ -58,11 +60,14 @@ int ActiveVehicle(const Save& save);
 Action CycleVehicle(Save& save);
 Action Dive(Save& save);
 Action RepairVessel(Save& save);
-Action Sonar(Save& save);
+bool SonarReaches(const Save& save, Vec position);
+Action Sonar(Save& save, const World* world = nullptr);
+void MapSonarContacts(Save& save, const World* world, Vec origin);
 int ResourceGood(ResourceKind kind);
 Action Craft(Save& save, int recipe);
 int BuyPrice(int settlement, int good);
 int SellPrice(int settlement, int good);
+int MerchantQuote(const Save& save, int city, int good, bool buy);
 Action Trade(Save& save, int settlement, int good, bool buy);
 Action Consume(Save& save, bool potion);
 float HarvestDuration(const Resource& resource, const Inventory& inventory);
@@ -74,6 +79,9 @@ Action HarvestInto(Save& save, Inventory& cargo, bool submerged,
 class Gameplay {
  public:
   void Advance(float dt);
+  bool PrepareOrders(World& world, Save& save) {
+    return work_scheduler_.Prepare(world, save);
+  }
   Vec MovePlayer(World& world, Save& save, Vec displacement);
   void Tick(World& world, Save& save, float dt, double time);
   void Combat(World& world, Save& save, float dt);
@@ -90,15 +98,21 @@ class Gameplay {
   float attack_cooldown{};
   float attack_elapsed{};
   float attack_duration{};
-  float sonar_cooldown{};
   Vec attack_facing{1, 0};
   struct Projectile {
     Vec pos;
     Vec velocity;
     float life;
     int damage;
+    int owner{-1};
   };
   std::vector<Projectile> projectiles;
+  struct GuardStrike {
+    int npc;
+    Vec direction;
+    float age{};
+  };
+  std::vector<GuardStrike> guard_strikes;
   struct HitEffect {
     Vec position;
     float age{};
@@ -125,8 +139,8 @@ class Gameplay {
   WorkScheduler work_scheduler_;
   bool hit_resolved_{true};
   WeaponDef attack_weapon_;
-  void Damage(World& world, Save& save, Enemy& enemy, int amount,
-              Vec direction);
+  void Damage(World& world, Save& save, Enemy& enemy, int amount, Vec direction,
+              int owner = -1);
   float regeneration_{};
   float civic_clock_{};
   float pressure_clock_{};

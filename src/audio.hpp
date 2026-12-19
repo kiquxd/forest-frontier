@@ -1,10 +1,12 @@
 #ifndef FOREST_FRONTIER_SRC_AUDIO_HPP_
 #define FOREST_FRONTIER_SRC_AUDIO_HPP_
+#include <array>
 #include <map>
 #include <string>
 #include <unordered_set>
 
 #include "gameplay.hpp"
+#include "music_mix.hpp"
 #include "raylib.h"
 namespace frontier {
 class Soundscape {
@@ -23,8 +25,9 @@ class Soundscape {
   void Effect(const std::string& id, float gain = 1, float pan = .5f);
   bool ready_{};
   bool owns_device_{};
-  Music music_{};
-  int track_{-1};
+  std::array<Music, 3> music_{};
+  std::array<bool, 3> playing_{};
+  MusicMix music_mix_;
   std::map<std::string, Sound> sounds_;
   float step_clock_{};
   double ambient_at_{};

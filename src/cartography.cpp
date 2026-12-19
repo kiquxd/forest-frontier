@@ -8,6 +8,7 @@
 #include "gameplay.hpp"
 #include "render.hpp"
 #include "settlement_system.hpp"
+#include "terrain_art.hpp"
 
 namespace frontier {
 namespace {
@@ -20,19 +21,12 @@ Color LandColor(Vec position, const Save& save, bool submerged) {
     return terrain == Terrain::kDeep ? Color{48, 93, 106, 255}
                                      : Color{83, 132, 130, 255};
   }
-  if (terrain == Terrain::kDeep) {
-    return {43, 100, 134, 255};
-  }
-  if (terrain == Terrain::kShallow) {
-    return {72, 146, 160, 255};
-  }
-  if (terrain == Terrain::kSand) {
-    return {189, 168, 113, 255};
-  }
-  if (PathAt(position)) {
+  if (terrain == Terrain::kForest && PathAt(position)) {
     return {154, 127, 81, 255};
   }
-  return {65, 105, 65, 255};
+  return SurfaceColor(terrain, terrain == Terrain::kForest
+                                   ? BiomeAt(position, save.seed)
+                                   : Biome::kOcean);
 }
 }  // namespace
 
@@ -183,7 +177,7 @@ void Renderer::DrawMap(const Save& save, const Ui& ui, const Camera2D&,
             OwnsCity(save, static_cast<int>(city)) ? Color{224, 204, 131, 255}
                                                    : roof);
         for (auto& wall : save.walls) {
-          if (wall.city == static_cast<int>(city) && wall.hp > 0) {
+          if (wall.city == static_cast<int>(city) && WallSolid(wall)) {
             ImageDrawLineV(&image, point(wall.a), point(wall.b),
                            {207, 193, 153, 255});
           }

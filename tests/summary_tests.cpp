@@ -69,7 +69,10 @@ int main() {
     std::ifstream manifest(std::string(FRONTIER_ROOT) +
                            "/assets/ui/icons.json");
     auto icons = nlohmann::json::parse(manifest).get<std::set<std::string>>();
+    std::set<std::string> craft_icons;
     for (const auto& recipe : frontier::Recipes()) {
+      Check(craft_icons.insert(frontier::RecipeIcon(recipe)).second,
+            "Each recipe has a distinct atlas icon");
       Check(icons.contains(frontier::RecipeIcon(recipe)),
             "Every craft item resolves to an actual PNG atlas entry");
     }

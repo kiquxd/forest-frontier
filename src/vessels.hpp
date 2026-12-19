@@ -20,5 +20,12 @@ const std::vector<VesselDef>& Vessels();
 const VesselDef& Vessel(int number);
 const VesselDef& Vessel(const std::string& id);
 bool OwnsVessel(const Save& save, int number);
+bool OwnsVessel(const Citizen& resident, int number);
+bool OpenWater(const Save& save, Vec position);
+std::string VesselRequirement(const Save& save, const Citizen& resident,
+                              int number);
+// A single local crossing. Land is allowed only at launch or landing.
+bool ClearCourse(const World& world, const Save& save, Vec from, Vec to,
+                 int number);
 }  // namespace frontier
 #endif  // FOREST_FRONTIER_SRC_VESSELS_HPP_

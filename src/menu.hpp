@@ -9,6 +9,7 @@
 #include "save_slots.hpp"
 
 namespace frontier {
+int MenuScene();
 struct MenuOptions {
   std::filesystem::path directory;
   std::filesystem::path preferred;

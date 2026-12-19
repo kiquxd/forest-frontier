@@ -189,7 +189,8 @@ Dialogue::Dialogue(int port, bool enabled)
 }
 Dialogue::~Dialogue() = default;
 bool Dialogue::Ask(int npc_id, const std::string& system,
-                   const std::vector<Message>& messages) {
+                   const std::vector<Message>& messages,
+                   const std::vector<std::string>& choices) {
   std::lock_guard lock(impl_->mutex);
   if (!impl_->enabled || impl_->reply.busy || impl_->completed) {
     return false;
@@ -206,6 +207,7 @@ bool Dialogue::Ask(int npc_id, const std::string& system,
   }
   impl_->body = {{"model", "forest-npc"},
                  {"messages", list},
+                 {"cache_prompt", true},
                  {"stream", true},
                  {"stream_options", {{"include_usage", true}}},
                  {"max_tokens", 128},
@@ -215,6 +217,18 @@ bool Dialogue::Ask(int npc_id, const std::string& system,
                  {"min_p", 0.0},
                  {"presence_penalty", 1.5},
                  {"chat_template_kwargs", {{"enable_thinking", false}}}};
+  if (!choices.empty()) {
+    const nlohmann::json sentence = {{"type", "string"}};
+    impl_->body["json_schema"] = {
+        {"type", "object"},
+        {"properties",
+         {{"choice", {{"type", "string"}, {"enum", choices}}},
+          {"reason", sentence},
+          {"benefit", sentence},
+          {"risk", sentence}}},
+        {"required", {"choice", "reason", "benefit", "risk"}},
+        {"additionalProperties", false}};
+  }
   impl_->queued = true;
   impl_->wake.notify_one();
   return true;

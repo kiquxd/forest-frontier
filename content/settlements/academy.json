@@ -1,5 +1,6 @@
 {
   "id": "academy",
+  "specialty": {"name": "Prismatic atlas", "workshop": "workbench", "cost": {"8": 2, "3": 6, "5": 2}, "effect": "Crystal lenses reveal a second map under the ink."},
   "name": "Crystal Academy",
   "weight": 7,
   "rarity": 2,

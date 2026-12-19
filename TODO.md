@@ -1,167 +1,200 @@
-# Incomplete systems checklist
+# Forest Frontier development checklist
 
-Tracked development inventory for the current build. Each unchecked item describes an existing limitation, not a promise to implement every possible extension. See [README Current limits](README.md#current-limits) for working behavior and [ai/PLACEHOLDERS.md](ai/PLACEHOLDERS.md) for the detailed audit.
+This is the working backlog, not a release schedule. Checkboxes describe unfinished work. The first seven sections are in priority order. Supporting work and technical debt follow them.
 
-Remove an item only after its full scope is implemented and validated. Split it into smaller items if only part is completed. Update README Current limits and ai/PLACEHOLDERS.md in the same change; intentional design choices do not belong in this checklist. Git history retains completed items.
+Keep unfinished parts when splitting a task. Remove completed work only after validation. When behavior changes, update [README Current limits](README.md#current-limits) and [the implementation audit](ai/PLACEHOLDERS.md) in the same change. Git history records completed work.
 
-## Strategic warfare
+## Development order
 
-- [ ] War is a local-conflict placeholder. There are no campaign armies, marching routes, formations, tactical orders, siege simulation or military logistics.
-- [ ] Defeating guards does not conquer a town. Ownership changes through diplomatic union, without occupation or a conquest campaign.
-- [ ] Foreign towns do not autonomously wage wars, mobilize troops or provide allied military assistance.
-- [ ] There is no naval combat or transport of armies by ship.
+1. [Governors and independent rulers](#1-governors-and-independent-rulers) — expand planning and review; correspondence deferred.
+2. [Local production and logistics](#2-local-production-and-logistics) — supply chains, specialty markets and recurring road trade.
+3. [People, professions and education](#3-people-professions-and-education) — careers and regional schools.
+4. [Diplomacy and political memory](#4-diplomacy-and-political-memory) — supply agreements and relations between independent states.
+5. [World history and state identity](#5-world-history-and-state-identity).
+6. [Legends, dynasties and culture](#6-legends-dynasties-and-culture).
+7. [Military campaigns](#7-military-campaigns) — deferred.
 
-## Defenders and resident training
+## 1. Governors and independent rulers
 
-- [ ] Training is an immediate assignment enabled by technology and access to a local/road-connected school, without lessons, experience, training time or individual proficiency.
-- [ ] Defenders periodically damage nearby wolves and hostile guards. They lack a complete attack animation, combat decision system and coordinated patrols; this is not an army simulation.
-- [ ] Casualties and captivity come from local encounters only. There is no campaign casualty simulation, prisoner transport/exchange or persistent injury model.
-- [ ] Ranged autonomous defenders are unavailable; resident ammunition logistics, ranged targeting and squad commands are not implemented. Directly controlled residents can use ranged weapons.
+Governors propose named crews and one new project per turn. Plans include stock targets, workshop orders, direct-road purchases and active-area building sites. Five independent permissions last up to 20 turns. The player can edit, discuss, reopen or bulk-approve plans. Reviews compare crew, expenses, sales and net stock movements. Governors, treasurers and marshals hold persistent offices. Independent objectives have a 16-turn review horizon.
 
-## Population and settlement management
+- [ ] Extend the municipal crew from aggregate yields to separate physical work sites and coordinated multi-project schedules. Negotiate custom supply terms.
+- [ ] Link each forecast deviation to specific deliveries, missed shifts and competing sales. Distinguish external events from an official's forecast errors.
+- [ ] Extend adviser preferences to personal political relationships and rival factions. Extend ruler objectives to competition for market share and alternative supply networks.
+- [ ] **Deferred: correspondence.** Replace the single pending letter per sender with prioritized correspondence. Explain withdrawn offers and keep urgent requests visible. Test refusals, ignored letters and simultaneous requests from one town.
 
-- [ ] There are no births, dismissal, household simulation, food upkeep, wages or happiness. Wanderers are generated at towns, without physically traveling there.
-- [ ] Resident search, comparison tools, bulk selection and group commands are absent. Selection controls one resident at a time; residents without work orders retain their last position.
-- [ ] Housing is a capacity upgrade, not a freely placed residential building. Town layouts do not grow new residential districts in response to population changes.
-- [ ] Wanderer history is bounded to 128 arrivals per campaign; declined/departed arrival recycling is not implemented.
+## 2. Local production and logistics
 
-## Resident work and production
+All eight regional crafts use staffed local workshops. Independent towns replenish their specialty up to two copies, including inbound supply. Governors and independent towns can buy inputs from independent neighbors on direct roads. Finished-goods distribution still needs separate orders.
 
-- [ ] Workshop production is a timed management abstraction: no worker attendance, physical material transport, individual productivity, automatic priorities or operating costs.
-- [ ] Resident orders remain local to explored home-town land, with terrain loaded independently of the camera. Mining other rare materials, underwater work, foreign workers, task priorities and specialized scholar/engineer output remain absent.
-- [ ] Connected workshop output returns directly to its source warehouse when complete, without travel time or a hauling actor.
-- [ ] Foreign towns have bounded abstract resource replenishment, not a full resident production simulation. There is no offline production catch-up.
+### Staffed production
 
-## Trade, rare resources and town economy
+- [ ] Add illness to attendance checks and display linked inbound, production and outbound stages for a remote request.
+- [ ] Trace a batch from reserved inputs through production, freight, exhibits and final allocation. Show who owns it and where it is without counting an allocation twice.
+- [ ] Extend finite artisan surveys and extraction to specialist geologists, sampling uncertainty, mapped seams, mines and refining chains. Relics still have no production chain.
+- [ ] Extend workshop operations to local runners, per-job running costs beyond building upkeep and specialized tasks for scholars and engineers.
+- [ ] Extend automatic work selection beyond equal-deadline priority ties. Support underwater jobs and cross-border hiring without silently replacing explicit targets.
 
-- [ ] Prices are fixed rules, not supply-and-demand calculations. NPCs share town markets rather than individual inventories and budgets.
-- [ ] Road freight carts have no assigned resident drivers, animal care, wear, traffic separation/loading queues, interception/combat or transport losses. They wait for required service terrain and blocked roads; there is no automatic road repair/rerouting. Specialist deliveries and timer shipments from older saves remain abstract; specialist delivery does not require a built road.
-- [ ] Rare specialist orders create commissioned goods without simulating their production inputs. Foreign basic-stock replenishment and regional surplus purchases are abstract; there is no autonomous foreign economy.
-- [ ] Closed money accounting prevents minting, not hoarding. There is no taxation, wage, maintenance or automatic redistribution policy guaranteeing liquidity for every town or preventing wealth concentration.
-- [ ] General trading covers resource goods, not a complete market for crafted weapons and clothing. Inter-town shipments carry goods, not equipment copies.
+### Moving people and goods
 
-## Diplomacy and relations between settlements
+- [ ] Automate the journey before individual resettlement and add group relocation. Show travel time, destination housing, supplies and vacancies. Recheck eligibility at the destination warehouse.
+- [ ] Link production and resupply requests to cart IDs. Show departure and estimated arrival, including waiting time.
+- [ ] Add safe rerouting, road repair and a recall or settlement policy for blocked chartered wagons. Test ownership changes during a diversion. Ordinary carts already support returns; blocked cargo and escrow are retained.
+- [ ] Support mixed loads, loading queues, traffic capacity, assigned drivers, animal care, wear, interception and losses. Track which shipment satisfied each request.
+- [ ] Add automatic equipment procurement, local collection and replenishment for residents, work kits and guards. Remote transfers must travel before they become available. Preserve atomic group allocation.
+- [ ] Validate a mine → smelter → workshop → buyer chain. Remove the artisan, close a bridge, save mid-delivery and reopen the route. Each finished piece must arrive once.
 
-- [ ] Foreign relations are largely initialized values; rulers do not negotiate or change alliances through an autonomous diplomacy simulation.
-- [ ] Treaties and surrender use immediate fixed terms, without counteroffers, treaty expiry or a negotiation process. Tribute covers local player-controlled towns; there is no autonomous foreign subjugation or state-level political integration.
-- [ ] Alliances do not establish shared defense, coordinated trade or joint policy. Unions transfer ownership without political integration.
-- [ ] Visitors are generated residents with an origin town, not travelers arriving along routes. Hostility changes local positioning rather than simulating refusal or diplomatic incidents.
+### Trade and town economies
 
-## City construction, walls and interiors
+- [ ] Extend stock and inbound-cargo pricing to expected consumption, route costs and individual merchant budgets and inventories.
+- [ ] Extend independent production beyond the local specialty to multi-stage chains and demand-based recipe selection.
+- [ ] Add maker marks, quality and physical galleries to regional goods. Keep exhibited copies unavailable for sale or shipment.
+- [ ] Extend the paid sawmill modifier to staffed, physically placed foreign workshops.
+- [ ] Trace sold output and consumed inputs to their producing facilities before reporting realized per-building profit. The two-period ledger currently provides activity, charges and a conditional mill estimate.
+- [ ] Extend direct foreign food and workshop purchases to general market matching and replace abstract regional exports where a physical buyer and route are known.
+- [ ] Add recurring caravan routes and trading companies with assigned carts, cargo limits, payment terms and explicit rules for missed deliveries.
+- [ ] Add markets for crafted weapons, clothing, tools and supplies. Account for quality, actual local copies and pending deliveries when deciding what to buy.
+- [ ] Extend building upkeep to structural decay and debt. Model wages and taxes as transfers between named accounts. Investigate long-term insolvency in towns cut off from trade.
+- [ ] Forecast demand from food consumption, work orders, physical planting and harvests, workshop inputs and outputs, accepted orders and cargo already in transit. Distinguish estimates from usable stock. Multiple towns may legitimately need the same goods.
+- [ ] Measure returns on starting capacity and idle buildings after the [auction and upkeep probe](ai/AUCTION_BENCH.md). Investigate missed bills on 100001, 100003 and 100004. Measure specialty profit and competition with road traffic enabled.
+- [ ] Compare cash tiers with asset-based eligibility and scaled lot sizes. Check margins including input costs, buyer liquidity (Academy on 814013), missed deliveries and persistent access by poor towns on long runs. Test other privileges and concurrent competing buyers against the matched baseline.
+- [ ] Expand independent imports beyond maintenance kits. Model overseas households beyond pooled wages and firm replacement after insolvency without passive cash refills.
+- [ ] Expand the single rotating tender, itemize miscellaneous account flows, negotiate credit schedules and support intercity lending beyond the two shipwright notes.
+- [ ] Extend northern express charters to physical dock connections, custom sea lanes, port-to-port delivery and persistent merchant fleets.
 
-- [ ] Residential houses are static scenery without walkable interiors or individual household functions. Activity buildings provide access gates; hall interiors are interface scenes, not navigable levels.
-- [ ] Walls fill a predefined ring with a fixed opening; there is no free placement, layout editor, movable/openable gate or dismantling interface.
-- [ ] There is no town founding, free residential/building placement or general building upgrade system. Territory expansion uses a fixed circular radius and automatically chosen safe activity-building sites; the hospital is a separate medical building, not a general upgrade framework.
-- [ ] Wall damage supports local encounters, without a complete siege/destruction and rebuilding simulation.
+## 3. People, professions and education
 
-## NPC behavior and services
+Workshop attendance, lessons, tutors, personal practice and qualification thresholds are active. Research needs a scholar on site. A joining town keeps its artisan, practice and reserved order.
 
-- [ ] Foreign movement wanders around a home point. There are no daily schedules, destination-based routines, inter-town travel or work animations tied to production.
-- [ ] Movement updates are proximity-limited; distant foreign NPCs do not receive a full behavior simulation.
-- [ ] Individual relationship memory, changing personal stories and reactions to ongoing world events are absent.
-- [ ] Residents generally expose town services rather than fully separate personal shops, teachers and service economies.
+- [ ] Extend personal proficiency to gatherers, builders, dedicated teachers, engineers, healers and guards. Replace immediate military and service training with attended lessons.
+- [ ] Add a career timeline joining employment, training, moves, injuries, captivity and deeds across changes of government.
+- [ ] Make proficiency affect workshop productivity as well as eligibility. Add shifts, staffing forecasts and replacement planning.
+- [ ] Connect research and state milestones to teaching and workshop achievements rather than generic activity counts.
+- [ ] Support evolving town expertise, competing discoveries and negotiated knowledge exchange. Extend the dependency tree to recipe inputs, workstations and qualifications.
+- [ ] Test replacement of a working artisan after death, dismissal or captivity, including a reload during the pause.
 
-## Quests and quest tracking
+## 4. Diplomacy and political memory
 
-- [ ] The template set is small: supplies, knowledge and a town-discovery survey. Branching chains, multi-stage story projects, commissioned-item objectives and a complete balanced campaign are absent.
-- [ ] Need calculations use local stock plus pending orders/shipments, without production forecasts, citizen consumption or sophisticated request scheduling. Different towns can legitimately request the same goods.
-- [ ] Accepted tasks have no failure/deadline consequences; abandonment is available, while automatic expiry currently affects only unaccepted deficit requests.
-- [ ] The board does not provide a complete objective waypoint/route system or advanced filtering. Task history is capped at 2048 records; archival/recycling is not implemented.
+Rulers initiate trade, relief, alliances and truces. Deliveries and defaults affect trust; repeated defaults can trigger war. A declined request is not a broken commitment.
 
-## Skills, research and technology exchange
+- [ ] Keep structured memory for each state pair and each ruler. Link aid, gifts, refusals, deals, broken promises, aggression and peace to the original events. Distinguish personal grudges from state policy after succession.
+- [ ] Extend contract memory to future prices, guarantees and willingness to cooperate. Compare otherwise identical neighbors with different histories.
+- [ ] Extend two-round price counters to quantities, deadlines, concessions and guarantees.
+- [ ] Extend timed truces to renewable agreements, breach terms, sanctions, embargoes, ultimatums and reparations. Show which routes, markets and obligations change.
+- [ ] Let independent states change alliances, coordinate trade, establish joint policy and request mutual defense. Model foreign tribute, subjugation, surrender and political integration after a union.
+- [ ] Turn cross-border visits and refusals into actual journeys and diplomatic incidents. Extend freight access rules to these journeys.
+- [ ] Give rivals campaign objectives and reactions to progress toward Charter and League. Test competing victories and continued play.
 
-- [ ] Skills are unlocked flags, without levels, experience or specialization progression. Several milestones are generic activity counters.
-- [ ] Research/lessons complete immediately; scholars, workshops and teachers do not supply research time or production.
-- [ ] Town technologies are defined by type, without evolving discoveries, research competition or dynamic knowledge exchange.
-- [ ] The dependency tree covers base skills, resident research, activity counters and town/project technologies. Automatic campaign guidance and a complete crafting-recipe dependency graph are absent.
-- [ ] Unlock pacing and the new production/economy/population loop have functional checks, not comprehensive long-play balance validation.
+## 5. World history and state identity
 
-## Crafting, equipment and character progression
+The chronicle retains recorded events and ownership snapshots. Search combines town, state, person and text filters. Discovery gates public town news.
 
-- [ ] Tools/vessels are mostly per-resident ownership flags, not separate world instances. Duplicate copies can be stored in warehouses but one resident carries at most one of each flagged tool/vessel.
-- [ ] Clothing is one full outfit, without independent garment/accessory slots. Equipment copies have no individual quality or instance properties.
-- [ ] Warehouse transfers lack filters, bulk equipment loadouts and a full logistics/automation interface; equipment cannot yet be shipped between towns through the shipment menu.
-- [ ] State traits provide fixed modifiers, without evolving specialization or trait-specific progression.
+- [ ] Generalize the commonwealth and town crowns to states with movable capitals, former names and multiple independent territories.
+- [ ] Derive ownership intervals from sovereignty events and audit both sides of transfers, treaties and battles.
+- [ ] Audit missing chronicle entries for population changes, education, construction, production milestones, shortages, deliveries and treasury transfers. Record each significant outcome once when it takes effect.
+- [ ] Extend the two-state, two-town, one-person event format to participant lists, typed results and multiple causes. Preserve links between jobs, cargo and payments after queues are pruned.
+- [ ] Index archive searches and add date ranges. Extend discovery checks to delayed news, private negotiations and military intelligence in history and model prompts.
+- [ ] Extend the long chronicle test from an ownership transfer to a playable siege followed by liberation.
 
-## Player combat and enemy behavior
+## 6. Legends, dynasties and culture
 
-- [ ] Melee damage uses range/cone checks at a fixed attack phase, not collision with the animated blade throughout its trajectory.
-- [ ] Enemies chase/attack/return locally, without wolf pack tactics or broader encounter coordination.
-- [ ] Weapon variety mostly changes numbers and a few attack categories, without a complete distinct move set per weapon.
-- [ ] There is no blocking, parrying, combo or stamina system, or complete injury/status-effect model.
-- [ ] Combat aboard vessels and underwater is unavailable.
+- [ ] Extend seeded founders, houses and traditions with former states, dynasties, explorers, inventors, commanders, wars and treaties. Reconcile them with the starting map and relationships.
+- [ ] Extend personal renown from crafting, discoveries, deliveries and combat to verified historical firsts and collective deeds.
+- [ ] Track family connections, succession, schools of thought and reputation across generations. Distinguish historical facts, local traditions and conflicting accounts.
+- [ ] Extend factual resident profiles and filtered life stories to multiple perspectives grounded in linked events, without exposing hidden information.
+- [ ] Extend town-hall dedications to ships, other buildings, towns and monuments. Link each dedication to the person and their deeds.
+- [ ] Develop regional identities, beliefs, customs and cultural exchange. Show how conquest, migration, trade and shared history affect them.
 
-## Survival, healing and respawning
+## 7. Military campaigns
 
-- [ ] Food is a healing/crafting resource; hunger, thirst, sleep and temperature are not simulated.
-- [ ] Campfires provide local healing rather than a complete camping system.
-- [ ] Medical treatment is immediate, without treatment queues, staffing, disease or persistent injuries. There is no recoverable corpse/recovery expedition or complete campaign defeat/recovery flow when no controllable residents remain.
+Deferred. Local guard companies, formation destinations, rations, personal ammunition, capture, ransom and persistent deaths already work.
 
-## Boats, ships and submarines
+- [ ] Connect marching companies to fire teams, group patrols and coordinated orders. Maintain formation during travel, not just at destination.
+- [ ] Add sustained supply lines, replacements, readiness and transport. Account for civilian labor lost to mobilization.
+- [ ] Let foreign rulers mobilize, invade, send allies, retreat and attempt recapture. Test a severed supply route.
+- [ ] Extend local guard and hall capture into prolonged sieges, rebuilding, occupation, garrisons, resistance, liberation and territorial victory conditions.
+- [ ] Add persistent injuries, prisoner transport, exchange and recovery beyond local encounters.
+- [ ] Add naval battles, embarkation, convoy protection, interception and amphibious landings after independent vessels and cargo holds.
+- [ ] Verify that mobilization and alliance intervention never create free troops, money, ammunition or cargo. Record both sides of combat.
 
-- [ ] Vessels are travel modes activated on water, not independent persistent craft with boarding, docking or storage at a world location.
-- [ ] There are no crews, passengers, cargo holds, fuel costs or a physical shipyard assembly process.
-- [ ] Movement uses speed multipliers, without inertia, buoyancy, wind, currents or steering physics.
-- [ ] Hull is tracked per resident, shared across their vessel modes, rather than per independent vessel instance.
+## Supporting systems and longer-term gaps
 
-## Underwater exploration and camera
+### Population, construction and public services
 
-- [ ] Diving switches between two flat layers; there is no continuous depth, elevation, ballast, pressure or three-dimensional navigation/camera.
-- [ ] The camera remains an isometric world view, rather than a separate depth-aware exploration system.
-- [ ] Sonar reveals a disk of water cells, without obstacle-aware sensing, target identification or an energy/noise model.
-- [ ] There are no walkable wreck interiors or a complete underwater ecosystem/encounter system.
-- [ ] Sonar cooldown is runtime state and does not survive reload.
+- [ ] Connect residents to homes and households. Model births, migration, housing demand and district growth. Manual house placement already works: a completed house adds four places and an extension adds two.
+- [ ] Make visitors travel from their origin rather than appear at the destination. Show expected arrivals and the effect of lost access, food or housing. Preserve declined, accepted, dismissed and dead identities correctly.
+- [ ] Extend morale beyond food to safety, housing, employment and living conditions. Define the consequences of prolonged deprivation and how towns recover.
+- [ ] Assign real builders to construction sites. Support founding and relocating towns, cancellation after payment with explicit recovery rules, building upgrades and additional residential expansion.
+- [ ] Allow wall layout editing, free segment placement and gate relocation. Preserve shared collision and sight rules, occupied-gate safety, repair costs and road access.
+- [ ] Add usable interiors and connect shops, schools, hospitals and workshops to individual providers, opening hours and queues.
+- [ ] Replace wandering with destination-based routines and work animations. Represent distant activity through bounded simulation; reconcile positions and assignments when a town becomes visible.
 
-## World generation, biomes and resources
+### Projects, progression and equipment
 
-- [ ] Lakes/coastline use predefined large-scale shapes with seeded variation, not general continent/biome generation.
-- [ ] Settlements occupy a finite seeded region around fixed landmarks. Distant exploration generates terrain, not an endlessly expanding settlement network.
-- [ ] Player roads/bridges are manually plotted complete routes, without maintenance, demolition, traffic capacity or territorial right-of-way negotiations. Local town paths remain generated scenery; inter-town roads are not generated automatically.
-- [ ] Wild harvested sites stay depleted. New planted sites use automatically selected town-edge locations and simple shared, nonblocking sprites; manual placement, fertility/seasons and renewable mineral extraction are absent. Growth-menu plots, including older saves, remain abstract management timers.
-- [ ] Animals wander/flee locally, without breeding, food chains or persistent population simulation.
-- [ ] Terrain is flat, without caves, elevation or physical geology. Weather, seasons and a day/night simulation are absent.
+- [ ] Expand supply, discovery, teaching and spare-item commissions into branching, multi-stage projects. Add objectives for more crafted goods and consequences for missed deadlines.
+- [ ] Add route guidance to explored delivery targets without revealing undiscovered survey sites. Offer travel-time sorting and clearer comparisons of monetary and nonmonetary rewards.
+- [ ] Separate completed task history from the live board. Prevent the 2,048-record limit from blocking new work without dropping escrow, pending contracts or permanent reward evidence.
+- [ ] Guide a new player from food gathering to the first staffed workshop, road shipment, foreign contract and either victory path. Explain which prerequisite is missing and where to meet it.
+- [ ] Replace tool and vessel ownership flags where separate copies need distinct locations or properties. Add item quality, garment and accessory slots without breaking counted inventory or consuming weapons on attack.
+- [ ] Develop state traits through campaign choices while keeping shared bonuses distinct from individual backgrounds and professional skills.
 
-## Collision geometry
+### Encounters, survival and recovery
 
-- [ ] Body contacts use local disc separation rather than a general rigid-body simulation. Vessels use radius footprints rather than a separate collision hull for each persistent craft.
+- [ ] Improve melee hit timing and weapon-specific moves. Evaluate blocking, parrying, stamina, combinations and status effects within the order-driven combat system.
+- [ ] Coordinate wolves and hostile groups beyond individual chase, attack and return behavior. Support encounters aboard ships and underwater.
+- [ ] Extend city food and personal healing with individual hunger, thirst, sleep, temperature, camp use and prolonged starvation consequences.
+- [ ] Add staffed medical services, treatment queues, illness, persistent wounds and recovery time. Define rescue expeditions and the defeat or succession flow when no controllable resident remains.
 
-## Map and exploration
+### Vessels and underwater exploration
 
-- [ ] Cartography uses scale-dependent cached raster detail and exploration cells, not an unlimited-resolution geographic model.
-- [ ] Political/economic layers show discovered towns and remembered deposits; complete regional borders, production forecasts and strategic orders await the deferred resident-command/navigation systems.
-- [ ] Road planning supports mouse or keyboard plotting, with at most 64 points and 128 roads. A route must be fully explored and paid for in one operation; controller plotting and detailed road editing are absent.
+- [ ] Turn the nine vessel profiles into independent craft with locations, boarding, docking, storage, shipyard assembly and per-hull damage instead of shared resident hull state.
+- [ ] Add crews, passengers, cargo holds, operating costs and long voyages. Support strategic diving, underwater work and camp placement orders where appropriate.
+- [ ] Improve steering, inertia, wind, currents and buoyancy. Use vessel-specific footprints while preserving local 2D collision geometry.
+- [ ] Investigate depth, ballast, pressure and camera presentation beyond the two current layers. Treat any change to the underlying geometry as a separate design decision.
+- [ ] Extend sonar beyond loaded contacts and straight unobstructed rays. Account for terrain availability, acoustic reach, energy and noise. Add wreck exploration and underwater encounters.
 
-## Graphics, animation and audio
+### Terrain, navigation and maps
 
-- [ ] Buildings have twelve facade/detail variants and fade when they occlude the player; interiors, more architectural styles and complete profession/interaction animation sets remain incomplete.
-- [ ] Water has animated ripples, foam and vessel wakes; physical waves, tides and changing shores are not simulated.
-- [ ] Audio provides three synthesized music loops and event/ambient effects with independent volume controls and distance/pan for nearby hits, wolves and fires; a larger soundtrack, a full ambient mixing system and smooth soundtrack crossfades are not implemented.
+- [ ] Extend seeded geography beyond predefined coast and lake shapes. Improve climate-specific resource placement, regional settlement distribution and exploration beyond the starting network.
+- [ ] Model soil fertility and mineral recovery. Replace abstract management-plot timers with staffed work while preserving exact harvesting and planting targets.
+- [ ] Extend town-level daily risks and seasonal yields to moving weather fronts, visible weather and a day/night cycle. Add persistent wildlife populations, breeding and predator-prey behavior. Explore caves and elevation without silently changing local collision rules.
+- [ ] Design multi-leg travel beyond local movement range. Combine existing road routes and bounded local connectors; surface blocked destinations, unexplored segments, transit rights and route changes.
+- [ ] Preserve safe road replacement and bridge occupancy checks while adding maintenance, traffic limits, negotiated rights of way and controller plotting. Distinguish local scenery from usable freight roads.
+- [ ] Stress-test off-camera work and freight beyond the service cache and event budget. Verify fair progress, no duplicate work and no time advance while required terrain is unavailable.
+- [ ] Improve crowded movement, local separation, narrow gates and vessel contacts. Keep collision checks consistent with movement previews and actual route execution.
+- [ ] Extend atlas detail across zoom levels. Show historical and current borders, supply routes, production forecasts, threatened roads and military movements subject to discovery and visibility.
 
-## Menus, controls and save management
+### Local model and NPC conversations
 
-- [ ] Gamepad support covers basic movement/actions and legacy directional menu navigation, without complete controller mappings/remapping/text entry. Screen-reader support and color customization are absent.
-- [ ] Campaign history retains the most recent 512 significant events. It does not reconstruct older events or provide a complete searchable campaign timeline.
+- [ ] Retrieve relevant personal, diplomatic and historical facts instead of relying on the last two chat exchanges. Keep the bounded conversation cache separate from the durable world record.
+- [ ] Extend Council's single recommendation to ranked alternatives with evidence, costs and risks. Recheck each option in C++ at approval time.
+- [ ] Schedule proactive advice and ruler requests through the existing asynchronous inference slot. Prioritize player interactions, deduplicate requests and reject stale replies after a turn, ownership change or reload.
+- [ ] Extend malformed and stale proposal tests to model outages, timeouts, fabricated terms in otherwise valid replies and contradictory advice. Check that direct diplomacy and turn resolution remain available.
+- [ ] Exercise repeated Council and NPC conversations in one long session with a local model. Improve text entry, glyph coverage, truncation and recovery from interrupted replies.
 
-## Persistence and content identity
+### Presentation, controls and accessibility
 
-- [ ] Living enemy health, position and attack state are transient; chunk regeneration/reload can reset a surviving enemy. Foreign NPC/animal movement and active projectiles are also transient.
-- [ ] Growing, deliveries and tribute use the persisted simulation clock; production uses a separate persisted active-world runtime clock. There is no calendar or offline progression; production does not run for closed worlds or after application shutdown.
-- [ ] Generated resident identities still rely on stable NPC indices. Migrations do not provide general remapping for future settlement/NPC generation or content identity changes.
+- [ ] Extend architectural variation, interiors, profession-specific animation and interaction feedback. Make occupied workshops, waiting workers and stalled cargo distinguishable at a glance.
+- [ ] Improve waves, tides and shoreline presentation. Expand the soundtrack and ambient mix while retaining independent volume controls and positional effects.
+- [ ] Exercise free-camera movement, exact-target mouse orders, large text and nested menu dismissal. Update old manual-control smoke workflows for strategy commands. Preserve keyboard focus, shortcut bindings and modal isolation.
+- [ ] Complete controller navigation, remapping, text entry and map plotting. Add screen-reader support, configurable colors and alternatives to color-only status indicators.
 
-## Local model integration
+### Persistence, balance and distribution
 
-- [ ] The model has no bounded gameplay role such as context-grounded quest narration or constrained negotiation. A successful benchmark does not establish such a mechanic.
-- [ ] Model measurements do not validate persistent NPC memory or model-driven world behavior; neither exists in normal gameplay.
+- [ ] Persist surviving enemies, active attacks, projectiles and relevant animal or NPC state across reload and chunk eviction. Compare interrupted battles with uninterrupted runs.
+- [ ] Protect durable person and content references from roster or content reordering. Validate new historical links, ownership records and pending transactions on save and load.
+- [ ] Extend the seeded 100-turn reload comparison beyond final nation state, event count, stocks, budgets and morale to blocked shipments, research, workforce bottlenecks and both victory routes. Report the first divergent turn.
+- [ ] Validate foreground input and audio on Apple Silicon when explicitly arranged. Measure sustained model use alongside play on macOS and Linux. Keep automated game checks hidden and isolated from real saves and desktop input.
+- [ ] Package relocatable Linux and macOS builds with assets and writable paths independent of the checkout. Complete macOS app signing and clean-machine installation checks.
+- [ ] Pin the model revision and checksums for models, fonts and other downloads. Verify cached files, reject incomplete downloads and test interrupted installation without touching saved worlds.
 
-## Release and distribution
+## Intentional constraints
 
-- [ ] macOS arm64 gameplay/window/audio validation remains manual; Windows support, macOS app packaging/signing and a complete distribution workflow are not established. The optional model server is not validated on macOS.
-- [ ] Linux and macOS arm64 source setup are available, but there is no standalone relocatable package: assets/content/default writable paths remain bound to the checkout at build time. System packages must be installed separately.
-- [ ] Downloads use HTTPS, curl success and a GGUF header check for the model, without pinned checksums or complete model validation. The model/font URLs track upstream main, and existing dependency files/source checkouts are reused rather than reverified against a lock manifest.
+These are not missing features.
 
-## Navigation and autonomous movement (deferred)
-
-- [ ] Unrestricted distant destinations, autonomous road discovery and armies remain deferred pending broader owned/foreign resident and profession command systems. Worker orders stay local; freight follows existing explicit roads, with service terrain loaded independently of the camera.
-- [ ] Collision-aware local connectors use bounded loaded-terrain searches. Freight selects a deterministic existing-road graph route, without general off-road or hierarchical world routing.
-- [ ] There is no hierarchical routing or automatic handling of distant blocked destinations.
-- [ ] Off-camera work/freight use a bounded cache of 512 service chunks and at most 256 queued events per simulation step. Excess demand can delay work; missing terrain causes preparation waits without free catch-up output. Work and freight pause in menus and closed worlds; offline progression is absent.
+- Planning is untimed. Only explicit turns advance simulation: 300 steps of 0.1 game seconds. No offline catch-up or progress from time spent in menus.
+- The visitor registry intentionally holds up to **128 visitor identities**. This is not a global population cap or a town's housing limit. Do not recycle accepted identities, including dead residents.
+- Current worlds use atomic schema-20 saves only. Reject obsolete formats without migration, backups or silent resets. Preserve stable content IDs and persistent dead or dismissed identities.
+- Local collision stays in 2D. Keep authoritative changes on the main thread, generation on the existing worker and distant simulation bounded. Broader simulation changes need an explicit design decision.
+- The engine owns outcomes and the closed money ledger. Model text is optional, fallible and non-authoritative. The full chronicle must not depend on retaining every prompt or chat message.
+- Ship English game content for macOS and Linux. Default to windowed mode.

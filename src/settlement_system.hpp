@@ -1,6 +1,7 @@
 #ifndef FOREST_FRONTIER_SRC_SETTLEMENT_SYSTEM_HPP_
 #define FOREST_FRONTIER_SRC_SETTLEMENT_SYSTEM_HPP_
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -8,6 +9,10 @@
 
 namespace frontier {
 inline constexpr double kMaxCraftCooldown = 7200;
+inline constexpr int kTownGuards = 2;
+uint64_t TownGuardId(int city, int guard, uint64_t seed);
+int RemainingTownGuards(const Save& save, int city);
+Action CaptureTown(Save& save, int city);
 struct FacilityDef {
   std::string id;
   std::string name;
@@ -18,6 +23,7 @@ struct FacilityDef {
 const std::vector<FacilityDef>& FacilityTypes();
 void InitializeTowns(Save& save);
 float CityRadius(const Save& save, int city);
+int SurfaceCityAt(const Save& save, Vec point);
 int CityAt(const Save& save, Vec point);
 bool ResidentActive(const Save& save, int npc);
 int ActiveResidents(const Save& save);
@@ -39,8 +45,11 @@ struct RoadQuote {
   int bridge_tiles{};
 };
 RoadQuote QuoteRoad(const Save& save, int from, int to,
-                    const std::vector<Vec>& points);
+                    const std::vector<Vec>& points, int replacing = -1);
+Action ReplaceRoad(Save& save, size_t index, const std::vector<Vec>& points);
 Action BuildRoad(Save& save, int from, int to, const std::vector<Vec>& points);
+Action RemoveRoad(Save& save, size_t index);
+Action RemoveWall(Save& save, size_t index);
 Action LoseResident(Save& save, int npc, bool captured, int captor = -1);
 Action RansomResident(Save& save, int npc);
 void DestroyPlayerWeapon(Save& save);

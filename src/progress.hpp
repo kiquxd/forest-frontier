@@ -6,8 +6,10 @@
 #include "summary.hpp"
 namespace frontier {
 void RememberResources(Save& save);
-void RecordHistory(Save& save, const std::string& kind,
-                   const std::string& description, int city = -1);
+uint64_t RecordHistory(Save& save, const std::string& kind,
+                       const std::string& description, int city = -1,
+                       int person = -1, int other_state = -1,
+                       uint64_t cause = 0, int amount = 0, int other_city = -1);
 Action UnlockProgress(Save& save, const std::string& id);
 struct TownReport {
   int city{};

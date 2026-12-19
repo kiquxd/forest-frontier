@@ -16,7 +16,7 @@ struct Settings {
   int height{900};
   int fps{60};
   int port{8080};
-  float zoom{1.15f};
+  float zoom{.8f};
   bool fullscreen{};
   bool debug{true};
   float text_scale{1.f};

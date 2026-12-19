@@ -8,7 +8,10 @@
 #include <stdexcept>
 #include <utility>
 
+#include "adventure.hpp"
+#include "gameplay.hpp"
 #include "json.hpp"
+#include "settlement_system.hpp"
 namespace frontier {
 const std::vector<VesselDef>& Vessels() {
   static const std::vector<VesselDef> definitions = [] {
@@ -71,5 +74,86 @@ bool OwnsVessel(const Save& save, int number) {
     return save.inventory.submarine;
   }
   return save.vessels.contains(Vessel(number).id);
+}
+bool OwnsVessel(const Citizen& resident, int number) {
+  if (number < 1 || number > 9) {
+    return false;
+  }
+  if (number <= 3) {
+    return number == 1   ? resident.cargo.boat
+           : number == 2 ? resident.cargo.ship
+                         : resident.cargo.submarine;
+  }
+  return resident.vessels.contains(Vessel(number).id);
+}
+bool OpenWater(const Save& save, Vec position) {
+  const auto terrain = TerrainAt(position, save.seed);
+  return (terrain == Terrain::kShallow || terrain == Terrain::kDeep) &&
+         !BridgeAt(save, position);
+}
+std::string VesselRequirement(const Save& save, const Citizen& resident,
+                              int number) {
+  if (!OwnsVessel(resident, number)) {
+    return "Issue this vessel to the resident from the warehouse";
+  }
+  const auto& vessel = Vessel(number);
+  const auto product = number <= 3 ? vessel.id : "vessel:" + vessel.id;
+  for (const auto& recipe : Recipes()) {
+    if (recipe.result != product) {
+      continue;
+    }
+    const auto skill = RecipeSkill(recipe);
+    if (!HasSkill(save, skill) ||
+        !MissingSkillPrerequisites(save, skill).empty()) {
+      return "Learn the full " + SkillName(skill) + " branch";
+    }
+    if (!ResearchBranchKnown(save, recipe.technology) ||
+        (vessel.prestige >= 6 && !ResearchBranchKnown(save, "shipbuilding")) ||
+        (number == 9 && !ResearchBranchKnown(save, "navigation_school"))) {
+      return "Complete the vessel's technology branch";
+    }
+    return {};
+  }
+  return "Missing vessel design";
+}
+bool ClearCourse(const World& world, const Save& save, Vec from, Vec to,
+                 int number) {
+  const float distance = Length(to - from);
+  if (!std::isfinite(distance) || distance > 900 || distance < 1 ||
+      !world.ActiveAt(from) || !world.ActiveAt(to)) {
+    return false;
+  }
+  const bool launch = !OpenWater(save, from);
+  const bool landing = !OpenWater(save, to);
+  if (launch && landing) {
+    return false;
+  }
+  const float radius = std::clamp(Vessel(number).width * .6f, 12.f, 25.f);
+  const int steps = static_cast<int>(std::ceil(distance / 5));
+  bool wet = false, beached = false;
+  for (int i = 0; i <= steps; ++i) {
+    const float t = static_cast<float>(i) / steps;
+    const Vec point = from + (to - from) * t;
+    if (!world.ActiveAt(point) || BridgeAt(save, point) ||
+        !world.Clear(point, save, radius, true, true)) {
+      return false;
+    }
+    if (OpenWater(save, point)) {
+      if (beached) {
+        return false;
+      }
+      wet = true;
+    } else if (!wet) {
+      if (!launch || distance * t > 96) {
+        return false;
+      }
+    } else {
+      if (!landing || distance * (1 - t) > 96) {
+        return false;
+      }
+      beached = true;
+    }
+  }
+  return wet && (!landing || world.Clear(to, save, 12, false, true));
 }
 }  // namespace frontier

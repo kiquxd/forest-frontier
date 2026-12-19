@@ -23,6 +23,7 @@ class WorkScheduler {
   };
   void Tick(World& world, Save& save, float dt,
             size_t budget = kMaxEventsPerStep);
+  bool Prepare(World& world, Save& save);
   const Stats& LastStep() const {
     return stats_;
   }
@@ -41,11 +42,13 @@ class WorkScheduler {
     double queued{-1};
     uint64_t ticket{};
     bool seen{};
+    int priority{1};
   };
   struct Event {
     double due;
     Key key;
     uint64_t ticket;
+    int priority{1};
     bool operator<(const Event& other) const;
   };
   void Queue(const Key& key, State& state, double due);

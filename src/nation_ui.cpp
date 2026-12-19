@@ -1,20 +1,32 @@
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
+#include <ctime>
 #include <functional>
+#include <iomanip>
 #include <map>
 #include <set>
 #include <sstream>
 #include <string>
 #include <vector>
 
+#include "careers.hpp"
+#include "conditions.hpp"
+#include "construction.hpp"
+#include "council.hpp"
+#include "exchange.hpp"
 #include "freight.hpp"
 #include "input.hpp"
+#include "management_actions.hpp"
 #include "nation.hpp"
+#include "politics.hpp"
 #include "progress.hpp"
 #include "render.hpp"
 #include "resident_orders.hpp"
+#include "search.hpp"
 #include "settlement_system.hpp"
+#include "state_queries.hpp"
 #include "summary.hpp"
 
 namespace frontier {
@@ -32,16 +44,384 @@ struct NationRow {
   std::vector<ProductionRequirement> requirements{};
   double progress{-1};
   std::string id{};
+  int detail_lines{1};
+  int material{-1};
+  bool headline{};
+  bool offer{};
 };
-std::string Duration(double seconds) {
-  int total = static_cast<int>(std::ceil(std::max(0.0, seconds)));
-  if (total >= 3600) {
-    return std::to_string(total / 3600) + "h " +
-           std::to_string(total % 3600 / 60) + "m";
+std::string ProjectSummary(const Save& save, const CivicOrder& order) {
+  if (order.supplier >= 0) {
+    return "Charter " + std::to_string(order.quantity) + " " +
+           GoodName(order.good) + " from " +
+           Settlements()[order.supplier].name + " · " +
+           std::to_string(order.price) +
+           " state coins in escrow until arrival.";
   }
-  return total >= 60 ? std::to_string(total / 60) + "m " +
-                           std::to_string(total % 60) + "s"
-                     : std::to_string(total) + "s";
+  if (!order.building.empty()) {
+    const auto& def = *BuildingPlan(order.building);
+    return def.name + " at " + std::to_string(std::lround(order.x)) + ", " +
+           std::to_string(std::lround(order.y)) + " · " +
+           std::to_string(def.wood) + " wood, " + std::to_string(def.stone) +
+           " stone, " + std::to_string(order.price) + " state coins · " +
+           std::to_string(BuildTurns(order.building)) + " turns.";
+  }
+  for (const auto& recipe : Recipes()) {
+    if (order.recipe != recipe.id) {
+      continue;
+    }
+    std::string text = ResidentName(save, order.artisan) + " · queue 1 × " +
+                       recipe.name + " at #" + std::to_string(order.facility);
+    for (int g = 0; g < kGoodTypes; ++g) {
+      if (recipe.cost[g]) {
+        text += " · " + std::to_string(recipe.cost[g]) + " " + GoodName(g);
+      }
+    }
+    return text + " · " + std::to_string(order.price) + " state coins.";
+  }
+  return "No new project. Set a stock target, choose a staffed recipe or "
+         "inspect a building site.";
+}
+void CivicRows(World& world, Save& save, Ui& ui, int city,
+               std::vector<NationRow>& rows) {
+  const auto& office = save.cabinets[city];
+  auto rules = office.rules;
+  const auto prefix = "town-plan:" + std::to_string(city) + ":";
+  auto change = [&save, &ui, city](const Directives& next) {
+    ui.gov_status = SetDirectives(save, city, next).message;
+  };
+  const auto* leader = GetCitizen(save, office.governor);
+  if (!office.report.empty()) {
+    rows.push_back(
+        {"Last review · stock changes are net", office.report, "book"});
+    rows.back().detail_lines = 6;
+  }
+  const int good = ui.civic_good;
+  rows.push_back({std::string("Stock target · ") + GoodName(good) + " · " +
+                      std::to_string(rules.targets[good]),
+                  "Warehouse " + std::to_string(save.stocks[city][good]) +
+                      " · Protect from municipal use and exports. Buy "
+                      "shortages by road when permitted.",
+                  "good_" + std::to_string(good), "Material",
+                  [&ui] { ui.civic_good = (ui.civic_good + 1) % kGoodTypes; },
+                  "+5 / reset",
+                  [change, rules, good]() mutable {
+                    rules.targets[good] = (rules.targets[good] + 5) % 105;
+                    change(rules);
+                  }});
+  rows.back().id = prefix + "target";
+  std::string item = "Regional specialty";
+  for (const auto& recipe : Recipes()) {
+    if (recipe.id == rules.recipe) {
+      item = recipe.name;
+    }
+  }
+  rows.push_back(
+      {"Workshop · " + item + " · target " +
+           std::to_string(rules.product_target),
+       "One new job per turn up to the target, including queued pieces. Zero "
+       "pauses orders. Recipe cycles through currently available jobs.",
+       "book", "Recipe",
+       [&save, &ui, city, change, rules]() mutable {
+         bool next = rules.recipe.empty();
+         for (int i = 0; i < static_cast<int>(Recipes().size()); ++i) {
+           const auto& r = Recipes()[i];
+           if (next && CheckProduction(save, i, city).missing.empty()) {
+             rules.recipe = r.id;
+             change(rules);
+             return;
+           }
+           if (r.id == rules.recipe) {
+             next = true;
+           }
+         }
+         if (rules.recipe.empty()) {
+           ui.gov_status = "No qualified and supplied workshop available";
+           return;
+         }
+         rules.recipe.clear();
+         change(rules);
+       },
+       "+1 / reset",
+       [change, rules]() mutable {
+         rules.product_target = (rules.product_target + 1) % 9;
+         change(rules);
+       }});
+  rows.back().id = prefix + "recipe";
+  rows.push_back(
+      {std::string("Purchases · ") +
+           (rules.purchases ? "permitted" : "blocked"),
+       "One project per turn: selected site first, then an affordable "
+       "shipment, then production. All share the spending ceiling.",
+       "coins", rules.purchases ? "Block" : "Permit",
+       [change, rules]() mutable {
+         rules.purchases = !rules.purchases;
+         change(rules);
+       }});
+  rows.back().id = prefix + "buys";
+  static constexpr std::array kKinds{"extension", "house",    "workbench",
+                                     "forge",     "school",   "tailor",
+                                     "alchemy",   "shipyard", "hospital"};
+  const std::string kind = kKinds[ui.civic_building];
+  rows.push_back(
+      {"Proposed site · " + kind,
+       rules.building.empty()
+           ? "Find a clear explored site in the active town. Review before "
+             "approval."
+           : "Reserved in plan: " + rules.building + " · " +
+                 std::to_string(std::lround(rules.x)) + ", " +
+                 std::to_string(std::lround(rules.y)) +
+                 ". Rechecked before payment.",
+       "town", "Building",
+       [&ui] { ui.civic_building = (ui.civic_building + 1) % kKinds.size(); },
+       rules.building.empty() ? "Find site" : "Remove",
+       [&world, &save, &ui, change, rules, city, kind]() mutable {
+         if (!rules.building.empty()) {
+           rules.building.clear();
+           rules.building_allowed = false;
+           change(rules);
+           return;
+         }
+         ui.gov_status = ProposeSite(world, save, city, kind).message;
+       }});
+  rows.back().id = prefix + "site";
+  rows.push_back(
+      {"Housing · " +
+           std::to_string(save.housing[city] - CityPopulation(save, city)) +
+           " spare places",
+       "With one or fewer spare beds, propose an extension or a house on "
+       "active explored land at turn review.",
+       "town", rules.expand_housing ? "Stop plans" : "Plan homes",
+       [change, rules]() mutable {
+         rules.expand_housing = !rules.expand_housing;
+         change(rules);
+       }});
+  rows.back().id = prefix + "housing";
+  static constexpr std::array kScopes{"Labor", "Sales", "Workshop", "Supply",
+                                      "Building"};
+  const int scope = ui.civic_authority;
+  const auto left = std::max<int64_t>(0, rules.until[scope] - save.turn);
+  rows.push_back(
+      {std::string("Delegate · ") + kScopes[scope] +
+           (left ? " · " + std::to_string(left) + " turns" : " · manual"),
+       std::string(Delegated(save, city) ? "Covered. " : "Review required. ") +
+           "Labor and each proposed action need permission. Shortages and "
+           "uncovered actions return to you.",
+       "book", "Action",
+       [&ui] {
+         ui.civic_authority = (ui.civic_authority + 1) % kScopes.size();
+       },
+       left ? "Revoke" : "20 turns",
+       [&save, change, rules, scope, left]() mutable {
+         rules.until[scope] = left ? 0 : save.turn + 20;
+         change(rules);
+       }});
+  rows.back().id = prefix + "delegate";
+  for (int role = 0; role < 3; ++role) {
+    const int id = role == 2 ? office.governor : office.advisers[role].npc;
+    const auto since =
+        role == 2 ? office.appointed : office.advisers[role].since;
+    const std::string title = role == 0   ? "Treasurer"
+                              : role == 1 ? "Marshal"
+                                          : "Governor";
+    rows.push_back(
+        {title + " · " +
+             (id < 0 ? "Vacant"
+                     : ResidentName(save, id) + " · since " +
+                           std::to_string(since)),
+         role == 2
+             ? "Reputation " + std::to_string(leader ? leader->reputation : 0) +
+                   " · Appoint the selected resident. Replacement revokes "
+                   "delegation."
+             : AdviserOpinion(save, city, role),
+         "person", "Appoint",
+         [&save, &ui, city, role] {
+           ui.gov_status =
+               StaffOffice(save, city, role, save.controlled_npc).message;
+         },
+         "Dismiss",
+         [&save, &ui, city, role] {
+           ui.gov_status = StaffOffice(save, city, role, -1).message;
+         }});
+    rows.back().id = prefix + "seat:" + std::to_string(role);
+  }
+}
+void CouncilRows(Save& save, Ui& ui, int city, std::vector<NationRow>& rows) {
+  auto& c = ui.council;
+  const bool owned = OwnsCity(save, city);
+  const std::string prefix = "council:" + std::to_string(city) + ":";
+  if (ui.council_pending) {
+    rows.push_back({"In session · " + Settlements()[c.city].name,
+                    "Waiting for a proposal. No orders have been issued.",
+                    "town"});
+    return;
+  }
+  if (c.city == city && !c.choice.empty()) {
+    const auto selected = std::find_if(
+        c.options.begin(), c.options.end(),
+        [&](const auto& option) { return option.key == c.choice; });
+    if (selected == c.options.end()) {
+      return;
+    }
+    const bool wait = c.choice == "wait";
+    const bool ruler = c.role == CouncilRole::kRuler;
+    std::string title = c.role == CouncilRole::kGovernor    ? "Governor"
+                        : c.role == CouncilRole::kTreasurer ? "Treasurer"
+                        : c.role == CouncilRole::kMarshal   ? "Marshal"
+                        : wait                              ? "Ruler declines"
+                        : c.request == c.choice             ? "Ruler agrees"
+                                                            : "Counteroffer";
+    if (ruler && c.request == "initiative") {
+      title = wait ? "Ruler declines" : "Ruler's offer";
+    } else if (ruler) {
+      title += " · You proposed: " + c.request;
+    }
+    rows.push_back({title, c.reason, "person"});
+    rows.back().detail_lines = 4;
+    const bool expired = c.turn != save.turn;
+    rows.push_back({expired ? "Expired proposal" : "Actual terms",
+                    selected->terms, "town"});
+    auto& decision = rows.back();
+    decision.detail_lines = 4;
+    decision.id = prefix + "decision:" + c.choice;
+    if (wait || expired) {
+      decision.first = "Dismiss";
+      decision.primary = [&] {
+        ui.council = {};
+        ui.gov_page = 0;
+        ui.gov_status.clear();
+      };
+    } else {
+      decision.first = c.choice == "war" ? "Declare war" : "Approve";
+      decision.primary = [&] {
+        ui.gov_status = ApproveAdvice(save, ui.council).message;
+        ui.council = {};
+        ui.gov_page = 0;
+      };
+      decision.second = "Reject";
+      decision.secondary = [&] {
+        ui.council = {};
+        ui.gov_page = 0;
+        ui.gov_status = "Proposal rejected.";
+      };
+    }
+    return;
+  }
+  if (!ui.chat_enabled || ui.model_busy) {
+    rows.push_back(
+        {"Council",
+         ui.model_busy
+             ? "Another conversation is in progress."
+             : "Start with a local model for advice and negotiations.",
+         "town"});
+    return;
+  }
+  auto ask = [&, city](CouncilRole role) {
+    ui.council = Convene(save, city, role);
+    ui.gov_page = 0;
+    ui.council_send = ui.council.city >= 0;
+  };
+  if (owned) {
+    rows.push_back({"Town council",
+                    "The governor favors local needs. The treasurer favors "
+                    "state income. Review their advice before acting.",
+                    "town", "Governor", [ask] { ask(CouncilRole::kGovernor); },
+                    "Treasurer", [ask] { ask(CouncilRole::kTreasurer); }});
+  } else if (c.city == city && c.role == CouncilRole::kRuler &&
+             c.request.empty()) {
+    rows.push_back({"Negotiations",
+                    "The ruler can agree, refuse or counter. Only your "
+                    "approval executes the final terms.",
+                    "town", "Hear offer",
+                    [&, city] {
+                      ui.council = Convene(save, city, CouncilRole::kRuler);
+                      ui.council.request = "initiative";
+                      ui.council_send = ui.council.city >= 0;
+                      ui.gov_page = 0;
+                    },
+                    "Back",
+                    [&] {
+                      ui.council = {};
+                      ui.gov_page = 0;
+                    }});
+    rows.back().detail_lines = 3;
+    rows.back().id = prefix + "initiative";
+    for (const auto& option : c.options) {
+      if (option.key == "wait") {
+        continue;
+      }
+      rows.push_back({"Offer · " + option.key, option.terms, "book", "Propose",
+                      [&, key = option.key, city] {
+                        auto current = Convene(save, city, CouncilRole::kRuler);
+                        if (current.options != ui.council.options ||
+                            current.facts != ui.council.facts) {
+                          ui.council = {};
+                          ui.gov_status =
+                              "Terms changed. Open negotiations again.";
+                        } else {
+                          ui.council.request = key;
+                          ui.council_send = true;
+                        }
+                        ui.gov_page = 0;
+                      }});
+      rows.back().id = prefix + "offer:" + option.key;
+      rows.back().detail_lines = 3;
+    }
+    if (c.options.size() == 1) {
+      rows.push_back(
+          {"No offers available",
+           "Check Diplomacy, treasury, trust and open trade orders."});
+    }
+    return;
+  } else {
+    rows.push_back({"Foreign affairs",
+                    "Ask the marshal about war and peace, or propose a deal "
+                    "directly to the ruler.",
+                    "town", "Marshal", [ask] { ask(CouncilRole::kMarshal); },
+                    "Negotiate",
+                    [&, city] {
+                      ui.council = Convene(save, city, CouncilRole::kRuler);
+                      ui.gov_page = 0;
+                    }});
+  }
+  rows.back().id = prefix + (owned ? "local" : "foreign");
+  rows.back().detail_lines = 3;
+}
+std::string Duration(double seconds) {
+  const int turns =
+      static_cast<int>(std::ceil(std::max(0.0, seconds - 1e-6) / 30));
+  return std::to_string(turns) + (turns == 1 ? " turn" : " turns");
+}
+
+std::string ProductIcon(const std::string& product) {
+  if (product.starts_with("outfit:")) {
+    return "outfit_" + product.substr(7);
+  }
+  for (const auto& recipe : Recipes()) {
+    if (recipe.result == product) {
+      return RecipeIcon(recipe);
+    }
+  }
+  return "book";
+}
+NationRow WorkshopReport(const Save& save, const LocalCraft& craft) {
+  const auto& item = *craft.recipe;
+  std::string detail =
+      craft.status + " · Stock " + std::to_string(craft.stock) + "/2";
+  if (craft.artisan) {
+    detail += " · " + ResidentName(save, craft.artisan->npc) + " · " +
+              Profession(item.workshop) + " " +
+              std::to_string(Proficiency(*craft.artisan, item.workshop));
+  }
+  NationRow row{item.name + " · " + RarityName(RecipeRarity(item)), detail,
+                RecipeIcon(item)};
+  if (craft.job) {
+    const auto progress = GetProductionProgress(save, *craft.job);
+    row.detail += " · " + Duration(progress.remaining) + " left";
+    row.progress = progress.fraction;
+  }
+  row.detail_lines = 3;
+  row.id = "independent:" + item.id;
+  return row;
 }
 std::string ProductName(const std::string& product) {
   if (product.starts_with("weapon:")) {
@@ -57,33 +437,518 @@ std::string ProductName(const std::string& product) {
   }
   return product;
 }
+constexpr Color kGold{238, 193, 113, 255};
+constexpr Color kParchment{246, 234, 203, 255};
+constexpr Color kMist{168, 192, 185, 255};
+constexpr Color kNight{12, 29, 34, 255};
+constexpr Color kFiligree{163, 132, 81, 255};
+
+void StateFrame(Rectangle box) {
+  const auto [x, y, width, h] = box;
+  DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), {4, 12, 16, 192});
+  DrawRectangleRec({x - 6, y - 5, width + 12, h + 15}, {5, 12, 17, 210});
+  DrawRectangleGradientV(x, y, width, h, {27, 52, 54, 255}, kNight);
+  DrawRectangleLinesEx({x - 1, y - 1, width + 2, h + 2}, 2, kFiligree);
+  DrawRectangleLinesEx({x + 5, y + 5, width - 10, h - 10}, 1,
+                       {178, 154, 100, 92});
+}
+void StateRule(float start, float end, float top) {
+  DrawLineEx({start, top}, {end, top}, 1, {190, 157, 98, 126});
+  DrawPoly({start, top}, 4, 3, 0, kGold);
+  DrawPoly({end, top}, 4, 3, 0, kGold);
+}
+
+enum class Skyline { kCastle, kMill, kHarbor, kNightWatch };
+
+// Draw in a fixed illustration space so the skyline scales with the panel.
+void CouncilSkyline(Rectangle area, bool foreign, double time,
+                    Skyline scene = Skyline::kCastle) {
+  BeginScissorMode(area.x, area.y, area.width, area.height);
+  const float scale = area.width / 320;
+  auto point = [&](float x, float y) {
+    return Vector2{area.x + x * scale, area.y + y * area.height / 440};
+  };
+  auto block = [&](float x, float y, float width, float height, Color ink) {
+    const auto p = point(x, y);
+    DrawRectangleRec({p.x, p.y, width * scale, height * area.height / 440},
+                     ink);
+  };
+  const bool night = scene == Skyline::kNightWatch;
+  const bool harbor = scene == Skyline::kHarbor;
+  DrawRectangleGradientV(area.x, area.y, area.width + 1, area.height * .56f,
+                         night     ? Color{14, 23, 56, 255}
+                         : foreign ? Color{56, 57, 88, 255}
+                                   : Color{31, 77, 85, 255},
+                         night     ? Color{101, 124, 165, 255}
+                         : foreign ? Color{233, 143, 108, 255}
+                         : harbor  ? Color{159, 212, 190, 255}
+                                   : Color{250, 186, 109, 255});
+  const auto sun = point(208, 132);
+  for (int i = 6; i > 0; --i) {
+    DrawCircleV(sun, (43 + 10 * i) * scale, {255, 218, 148, 13});
+  }
+  DrawCircleV(sun, 43 * scale,
+              night ? Color{220, 231, 236, 255} : Color{255, 226, 158, 255});
+  if (night) {
+    for (int i = 1; i <= 53; ++i) {
+      DrawPoly(point(i * 157 % 321, i * i * 47 % 156), 4, scale * (1 + i % 3),
+               0, kParchment);
+    }
+  } else {
+    for (int i = 0; i < 18; ++i) {
+      block((i * 97) % 320, 48 + i * 8, 24 + (i * 29) % 80, 1 + i % 3,
+            {255, 224, 166, 63});
+    }
+    for (int i = 0; i < 5; ++i) {
+      const int x = 52 + i * 14, y = 114 - i * 7 + (i % 2) * 14;
+      DrawLineEx(point(x - 5, y - 2), point(x, y + 1), 1.6f, kNight);
+      DrawLineEx(point(x, y + 1), point(x + 5, y - 3), 1.6f, kNight);
+    }
+  }
+  const std::array<Color, 3> ridges{
+      {{119, 121, 112, 255}, {69, 98, 98, 255}, {37, 73, 78, 255}}};
+  for (int layer = 0; layer < 3; ++layer) {
+    for (int i = 0; i < 9; ++i) {
+      const float x = i * 52 - 48,
+                  y = 136 + layer * 42 + (i * 71 + layer * 29) % 65;
+      DrawTriangle(point(x, y), point(x - 146, 343), point(x + 167, 343),
+                   ridges[layer]);
+      DrawTriangle(point(x, y), point(x + 21, y + 60), point(x + 54, y + 57),
+                   {255, 218, 153, 42});
+    }
+  }
+  const Color stone{30, 56, 66, 255}, roof{20, 41, 50, 255};
+  auto turret = [&](float x, float y, float r) {
+    block(x - r, y, r * 2, 315 - y, stone);
+    block(x, y, r, 315 - y, {72, 83, 79, 255});
+    block(x - r - 2, y, r * 2 + 4, 6, roof);
+    DrawTriangle(point(x, y - r * 2), point(x - r - 5, y), point(x + r + 5, y),
+                 roof);
+    DrawTriangle(point(x, y - r * 2), point(x + 3, y), point(x + r + 5, y),
+                 {123, 72, 54, 255});
+    for (int i = 0; i < 3; ++i) {
+      block(x - r * .55f + i * r * .5f, y + 14, 3, 9, i == 1 ? roof : kGold);
+      block(x - r * .55f + i * r * .5f, y + 34, 3, 8, i == 1 ? kGold : roof);
+    }
+  };
+  const float wave = std::sin(time * 2) * 3;
+  if (harbor) {
+    block(0, 227, 320, 124, {38, 90, 98, 255});
+    for (int i = 0; i < 36; ++i) {
+      block((i * 97) % 320 + wave, 231 + i * 3, 11 + i % 6 * 5, 2,
+            {164, 212, 195, 131});
+    }
+    block(139, 67, 5, 193, roof);
+    block(85, 125, 4, 137, roof);
+    DrawTriangle(point(143, 67), point(143, 90), point(190, 77 + wave),
+                 {180, 64, 46, 255});
+    DrawTriangle(point(149, 100), point(149, 224), point(211, 224), kParchment);
+    DrawTriangle(point(134, 94), point(92, 215), point(134, 225), kGold);
+    DrawTriangle(point(80, 144), point(45, 221), point(80, 215), kParchment);
+    DrawLineEx(point(141, 86), point(236, 227), 1, roof);
+    DrawLineEx(point(146, 245), point(248, 216), 3, roof);
+    DrawTriangle(point(47, 228), point(84, 276), point(247, 223), roof);
+    DrawTriangle(point(84, 276), point(193, 276), point(247, 223), roof);
+    for (int i = 0; i < 7; ++i) {
+      block(90 + i * 17, 241, 7, 6, kGold);
+    }
+  } else {
+    if (scene == Skyline::kMill) {
+      block(109, 171, 56, 122, {185, 136, 92, 255});
+      block(109, 171, 24, 122, {99, 71, 57, 255});
+      DrawTriangle(point(136, 119), point(94, 177), point(179, 177), roof);
+      block(138, 208, 10, 19, roof);
+      const auto hub = point(136, 153);
+      for (int i = 0; i < 4; ++i) {
+        const float angle = time * .36 + i * PI / 2;
+        auto blade = [&](float r, float offset) {
+          return Vector2{
+              hub.x + scale * (r * std::cos(angle) - offset * std::sin(angle)),
+              hub.y + scale * (r * std::sin(angle) + offset * std::cos(angle))};
+        };
+        DrawTriangle(blade(25, 0), blade(25, 13), blade(86, 19), kParchment);
+        DrawTriangle(blade(25, 0), blade(86, 19), blade(86, 0), kGold);
+        DrawLineEx(hub, blade(88, 0), 3 * scale, roof);
+      }
+      DrawCircleV(hub, 8 * scale, roof);
+      DrawCircleV(hub, 4 * scale, kGold);
+    } else {
+      block(129, 91, 2, 63, roof);
+      DrawTriangle(point(130, 92), point(130, 111), point(171, 100 + wave),
+                   {184, 65, 41, 255});
+      turret(130, 182, 24);
+      turret(171, 212, 16);
+      turret(79, 222, 17);
+      block(75, 258, 142, 58, stone);
+      for (int x = 76; x < 214; x += 12) {
+        block(x, 252, 7, 9, stone);
+      }
+      turret(203, 233, 13);
+    }
+    for (int i = 0; i < 14; ++i) {
+      const int x = (i * 93) % 320, y = 264 + (i * 37) % 42;
+      block(x - 14, y, 28, 66, roof);
+      DrawTriangle(point(x, y - 17), point(x - 18, y), point(x + 18, y),
+                   {84, 59, 53, 255});
+      block(x + 4, y + 6, 4, 6, kGold);
+    }
+  }
+  for (int i = 0; i < 36; ++i) {
+    const float x = (i * 83) % 340 - 10;
+    if (harbor && x > 30 && x < 260) {
+      continue;
+    }
+    const float height = 42 + std::abs(x - 160) * .62f + (i * 79) % 49;
+    for (int j = 0; j < 5; ++j) {
+      const float y = 354 - height + height * j * .15f,
+                  r = height * (.072f + j * .018f);
+      DrawTriangle(point(x, y), point(x - r, y + height * .36f),
+                   point(x + r, y + height * .36f),
+                   i < 18 ? Color{19, 55, 57, 255} : kNight);
+    }
+  }
+  block(0, 350, 321, 90, kNight);
+  DrawRectangleGradientV(area.x, point(0, 264).y, area.width + 1,
+                         area.height * .21f, {12, 29, 34, 0}, kNight);
+  EndScissorMode();
+}
 }  // namespace
-void Renderer::DrawNationPanel(Save& save, Ui& ui) {
+
+void Renderer::DrawPause(const Save& save, const Ui& ui) {
+  const auto box = PauseBounds();
+  const auto [x, y, width, h] = box;
+  const float side = std::round(width * .37f), bottom = y + h;
+  const auto first = PauseButton(0);
+  const float left = first.x, span = first.width;
+  StateFrame(box);
+  DrawRectangleRec({x + 6, y + 6, side - 6, h - 12}, kNight);
+  CouncilSkyline({x + 7, y + 7, side - 8, h - 152}, false, ui.time,
+                 Skyline::kNightWatch);
+  DrawLineEx({x + side, y + 6}, {x + side, bottom - 6}, 1, kFiligree);
+  const int town = save.home_city;
+  LedgerText("CAPITAL", {x + 18, bottom - 201, side - 36, 22}, 15, kGold);
+  LedgerText(town >= 0 && town < static_cast<int>(Settlements().size())
+                 ? Settlements()[town].name
+                 : "Frontier",
+             {x + 18, bottom - 177, side - 36, 40}, 30, kParchment);
+  StateRule(x + 25, x + side - 25, bottom - 126);
+  auto stat = [&](int i, const std::string& icon, const std::string& label,
+                  int value) {
+    const float top = bottom - 116 + i * 33;
+    Icon(icon, {x + 24, top + 2, 24, 24});
+    LedgerText(label, {x + 57, top, side - 165, 30}, 17, kMist, false);
+    LedgerText(std::to_string(value), {x + side - 105, top, 84, 30}, 19,
+               kParchment);
+  };
+  stat(0, "town", "Towns",
+       std::count(save.owners.begin(), save.owners.end(), 0));
+  stat(1, "person", "Residents", ActiveResidents(save));
+  stat(2, "coins", "State coins", save.coins);
+  LedgerText("FOREST FRONTIER     /     TURN " + std::to_string(save.turn),
+             {left, y + 26, span, 24}, 16, kGold, false);
+  LedgerText("World paused", {left, y + 54, span, 49}, 39, kParchment, false);
+  StateRule(left, left + span, y + 115);
+  constexpr std::array marks{MenuMark::kPlay, MenuMark::kSave,
+                             MenuMark::kReturn, MenuMark::kSettings};
+  const std::array labels{"Resume", "Save world",
+                          ui.temporary_session ? "Return to main menu"
+                                               : "Save & return to main menu",
+                          "Settings"};
+  for (int i = 0; i < 4; ++i) {
+    DrawMenuEntry(PauseButton(i), marks[i], labels[i], ui.pause_selection == i,
+                  i != 1 || !ui.temporary_session);
+  }
+  StateRule(left, left + span, bottom - 119);
+  if (!ui.pause_error.empty()) {
+    Wrapped(ui.pause_error, left, bottom - 111, span, 16, kGold, 3);
+  } else {
+    LedgerText(ui.temporary_session
+                   ? "Temporary world  ·  Saving disabled"
+                   : "Save & return writes the world before leaving.",
+               {left, bottom - 103, span, 35}, 17, kMist, false);
+  }
+  LedgerText(
+      "Arrows / Tab   Navigate    ·    Enter   Select    ·    Esc   Resume",
+      {left, bottom - 43, span, 26}, 15, kGold);
+}
+
+void Renderer::DrawCouncil(Save& save, Ui& ui, const std::vector<int>& cities) {
+  const float screen = GetScreenWidth(), height = GetScreenHeight();
+  const float width = std::min(screen - 40, 1140.f),
+              h = std::min(height - 44, 610.f);
+  const float x = std::round((screen - width) / 2),
+              y = std::round((height - h) / 2);
+  const float right = x + width, bottom = y + h,
+              split = x + std::round(width * .303f);
+  const float pad = width < 900 ? 18 : 32, left = split + pad,
+              span = right - pad - left;
+  const int city = ui.gov_city;
+  const auto& c = ui.council;
+  const bool owned = OwnsCity(save, city);
+  const bool proposal = c.city == city && !c.choice.empty();
+  std::vector<NationRow> rows;
+  CouncilRows(save, ui, city, rows);
+  if (rows.empty()) {
+    ui.council = {};
+    ui.gov_status = "Proposal unavailable. Consult the council again.";
+    return;
+  }
+  const auto& heading = rows.front();
+  StateFrame({x, y, width, h});
+  auto button = [&](Rectangle box, const std::string& label,
+                    const std::string& id, bool primary = false) {
+    const bool lit =
+        UiFocused(box) || CheckCollisionPointRec(GetMousePosition(), box);
+    DrawRectangleRounded(
+        box, .22f, 6,
+        primary ? (lit ? kParchment : kGold)
+                : (lit ? Color{55, 90, 85, 255} : Color{27, 52, 55, 255}));
+    DrawRectangleRoundedLinesEx(box, .22f, 6, lit ? 2 : 1,
+                                lit       ? kParchment
+                                : primary ? kGold
+                                          : Color{92, 126, 118, 255});
+    LedgerText(label, {box.x + 5, box.y, box.width - 10, box.height}, 17,
+               primary ? kNight : kParchment);
+    return UiActivate(box, true, "chamber:" + id);
+  };
+  // Fit the whole paragraph before drawing, including on the compact layout.
+  auto paragraph = [&](const std::string& text, Rectangle box, float size,
+                       Color ink) {
+    size *= ActiveSettings().text_scale;
+    std::vector<std::string> lines;
+    for (;; size -= 1) {
+      lines.clear();
+      std::istringstream input(text);
+      std::string line;
+      const auto& font = GetFont(size);
+      for (std::string word; input >> word;) {
+        const auto candidate = line.empty() ? word : line + " " + word;
+        if (!line.empty() &&
+            MeasureTextEx(font, candidate.c_str(), size, 1).x > box.width) {
+          lines.push_back(line);
+          line = word;
+        } else {
+          line = candidate;
+        }
+      }
+      lines.push_back(line);
+      if (size <= 12 || lines.size() * (size + 4) <= box.height) {
+        break;
+      }
+    }
+    const float step = std::min(size + 4, box.height / lines.size());
+    for (const auto& line : lines) {
+      LedgerText(line, {box.x, box.y, box.width, step},
+                 size / ActiveSettings().text_scale, ink, false);
+      box.y += step;
+    }
+  };
+  CouncilSkyline({x + 7, y + 7, split - x - 8, h - 164}, !owned, ui.time);
+  DrawRectangleRec({x + 7, bottom - 158, split - x - 8, 151}, kNight);
+  DrawLineEx({split, y + 6}, {split, bottom - 6}, 1, kFiligree);
+  const float side = split - x - 42;
+  LedgerText(owned ? "TOWN COUNCIL" : "FOREIGN COURT",
+             {x + 21, y + 24, side, 24}, 16, kParchment);
+  LedgerText(Settlements()[city].name, {x + 21, bottom - 235, side, 44}, 30,
+             kParchment);
+  LedgerText(owned ? "Your state" : TreatyName(save.relations[city].treaty),
+             {x + 55, bottom - 194, side - 68, 25}, 17, kGold);
+  if (!ui.town_hall && !ui.council_pending && cities.size() > 1) {
+    const int count = static_cast<int>(cities.size());
+    const int index = static_cast<int>(
+        std::find(cities.begin(), cities.end(), city) - cities.begin());
+    const bool previous =
+        button({x + 21, bottom - 199, 32, 32}, "<", "prev-town");
+    const bool next =
+        button({split - 53, bottom - 199, 32, 32}, ">", "next-town");
+    if (previous || next) {
+      ui.gov_city = cities[(index + (next ? 1 : count - 1)) % count];
+      ui.gov_page = 0;
+      ui.gov_status.clear();
+      return;
+    }
+  }
+  StateRule(x + 24, split - 24, bottom - 153);
+  auto stat = [&](int i, const std::string& name, int value) {
+    const float top = bottom - 144 + i * 29;
+    LedgerText(name, {x + 23, top, side - 62, 26}, 16, kMist, false);
+    LedgerText(std::to_string(value), {split - 80, top, 60, 26}, 18,
+               kParchment);
+  };
+  stat(0, "State coins", save.coins);
+  stat(1, "Town coins", save.treasury[city]);
+  stat(2, owned ? "Morale" : "Trust",
+       owned ? save.city_morale[city] : save.relations[city].opinion);
+  if (button({x + 21, bottom - 52, side, 33}, "Town ledger", "ledger")) {
+    ui.council_open = false;
+    ui.gov_page = 0;
+    return;
+  }
+  LedgerText("COUNCIL   /   TURN " + std::to_string(save.turn),
+             {left, y + 22, span - 127, 32}, 16, kGold, false);
+  if (button({right - pad - 112, y + 20, 112, 34}, "Close · Esc", "close")) {
+    ui.government = false;
+    return;
+  }
+  StateRule(left, right - pad, y + 70);
+  const float foot = bottom - 102;
+  StateRule(left, right - pad, foot);
+  LedgerText(
+      "Tab / arrows   Navigate     ·     Enter   Select     ·     Esc   Close",
+      {left, bottom - 39, span, 23}, 14, kMist);
+  LedgerText(heading.title, {left, y + 86, span, 43}, 34, kParchment, false);
+  if (proposal) {
+    const auto& decision = rows.back();
+    paragraph(heading.detail, {left, y + 139, span, 63}, 22, kMist);
+    const float terms = y + 211;
+    DrawRectangleRec({left, terms, span, 87}, {13, 33, 38, 255});
+    DrawRectangleRec({left, terms, 4, 87}, kGold);
+    const Vector2 seal{left + 43, terms + 43};
+    DrawPoly(seal, 12, 29, 15, {98, 55, 43, 255});
+    DrawCircleV(seal, 24, {133, 65, 47, 255});
+    DrawCircleLinesV(seal, 23, kGold);
+    DrawCircleLinesV(seal, 20, {187, 114, 70, 255});
+    DrawPoly(seal, 4, 13, 0, kGold);
+    DrawPoly(seal, 4, 8, 0, {122, 52, 40, 255});
+    DrawPoly(seal, 4, 4, 0, kGold);
+    LedgerText(decision.title, {left + 85, terms + 7, span - 100, 24}, 16,
+               kGold, false);
+    paragraph(decision.detail, {left + 85, terms + 34, span - 100, 50}, 22,
+              kParchment);
+    const float card_y = terms + 104, card_width = (span - 14) / 2,
+                card_height = foot - card_y - 16;
+    auto argument = [&](float start, bool benefit, const std::string& text) {
+      const Color accent =
+          benefit ? Color{132, 222, 177, 255} : Color{247, 159, 127, 255};
+      DrawRectangleRec(
+          {start, card_y, card_width, card_height},
+          benefit ? Color{29, 65, 58, 255} : Color{62, 45, 43, 255});
+      DrawRectangleLinesEx({start, card_y, card_width, card_height}, 1,
+                           Fade(accent, .32f));
+      DrawLineEx({start + card_width - 50, card_y + 24},
+                 {start + card_width - 17, card_y + 24}, 1, Fade(accent, .5f));
+      DrawPoly({start + card_width - 17, card_y + 24}, 4, 3, 0, accent);
+      DrawCircleLinesV({start + 24, card_y + 24}, 10, accent);
+      DrawLineEx({start + 19, card_y + 24}, {start + 29, card_y + 24}, 2,
+                 accent);
+      if (benefit) {
+        DrawLineEx({start + 24, card_y + 19}, {start + 24, card_y + 29}, 2,
+                   accent);
+      }
+      LedgerText(benefit ? "BENEFIT" : "RISK",
+                 {start + 45, card_y + 10, card_width - 53, 28}, 16, accent,
+                 false);
+      paragraph(text,
+                {start + 15, card_y + 47, card_width - 30, card_height - 55},
+                20, kParchment);
+    };
+    argument(left, true, c.benefit);
+    argument(left + card_width + 14, false, c.risk);
+    if (decision.secondary && button({left, foot + 14, span * .38f, 42},
+                                     decision.second, decision.id + ":no")) {
+      decision.secondary();
+      return;
+    }
+    if (button({left + span * .42f, foot + 14, span * .58f, 42}, decision.first,
+               decision.id, true)) {
+      decision.primary();
+    }
+    return;
+  }
+  paragraph(heading.detail, {left, y + 137, span, 65}, 19, kMist);
+  if (rows.size() > 1) {
+    const int count = std::max(1, static_cast<int>((foot - y - 211) / 72));
+    const int pages = (static_cast<int>(rows.size()) - 2) / count + 1;
+    ui.gov_page = std::clamp(ui.gov_page + IsKeyPressed(KEY_PAGE_DOWN) -
+                                 IsKeyPressed(KEY_PAGE_UP) -
+                                 static_cast<int>(GetMouseWheelMove()),
+                             0, pages - 1);
+    for (int i = 0; i < count &&
+                    1 + ui.gov_page * count + i < static_cast<int>(rows.size());
+         ++i) {
+      const auto& offer = rows[1 + ui.gov_page * count + i];
+      const float top = y + 209 + i * 72;
+      DrawRectangleRec({left, top, span, 66}, kNight);
+      LedgerText(offer.title, {left + 12, top + 3, span - 140, 22}, 16, kGold,
+                 false);
+      paragraph(offer.detail, {left + 12, top + 25, span - 134, 39}, 16,
+                kParchment);
+      if (offer.primary && button({left + span - 111, top + 14, 100, 37},
+                                  offer.first, offer.id)) {
+        offer.primary();
+        return;
+      }
+    }
+    if (pages > 1) {
+      if (button({left + span - 140, foot + 15, 40, 38}, "<", "prev")) {
+        ui.gov_page = (ui.gov_page + pages - 1) % pages;
+      }
+      LedgerText(std::to_string(ui.gov_page + 1) + "/" + std::to_string(pages),
+                 {left + span - 99, foot + 15, 58, 38}, 16, kMist);
+      if (button({left + span - 40, foot + 15, 40, 38}, ">", "next")) {
+        ui.gov_page = (ui.gov_page + 1) % pages;
+      }
+    }
+    if (button({left, foot + 14, span * .34f, 42}, heading.first, heading.id,
+               true)) {
+      heading.primary();
+      return;
+    }
+    if (button({left + span * .36f, foot + 14, span * .22f, 42}, heading.second,
+               heading.id + ":back")) {
+      heading.secondary();
+    }
+    return;
+  }
+  if (heading.primary) {
+    const float step = (foot - y - 226) / 2;
+    for (int i = 0; i < 2; ++i) {
+      const float top = y + 218 + i * step;
+      const Rectangle box{left, top, span, step - 12};
+      const bool lit =
+          UiFocused(box) || CheckCollisionPointRec(GetMousePosition(), box);
+      DrawRectangleRounded(
+          box, .12f, 6, lit ? Color{40, 76, 72, 255} : Color{16, 39, 43, 255});
+      DrawRectangleRoundedLinesEx(box, .12f, 6, lit ? 2 : 1,
+                                  lit ? kGold : Color{85, 119, 111, 255});
+      Icon(owned ? (i ? "coins" : "town") : (i ? "book" : "person"),
+           {left + 16, top + box.height / 2 - 24, 48, 48});
+      LedgerText(i ? heading.second : heading.first,
+                 {left + 83, top + box.height / 2 - 31, span - 133, 32}, 24,
+                 kParchment, false);
+      LedgerText(owned ? (i ? "State finances" : "Local needs and projects")
+                       : (i ? "Trade and treaties" : "War and peace"),
+                 {left + 83, top + box.height / 2 + 3, span - 133, 25}, 16,
+                 kMist, false);
+      LedgerText(">", {left + span - 48, top, 36, box.height}, 24, kGold);
+      if (UiActivate(box, true, heading.id + std::to_string(i))) {
+        (i ? heading.secondary : heading.primary)();
+        return;
+      }
+    }
+  } else {
+    const float center = left + span / 2, mid = (y + 208 + foot) / 2;
+    DrawCircleLinesV({center, mid}, 46, kFiligree);
+    DrawCircleLinesV({center, mid}, 40, kFiligree);
+    for (int i = 0; i < 8; ++i) {
+      const float angle = i * PI / 4 + (ui.council_pending ? ui.time * .7 : 0);
+      DrawPoly({center + 46 * std::cos(angle), mid + 46 * std::sin(angle)}, 4,
+               5, 0, kGold);
+    }
+    Icon("book", {center - 24, mid - 24, 48, 48});
+  }
+  LedgerText(
+      ui.gov_status.empty()
+          ? (heading.primary ? "Choose a seat at the council"
+                             : "Town management is available in the ledger.")
+          : ui.gov_status,
+      {left, foot + 11, span, 39}, 17, kGold);
+}
+void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
   if (!save.nation || !ui.government || !ui.discovered_towns.empty()) {
     return;
   }
   const float w = GetScreenWidth(), h = GetScreenHeight();
-  DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), {0, 0, 0, 190});
-  Rectangle box{30, 66, w - 60, h - 126};
-  DrawRectangleRounded(box, .035f, 10, {19, 34, 27, 255});
-  auto button = [&](Rectangle r, const std::string& title, bool enabled = true,
-                    bool selected = false, const std::string& id = "") {
-    bool hover = CheckCollisionPointRec(GetMousePosition(), r);
-    DrawRectangleRounded(r, .3f, 8,
-                         !enabled            ? Color{28, 40, 33, 255}
-                         : selected || hover ? Color{82, 105, 62, 255}
-                                             : Color{39, 62, 44, 255});
-    Wrapped(title, r.x + 9, r.y + 7, r.width - 18, 15,
-            enabled ? Color{231, 231, 205, 255} : Color{128, 146, 127, 255}, 1);
-    return UiActivate(r, enabled, id.empty() ? title : id);
-  };
-  Text(ui.town_hall ? "Town hall · projects, orders and management"
-                    : "State · residents and city economy",
-       50, 82, 23, {235, 197, 123, 255});
-  if (button({w - 190, 80, 140, 36}, "Close · Esc")) {
-    ui.government = false;
-    return;
-  }
   std::vector<int> cities;
   for (int city = 0; city < static_cast<int>(save.stocks.size()); ++city) {
     if (save.relations[city].discovered || OwnsCity(save, city)) {
@@ -93,138 +958,331 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
   if (std::find(cities.begin(), cities.end(), ui.gov_city) == cities.end()) {
     ui.gov_city = save.home_city;
   }
-  int city = ui.gov_city;
-  int selected = static_cast<int>(
-      std::find(cities.begin(), cities.end(), city) - cities.begin());
-  if (!ui.town_hall && button({50, 122, 42, 34}, "<")) {
-    ui.gov_city = cities[(selected + static_cast<int>(cities.size()) - 1) %
-                         cities.size()];
-    ui.gov_page = 0;
+  if (ui.gov_tab == 5 && ui.council_open) {
+    DrawCouncil(save, ui, cities);
+    return;
   }
-  Wrapped(Settlements()[city].name +
-              (OwnsCity(save, city) ? " · your town" : " · foreign town"),
-          102, 129, std::min(400.f, w - 460), 17, {229, 224, 190, 255}, 1);
-  if (!ui.town_hall && button({std::min(w - 350, 520.f), 122, 42, 34}, ">")) {
-    ui.gov_city = cities[(selected + 1) % cities.size()];
-    ui.gov_page = 0;
+  const bool compact = w < 1000 || h < 680;
+  const float margin = compact ? 12 : 28;
+  const float x = std::max(margin, std::round((w - 1480) / 2));
+  const float top = std::max(margin, std::round((h - 990) / 2));
+  const float bottom = h - top, right = w - x;
+  const float rail = std::round(std::clamp((right - x) * .213f, 176.f, 310.f));
+  const float split = x + rail, gap = compact ? 14 : 24;
+  const float left = split + gap, end = right - gap, span = end - left;
+  StateFrame({x, top, right - x, bottom - top});
+  DrawRectangleRec({x + 6, top + 6, rail - 6, bottom - top - 12}, kNight);
+  DrawLineEx({split, top + 6}, {split, bottom - 6}, 1, kFiligree);
+  auto button = [&](Rectangle r, const std::string& title, bool enabled = true,
+                    bool selected = false, const std::string& id = "") {
+    const bool hover =
+        UiFocused(r) || CheckCollisionPointRec(GetMousePosition(), r);
+    DrawRectangleRounded(r, .22f, 8,
+                         !enabled   ? Color{31, 47, 45, 255}
+                         : selected ? Color{237, 190, 103, 255}
+                         : hover    ? Color{62, 107, 94, 255}
+                                    : Color{38, 68, 67, 255});
+    DrawRectangleRoundedLinesEx(r, .22f, 8, hover && enabled ? 2 : 1,
+                                hover && enabled ? Color{255, 218, 141, 255}
+                                                 : Color{116, 155, 138, 88});
+    LedgerText(title, {r.x + 5, r.y, r.width - 10, r.height}, 17,
+               !enabled   ? Color{128, 146, 127, 255}
+               : selected ? Color{33, 37, 32, 255}
+                          : Color{232, 236, 215, 255});
+    return UiActivate(r, enabled, id.empty() ? title : id);
+  };
+  const int city = ui.gov_city;
+  const bool owned = OwnsCity(save, city);
+  static constexpr std::array tabs = {"Residents", "Resources", "Production",
+                                      "Projects",  "Trade",     "Towns",
+                                      "Growth",    "History"};
+  static constexpr std::array symbols = {"person", "chest", "pickaxe", "book",
+                                         "coins",  "town",  "good_0",  "book"};
+  const float tab_step =
+      std::floor(std::clamp((bottom - top) * .081f, 42.f, 62.f));
+  const float nav_top = bottom - 17 - tab_step * tabs.size();
+  static constexpr std::array scenes = {
+      Skyline::kMill,   Skyline::kHarbor, Skyline::kMill, Skyline::kCastle,
+      Skyline::kHarbor, Skyline::kCastle, Skyline::kMill, Skyline::kNightWatch};
+  CouncilSkyline({x + 7, top + 7, rail - 8, nav_top - top - 53}, !owned,
+                 ui.time, scenes[ui.gov_tab]);
+  LedgerText(Settlements()[city].name, {x + 15, nav_top - 90, rail - 30, 34},
+             26, kParchment);
+  LedgerText(owned ? "Your state" : TreatyName(save.relations[city].treaty),
+             {x + 44, nav_top - 53, rail - 88, 28}, 16, kGold);
+  if (!ui.town_hall && cities.size() > 1) {
+    const bool prev = button({x + 14, nav_top - 55, 30, 30}, "<", true, false,
+                             "state-previous-town");
+    const bool next = button({split - 44, nav_top - 55, 30, 30}, ">", true,
+                             false, "state-next-town");
+    if (prev || next) {
+      const int count = static_cast<int>(cities.size());
+      const int current = static_cast<int>(
+          std::find(cities.begin(), cities.end(), city) - cities.begin());
+      ui.gov_city = cities[(current + (next ? 1 : count - 1)) % count];
+      ui.news_article = -1;
+      ui.gov_page = 0;
+      ui.gov_status.clear();
+      ui.state_search_focus = false;
+    }
   }
-  if (button({w - 270, 122, 220, 34},
-             "Transfer batch: " + std::to_string(ui.gov_amount))) {
+  StateRule(x + 18, split - 14, nav_top - 12);
+  if (!ui.state_search_focus && (MenuLeft() || MenuRight())) {
+    const int direction = MenuLeft() || IsKeyDown(KEY_LEFT_SHIFT) ? -1 : 1;
+    ui.gov_tab =
+        (ui.gov_tab + direction + static_cast<int>(tabs.size())) % tabs.size();
+    ui.news_article = -1;
+    ui.gov_page = 0;
+    ui.gov_status.clear();
+    ui.state_search_focus = false;
+  }
+  for (int i = 0; i < static_cast<int>(tabs.size()); ++i) {
+    const Rectangle tab{x + 14, nav_top + i * tab_step, rail - 24,
+                        tab_step - 5};
+    ui.state_tabs[i] = tab;
+    const bool active = ui.gov_tab == i;
+    const bool lit =
+        UiFocused(tab) || CheckCollisionPointRec(GetMousePosition(), tab);
+    if (active || lit) {
+      DrawRectangleRounded(
+          tab, .18f, 6,
+          active ? Color{56, 71, 57, 255} : Color{32, 61, 62, 255});
+      DrawRectangleRoundedLinesEx(tab, .18f, 6, lit ? 2 : 1,
+                                  lit ? kParchment : kFiligree);
+    }
+    const float center = tab.y + tab.height / 2;
+    Icon(symbols[i], {tab.x + 9, center - 14, 28, 28});
+    LedgerText(tabs[i], {tab.x + 43, tab.y, tab.width - 56, tab.height}, 19,
+               active ? kGold : kParchment, false);
+    if (active) {
+      DrawPoly({tab.x + tab.width - 9, center}, 4, 4, 0, kGold);
+    }
+    if (UiActivate(tab, true, "state-tab:" + std::to_string(i))) {
+      ui.gov_tab = i;
+      ui.news_article = -1;
+      ui.gov_page = 0;
+      ui.gov_status.clear();
+      ui.state_search_focus = false;
+    }
+  }
+  const float header = top + (compact ? 11 : 18);
+  LedgerText(std::string(ui.town_hall ? "TOWN HALL" : "STATE") +
+                 "   /   TURN " + std::to_string(save.turn),
+             {left, header, span - 260, 21}, 15, kGold, false);
+  LedgerText(tabs[ui.gov_tab], {left, header + 21, span - 260, 38}, 32,
+             kParchment, false);
+  if (button({end - 112, header + 10, 112, 36}, "Close · Esc")) {
+    ui.government = false;
+    return;
+  }
+  if (button({end - 250, header + 10, 126, 36},
+             "Batch: " + std::to_string(ui.gov_amount), true, false,
+             "transfer-batch")) {
     ui.gov_amount = ui.gov_amount == 1    ? 5
                     : ui.gov_amount == 5  ? 10
                     : ui.gov_amount == 10 ? 40
                                           : 1;
   }
-  Wrapped("State treasury " + std::to_string(save.coins) + " · Town treasury " +
-              std::to_string(save.treasury[city]) + " · Residents " +
-              std::to_string(CityPopulation(save, city)) + "/" +
-              std::to_string(save.housing[city]) +
-              " · World paused; production runs · Selected: " +
-              (HasControlled(save) ? ResidentName(save, save.controlled_npc)
-                                   : "none"),
-          50, 164, w - 100, 15, {171, 191, 155, 255}, 1);
-  const std::vector<std::string> tabs = {"Residents", "Resources", "Production",
-                                         "Projects",  "Orders",    "Towns",
-                                         "Growth"};
-  if (!ui.production_search_focus && (MenuLeft() || MenuRight())) {
-    const int direction = MenuLeft() || IsKeyDown(KEY_LEFT_SHIFT) ? -1 : 1;
-    ui.gov_tab =
-        (ui.gov_tab + direction + static_cast<int>(tabs.size())) % tabs.size();
-    ui.gov_page = 0;
-    ui.gov_status.clear();
-    ui.production_search_focus = false;
-  }
-  float minimum_tab_width = 0;
-  for (const auto& title : tabs) {
-    minimum_tab_width = std::max(minimum_tab_width, Measure(title, 15) + 30);
-  }
-  const int columns =
-      std::clamp(static_cast<int>((w - 100) / minimum_tab_width), 1,
-                 static_cast<int>(tabs.size()));
-  const float tab_width = (w - 100) / columns;
-  const float tab_height = TextSize(15) + 18;
-  const int tab_rows = (static_cast<int>(tabs.size()) + columns - 1) / columns;
-  for (int i = 0; i < static_cast<int>(tabs.size()); ++i) {
-    if (button(
-            {50 + (i % columns) * tab_width,
-             195 + (i / columns) * (tab_height + 5), tab_width - 5, tab_height},
-            tabs[i], true, ui.gov_tab == i)) {
-      ui.gov_tab = i;
-      ui.gov_page = 0;
-      ui.gov_status.clear();
-      ui.production_search_focus = false;
+  const float metrics = header + 67, column = span / 4;
+  StateRule(left, end, metrics - 3);
+  DrawRectangleRec({left, metrics + 4, span, 48}, kNight);
+  auto account = [&](int i, const std::string& icon, const std::string& title,
+                     const std::string& value) {
+    const float start = left + column * i;
+    if (i) {
+      DrawLineEx({start, metrics + 11}, {start, metrics + 45}, 1,
+                 {78, 107, 105, 255});
     }
+    Icon(icon, {start + 9, metrics + 13, 30, 30});
+    LedgerText(title, {start + 45, metrics + 6, column - 52, 18}, 14, kMist,
+               false);
+    LedgerText(value, {start + 45, metrics + 23, column - 52, 26}, 19,
+               i < 2 ? kGold : kParchment, false);
+  };
+  account(0, "coins", "State coins", std::to_string(save.coins));
+  account(1, "town", "Town coins", std::to_string(save.treasury[city]));
+  if (owned) {
+    account(2, "person", "Housing",
+            std::to_string(CityPopulation(save, city)) + "/" +
+                std::to_string(save.housing[city]));
+  } else {
+    account(2, "person", "Morale", std::to_string(save.city_morale[city]));
   }
-  const float body_top = 195 + tab_rows * (tab_height + 5) + 10;
-  Rectangle body{50, body_top, w - 100, h - body_top - 136};
+  account(
+      3, "chest", "Cargo",
+      HasControlled(save) ? ResidentName(save, save.controlled_npc) : "none");
+  const float body_top = metrics + 64, footer = bottom - 86;
+  Rectangle body{left, body_top, span, footer - body_top - 5};
   auto lowercase = [](std::string value) {
     for (char& ch : value) {
       ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
     }
     return value;
   };
-  if (ui.gov_tab == 2) {
-    const Rectangle search{195, body.y, w - 365, 42};
+  constexpr int kRegional = static_cast<int>(Desk::kCount);
+  constexpr int kOrders = kRegional + 1;
+  const bool newspaper = ui.gov_tab == 4 && owned && save.strategy_mode;
+  const int article = newspaper ? ui.news_article : -1;
+  const bool regional = article == kRegional;
+  if (newspaper) {
+    if (article < kRegional) {
+      ui.state_search_focus = false;
+    }
+    LedgerText(article < 0 ? "Select a headline to view terms and trade"
+                           : "Select the headline again to collapse",
+               {left, body.y, span - 165, 32}, 17, kMist, false);
+    if (article >= 0 && button({end - 155, body.y, 155, 32}, "Collapse", true,
+                               false, "trade-collapse")) {
+      ui.news_article = -1;
+      ui.state_search_focus = false;
+      ui.gov_page = 0;
+    }
+    body.y += 38;
+    body.height -= 38;
+  }
+  if ((!newspaper || article >= kRegional) &&
+      ((ui.gov_tab >= 0 && ui.gov_tab <= 4) || ui.gov_tab == 7)) {
+    const bool kit_name =
+        ui.gov_tab == 0 && ui.kit_name_mode && ui.kit_draft_active;
+    std::string& search_text = kit_name          ? ui.kit_draft.name
+                               : ui.gov_tab == 0 ? ui.resident_search
+                               : ui.gov_tab == 1 ? ui.warehouse_search
+                               : ui.gov_tab == 2 ? ui.production_search
+                               : ui.gov_tab == 7 ? ui.history_search
+                               : regional        ? ui.regional_search
+                                                 : ui.board_search;
+    const Rectangle search{left + 128, body.y, span - 224, 38};
     const bool inside = CheckCollisionPointRec(GetMousePosition(), search);
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-      ui.production_search_focus = inside;
+      ui.state_search_focus = inside;
     }
-    const bool search_activated = UiActivate(search);
+    const bool search_activated =
+        UiActivate(search, true,
+                   kit_name          ? "kit-name"
+                   : ui.gov_tab == 0 ? "resident-search"
+                   : ui.gov_tab == 1 ? "warehouse-search"
+                   : ui.gov_tab == 2 ? "production-search"
+                   : ui.gov_tab == 7 ? "history-search"
+                                     : "board-search");
     if (search_activated) {
-      ui.production_search_focus = true;
+      ui.state_search_focus = true;
       ClearUiFocus();
     }
-    const auto before = ui.production_search;
-    if (ui.production_search_focus) {
+    const auto before = search_text;
+    if (ui.state_search_focus) {
       if ((IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL)) &&
           IsKeyPressed(KEY_A)) {
-        ui.production_search.clear();
+        search_text.clear();
       }
       for (int ch = GetCharPressed(); ch; ch = GetCharPressed()) {
-        if (ch >= 32 && ch <= 126 && ui.production_search.size() < 64) {
-          ui.production_search.push_back(static_cast<char>(ch));
+        if (ch >= 32 && ch <= 126 && search_text.size() < 64) {
+          search_text.push_back(static_cast<char>(ch));
         }
       }
       if ((IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE)) &&
-          !ui.production_search.empty()) {
-        ui.production_search.pop_back();
+          !search_text.empty()) {
+        search_text.pop_back();
       }
       if (!search_activated && IsKeyPressed(KEY_ENTER)) {
-        ui.production_search_focus = false;
+        ui.state_search_focus = false;
       }
     }
-    if (button({w - 150, body.y, 100, 42}, "Clear")) {
-      ui.production_search.clear();
+    if (button({end - 86, body.y, 86, 38}, "Clear")) {
+      search_text.clear();
     }
-    if (before != ui.production_search) {
+    if (before != search_text) {
       ui.gov_page = 0;
     }
-    DrawRectangleRounded(search, .25f, 8,
-                         ui.production_search_focus ? Color{58, 79, 54, 255}
-                                                    : Color{33, 52, 42, 255});
-    Text("Search items", 50, body.y + 9, 16, {210, 218, 190, 255});
+    DrawRectangleRounded(search, .22f, 6, kNight);
+    DrawRectangleRoundedLinesEx(search, .22f, 6, 1,
+                                ui.state_search_focus || UiFocused(search)
+                                    ? kGold
+                                    : Color{73, 104, 101, 255});
+    LedgerText(kit_name          ? "Kit name"
+               : ui.gov_tab == 0 ? "Find residents"
+               : ui.gov_tab == 7 ? "Find events"
+               : regional        ? "Find goods"
+               : ui.gov_tab >= 3 ? "Find tasks"
+                                 : "Search items",
+               {left, body.y, 120, 38}, 16, kMist, false);
     BeginScissorMode(
         static_cast<int>(search.x + 10), static_cast<int>(search.y),
         static_cast<int>(search.width - 20), static_cast<int>(search.height));
-    Text(ui.production_search.empty() && !ui.production_search_focus
-             ? "Item name..."
-             : ui.production_search +
-                   (ui.production_search_focus &&
-                            static_cast<int>(GetTime() * 2) % 2 == 0
-                        ? "|"
-                        : ""),
+    Text(search_text.empty() && !ui.state_search_focus
+             ? (ui.gov_tab == 0   ? "Name, town, job, state..."
+                : ui.gov_tab == 7 ? "Event, town, description..."
+                : regional        ? "Product name..."
+                : ui.gov_tab >= 3 ? "Town, goods, reward..."
+                                  : "Item name...")
+             : search_text + (ui.state_search_focus &&
+                                      static_cast<int>(GetTime() * 2) % 2 == 0
+                                  ? "|"
+                                  : ""),
          search.x + 10, search.y + 9, 16, {219, 226, 205, 255});
     EndScissorMode();
-    body.y += 56;
-    body.height -= 56;
+    body.y += 49;
+    body.height -= 49;
   }
   std::vector<NationRow> rows;
+  std::function<void()> deposit_all;
   auto act = [&](const Action& result) { ui.gov_status = result.message; };
+  auto place = [&](const std::string& kind) {
+    if (!save.strategy_mode) {
+      act(kind == "house" ? BuildHousing(save, city)
+                          : BuildFacility(save, city, kind));
+      return;
+    }
+    if (save.turn_steps ||
+        Length(save.player - Settlements()[city].pos) > 1800) {
+      act({false, "Select a resident near this town while planning"});
+      return;
+    }
+    ui.build_city = city;
+    ui.build_kind = kind;
+    ui.build_pinned = false;
+    ui.government = false;
+    ui.strategy_camera = Settlements()[city].pos;
+    ui.command_target = {};
+    ui.work_picker = false;
+    ui.state_search_focus = false;
+    ClearUiFocus();
+  };
   if (ui.gov_tab == 0) {
+    if (const auto* resident = GetCitizen(save, save.controlled_npc)) {
+      const int npc = resident->npc;
+      rows.push_back({"Career · " + ResidentName(save, npc),
+                      Biography(save, npc), "person", "Life story",
+                      [&, npc] {
+                        ui.history_person = npc;
+                        ui.history_scope = 3;
+                        ui.history_search.clear();
+                        ui.gov_page = 0;
+                        ui.gov_tab = 7;
+                      },
+                      "Appoint",
+                      [&, npc] { act(AppointGovernor(save, city, npc)); }});
+      rows.back().id = "career:" + std::to_string(npc);
+      if (resident->job == "guard") {
+        rows.push_back({"Guard company",
+                        "Select armed guards in this town. The current guard "
+                        "will command the formation.",
+                        "person", "Form unit",
+                        [&, npc] {
+                          if (ui.selected_residents.empty()) {
+                            ui.gov_status = "Select guards first";
+                            return;
+                          }
+                          act(CommissionUnit(save, npc, ui.selected_residents));
+                        },
+                        "Disband",
+                        [&, npc] { act(CommissionUnit(save, npc, {})); }});
+        rows.back().id = "unit:" + std::to_string(npc);
+      }
+    }
     const auto& commands = WorkOrders();
     rows.push_back({"Work order: " + commands[ui.resident_order_choice].name,
-                    "Local explored land only. Orders repeat; switch away from "
-                    "the selected resident to let them work.",
+                    "Local explored land only. Work repeats each turn, even "
+                    "for the selected resident.",
                     "book", "Next order",
                     [&] {
                       ui.resident_order_choice =
@@ -239,11 +1297,348 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
                           static_cast<int>(commands.size());
                     }});
     rows.back().id = "resident-order-choice";
-    for (const auto& c : save.citizens) {
-      if (!OwnsCity(save, c.city)) {
-        continue;
+    const auto residents = FindResidents(save, ui.resident_search);
+    std::erase_if(ui.selected_residents, [&](int npc) {
+      const auto* resident = GetCitizen(save, npc);
+      return !resident || resident->state != "active" ||
+             !OwnsCity(save, resident->city);
+    });
+    rows.push_back(
+        {"Group selection · " + std::to_string(ui.selected_residents.size()) +
+             " residents",
+         "Add all active matches across pages. Keep hidden selections.",
+         "person", "Select matching",
+         [&, residents] {
+           for (int npc : residents) {
+             if (GetCitizen(save, npc)->state == "active" &&
+                 std::find(ui.selected_residents.begin(),
+                           ui.selected_residents.end(),
+                           npc) == ui.selected_residents.end()) {
+               ui.selected_residents.push_back(npc);
+             }
+           }
+         },
+         "Clear", [&] { ui.selected_residents.clear(); }});
+    rows.back().id = "group-select-matching";
+    rows.push_back(
+        {"Group work order",
+         "Everyone must qualify. Each resident keeps their own cargo.", "book",
+         "Order group",
+         [&] {
+           const auto& command = WorkOrders()[ui.resident_order_choice];
+           act(OrderResidents(save, ui.selected_residents, command.kind,
+                              command.good));
+         },
+         "Cancel group",
+         [&] { act(CancelResidentOrders(save, ui.selected_residents)); }});
+    rows.back().id = "group-order:" + std::to_string(ui.resident_order_choice);
+    const auto& weapons = GetContent().weapons;
+    const auto& outfits = GetContent().outfits;
+    ui.group_weapon =
+        std::clamp(ui.group_weapon, 0, static_cast<int>(weapons.size()));
+    ui.group_outfit =
+        std::clamp(ui.group_outfit, 0, static_cast<int>(outfits.size()));
+    const std::string group_weapon =
+        ui.group_weapon ? weapons[ui.group_weapon - 1].id : "";
+    const std::string group_outfit =
+        ui.group_outfit ? outfits[ui.group_outfit - 1].id : "";
+    rows.push_back({"Group equipment choice",
+                    "Weapon: " +
+                        (group_weapon.empty() ? std::string("Keep")
+                                              : Weapon(group_weapon).name) +
+                        " · Clothes: " +
+                        (group_outfit.empty() ? std::string("Keep")
+                                              : Outfit(group_outfit).name),
+                    "chest", "Next weapon",
+                    [&] {
+                      ui.group_weapon = (ui.group_weapon + 1) %
+                                        (GetContent().weapons.size() + 1);
+                    },
+                    "Next clothes",
+                    [&] {
+                      ui.group_outfit = (ui.group_outfit + 1) %
+                                        (GetContent().outfits.size() + 1);
+                    }});
+    rows.back().id = "group-equipment-choice";
+    rows.back().detail_lines = 3;
+    rows.push_back(
+        {"Equip selection at " + Settlements()[city].name,
+         "Each resident must visit this warehouse. Reuse personal copies, "
+         "then withdraw missing copies atomically; previous gear stays "
+         "personal.",
+         "chest", "Equip group", [&, group_weapon, group_outfit] {
+           act(EquipResidents(save, ui.selected_residents, city, group_weapon,
+                              group_outfit));
+         }});
+    rows.back().id = "equip-group:" + group_weapon + ":" + group_outfit;
+    rows.back().detail_lines = 3;
+    std::vector<std::string> supplies = {
+        "axe",    "pickaxe", "rod",      "sonar", "oxygen", "ammo",
+        "potion", "repair",  "campfire", "boat",  "ship",   "submarine"};
+    for (const auto& recipe : Recipes()) {
+      if (recipe.result.starts_with("vessel:")) {
+        supplies.push_back(recipe.result);
       }
-      int npc = c.npc;
+    }
+    ui.group_product =
+        std::clamp(ui.group_product, 0, static_cast<int>(supplies.size()) - 1);
+    const std::string product = supplies[ui.group_product];
+    rows.push_back(
+        {"Group tools/supplies: " + ProductName(product),
+         "Each resident visits this warehouse. Tools: one per person. "
+         "Consumables: top up to transfer batch " +
+             std::to_string(ui.gov_amount) +
+             "; existing cargo is kept. Whole group or no transfer.",
+         "chest", "Next item",
+         [&, count = supplies.size()] {
+           ui.group_product = (ui.group_product + 1) % count;
+         },
+         "Supply group",
+         [&, product] {
+           act(SupplyResidents(save, ui.selected_residents, city, product,
+                               ui.gov_amount));
+         }});
+    rows.back().id = "supply-group:" + product;
+    rows.back().detail_lines = 3;
+    rows.push_back(
+        {"Work kit: " + WorkKits()[ui.group_kit].name,
+         "Outfit and personal tools from this warehouse. Does not assign "
+         "a profession, vessel, ammunition or work order.",
+         "chest", "Next kit",
+         [&] { ui.group_kit = (ui.group_kit + 1) % WorkKits().size(); },
+         "Apply kit",
+         [&] {
+           act(ApplyWorkKit(save, ui.selected_residents, city, ui.group_kit));
+         }});
+    rows.back().id = "work-kit:" + std::to_string(ui.group_kit);
+    rows.back().detail_lines = 3;
+    rows.push_back(
+        {"Custom kit editor",
+         "Create a draft from chosen weapon, clothes and supply. Edits do not "
+         "move gear.",
+         "chest", "New draft", [&, group_weapon, group_outfit, product] {
+           ui.kit_draft = {
+               "Custom kit " + std::to_string(save.custom_kits.size() + 1),
+               group_outfit,
+               {product},
+               group_weapon};
+           if (product == "ammo" || product == "potion" ||
+               product == "repair" || product == "campfire") {
+             ui.kit_draft.quantities[product] = ui.gov_amount;
+           }
+           ui.kit_edit_index = -1;
+           ui.kit_draft_active = true;
+           ui.kit_name_mode = false;
+         }});
+    rows.back().id = "kit-new-draft";
+    rows.back().detail_lines = 3;
+    if (!save.custom_kits.empty()) {
+      ui.custom_kit = std::clamp(ui.custom_kit, 0,
+                                 static_cast<int>(save.custom_kits.size()) - 1);
+      const auto saved = save.custom_kits[ui.custom_kit];
+      rows.push_back(
+          {saved.name,
+           "Saved gear/tools/vessel ownership and individual supply targets.",
+           "chest", "Next saved kit",
+           [&] {
+             ui.custom_kit = (ui.custom_kit + 1) % save.custom_kits.size();
+           },
+           "Apply saved kit",
+           [&] {
+             act(ApplyCustomKit(save, ui.selected_residents, city,
+                                ui.custom_kit));
+           }});
+      rows.back().id =
+          "custom-kit:" + std::to_string(ui.custom_kit) + ":" + saved.name;
+      const bool confirming = ui.kit_delete_candidate == ui.custom_kit;
+      rows.push_back({"Edit or delete " + saved.name,
+                      "Deleting removes only the definition; every resident "
+                      "keeps their belongings.",
+                      "chest", "Edit kit",
+                      [&, saved, index = ui.custom_kit] {
+                        ui.kit_draft = ui.kit_original = saved;
+                        ui.kit_edit_index = index;
+                        ui.kit_draft_active = true;
+                        ui.kit_name_mode = false;
+                      },
+                      confirming ? "Confirm delete" : "Delete kit",
+                      [&, saved, index = ui.custom_kit, confirming] {
+                        if (!confirming) {
+                          ui.kit_delete_candidate = index;
+                          return;
+                        }
+                        if (index >=
+                                static_cast<int>(save.custom_kits.size()) ||
+                            !(save.custom_kits[index] == saved)) {
+                          act({false, "Kit changed; select it again"});
+                        } else {
+                          act(DeleteWorkKit(save, index));
+                        }
+                        ui.kit_delete_candidate = -1;
+                      }});
+      rows.back().id = "edit-delete-kit:" + std::to_string(ui.custom_kit) +
+                       ":" + saved.name + (confirming ? ":confirm" : ":start");
+      rows.back().detail_lines = 3;
+    }
+    if (ui.kit_draft_active) {
+      rows.push_back({"Draft: " + ui.kit_draft.name,
+                      "Edit name uses the top text field. Enter finishes "
+                      "typing; Finish name restores resident search.",
+                      "chest", "Edit name",
+                      [&] {
+                        ui.kit_name_mode = true;
+                        ui.state_search_focus = true;
+                        ui.gov_page = 0;
+                        ClearUiFocus();
+                      },
+                      "Finish name",
+                      [&] {
+                        ui.kit_name_mode = false;
+                        ui.state_search_focus = false;
+                      }});
+      rows.back().id = "kit-edit-name";
+      rows.back().detail_lines = 3;
+      rows.push_back(
+          {"Draft weapon and clothes",
+           "Weapon: " +
+               (ui.kit_draft.weapon.empty()
+                    ? std::string("Keep")
+                    : Weapon(ui.kit_draft.weapon).name) +
+               " · Clothes: " +
+               (ui.kit_draft.outfit.empty() ? std::string("Keep")
+                                            : Outfit(ui.kit_draft.outfit).name),
+           "chest", "Use chosen gear",
+           [&, group_weapon, group_outfit] {
+             ui.kit_draft.weapon = group_weapon;
+             ui.kit_draft.outfit = group_outfit;
+           },
+           "Clear gear",
+           [&] {
+             ui.kit_draft.weapon.clear();
+             ui.kit_draft.outfit.clear();
+           }});
+      rows.back().id = "kit-edit-gear";
+      rows.back().detail_lines = 3;
+      rows.push_back({"Add/update " + ProductName(product),
+                      "Flags use one personal copy. Consumables top up to "
+                      "transfer batch " +
+                          std::to_string(ui.gov_amount) +
+                          ". Up to 32 different items per kit.",
+                      "chest", "Add item", [&, product] {
+                        if (std::find(ui.kit_draft.tools.begin(),
+                                      ui.kit_draft.tools.end(),
+                                      product) == ui.kit_draft.tools.end()) {
+                          if (ui.kit_draft.tools.size() >= 32) {
+                            act({false, "Kit item limit: 32"});
+                            return;
+                          }
+                          ui.kit_draft.tools.push_back(product);
+                        }
+                        if (product == "ammo" || product == "potion" ||
+                            product == "repair" || product == "campfire") {
+                          ui.kit_draft.quantities[product] = ui.gov_amount;
+                        }
+                      }});
+      rows.back().id = "kit-add-item:" + product;
+      rows.back().detail_lines = 3;
+      for (const auto& item : ui.kit_draft.tools) {
+        const bool counted = item == "ammo" || item == "potion" ||
+                             item == "repair" || item == "campfire";
+        const int count = ui.kit_draft.quantities.contains(item)
+                              ? ui.kit_draft.quantities.at(item)
+                              : 1;
+        rows.push_back(
+            {ProductName(item) + " · target " + std::to_string(count),
+             counted ? "Top up personal cargo. Count +1; hold Shift for -1 "
+                       "(1-1000)."
+                     : "One ownership copy per resident.",
+             "chest", counted ? "Count +1 / Shift -1" : "",
+             counted ? std::function<void()>([&, item, count] {
+               ui.kit_draft.quantities[item] =
+                   std::clamp(count + (IsKeyDown(KEY_LEFT_SHIFT) ||
+                                               IsKeyDown(KEY_RIGHT_SHIFT)
+                                           ? -1
+                                           : 1),
+                              1, 1000);
+             })
+                     : std::function<void()>{},
+             "Remove item", [&, item] {
+               std::erase(ui.kit_draft.tools, item);
+               ui.kit_draft.quantities.erase(item);
+             }});
+        rows.back().id = "kit-item:" + item;
+        rows.back().detail_lines = 3;
+      }
+      rows.push_back(
+          {"Save kit definition",
+           "Saving does not issue equipment. Apply saved kit remains a "
+           "separate atomic action.",
+           "chest", "Save draft",
+           [&] {
+             Action result;
+             if (ui.kit_edit_index < 0) {
+               result = StoreWorkKit(save, ui.kit_draft);
+             } else if (ui.kit_edit_index >=
+                            static_cast<int>(save.custom_kits.size()) ||
+                        !(save.custom_kits[ui.kit_edit_index] ==
+                          ui.kit_original)) {
+               result = {false, "Kit changed; reopen its editor"};
+             } else {
+               result = UpdateWorkKit(save, ui.kit_edit_index, ui.kit_draft);
+             }
+             act(result);
+             if (result.ok) {
+               ui.kit_draft_active = false;
+               ui.kit_name_mode = false;
+               ui.state_search_focus = false;
+             }
+           },
+           "Discard draft",
+           [&] {
+             ui.kit_draft_active = false;
+             ui.kit_name_mode = false;
+             ui.state_search_focus = false;
+           }});
+      rows.back().id = "kit-save-draft:" + std::to_string(ui.kit_edit_index);
+      rows.back().detail_lines = 3;
+    }
+    const std::vector<std::string> priorities = {"Low", "Normal", "High"};
+    rows.push_back(
+        {"Group work priority: " + priorities[ui.group_priority],
+         "Breaks equal-deadline work ties. Does not speed up work, "
+         "prioritize movement or overtake older freight/work events.",
+         "book", "Next priority",
+         [&] { ui.group_priority = (ui.group_priority + 1) % 3; }, "Apply",
+         [&] {
+           act(SetWorkPriority(save, ui.selected_residents, ui.group_priority));
+         }});
+    rows.back().id = "group-work-priority:" + std::to_string(ui.group_priority);
+    rows.back().detail_lines = 3;
+    if (ui.compare_resident >= 0) {
+      const auto comparison =
+          CompareResidents(save, save.controlled_npc, ui.compare_resident);
+      rows.push_back({"Resident comparison",
+                      "First: selected resident · Second: comparison target. "
+                      "Read-only; no gear or cargo transfer.",
+                      "person", "Close", [&] { ui.compare_resident = -1; }});
+      rows.back().id = "comparison-close";
+      for (const auto& row : comparison) {
+        rows.push_back({row.label,
+                        "First: " + row.first + " · Second: " + row.second,
+                        "person"});
+        rows.back().detail_lines = 3;
+      }
+      if (comparison.empty()) {
+        rows.push_back(
+            {"Comparison unavailable", "Select an owned resident to compare."});
+      }
+    }
+    if (residents.empty()) {
+      rows.push_back({"No matching residents",
+                      "Clear the search to show everyone.", "person"});
+    }
+    for (int npc : residents) {
+      const auto& c = *GetCitizen(save, npc);
       rows.push_back(
           {ResidentName(save, npc) +
                (npc == save.controlled_npc ? " · selected" : ""),
@@ -252,7 +1647,7 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
                                                          : c.health) +
                " · " + c.job + " · " +
                (c.weapon.empty() ? "unarmed" : Weapon(c.weapon).name),
-           "person", c.state == "active" ? "Control" : "",
+           "person", c.state == "active" ? "Select" : "",
            c.state == "active"
                ? std::function<void()>([&, npc] { ui.request_control = npc; })
                : std::function<void()>{},
@@ -266,11 +1661,61 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
              })
                                  : std::function<void()>{}});
       rows.back().id = "resident-control:" + std::to_string(npc);
+      rows.push_back({ResidentName(save, npc) + " · selection and comparison",
+                      "Comparison uses the live selected resident's health, "
+                      "personal cargo and equipment.",
+                      "person", "Compare",
+                      [&, npc] {
+                        ui.compare_resident = npc;
+                        ui.gov_page = 0;
+                      },
+                      c.state == "active"
+                          ? (std::find(ui.selected_residents.begin(),
+                                       ui.selected_residents.end(),
+                                       npc) != ui.selected_residents.end()
+                                 ? "Deselect"
+                                 : "Select")
+                          : "",
+                      c.state == "active" ? std::function<void()>([&, npc] {
+                        auto it = std::find(ui.selected_residents.begin(),
+                                            ui.selected_residents.end(), npc);
+                        if (it == ui.selected_residents.end()) {
+                          ui.selected_residents.push_back(npc);
+                        } else {
+                          ui.selected_residents.erase(it);
+                        }
+                      })
+                                          : std::function<void()>{}});
+      rows.back().id = "resident-compare:" + std::to_string(npc);
+      if (c.state == "active" && npc != save.controlled_npc) {
+        const bool confirming = ui.dismiss_candidate == npc;
+        rows.push_back({ResidentName(save, npc) + " · dismissal",
+                        "Permanent departure. Must be at home warehouse; all "
+                        "cargo/gear returns "
+                        "without coin payments. Clear storage space first.",
+                        "person", confirming ? "Confirm dismiss" : "Dismiss",
+                        [&, npc, confirming] {
+                          if (confirming) {
+                            act(DismissResident(save, npc));
+                            ui.dismiss_candidate = -1;
+                          } else {
+                            ui.dismiss_candidate = npc;
+                          }
+                        },
+                        confirming ? "Keep resident" : "",
+                        confirming ? std::function<void()>(
+                                         [&] { ui.dismiss_candidate = -1; })
+                                   : std::function<void()>{}});
+        rows.back().id = "dismiss:" + std::to_string(npc) +
+                         (confirming ? ":confirm" : ":start");
+        rows.back().detail_lines = 3;
+      }
       if (c.state == "active") {
         rows.push_back(
             {ResidentName(save, npc) + " · " +
-                 (c.order.kind == "idle"
-                      ? "Idle"
+                 (c.order.kind == "idle" ? "Idle"
+                  : c.order.kind == "route"
+                      ? "Planned movement route"
                       : (c.order.kind == "gather" ? "Gather " : "Plant ") +
                             std::string(GoodName(c.order.good))),
              "Cargo: fish " + std::to_string(c.cargo.fish) + ", ore " +
@@ -292,43 +1737,53 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
         rows.back().tooltip =
             ResidentOrderLabel(c) + "\n" + rows.back().detail +
             "\nOrder assigns: " + commands[ui.resident_order_choice].name;
-        rows.back().detail = c.order.status;
+        rows.back().detail =
+            c.order.status + " · Priority: " + priorities[c.work_priority];
         rows.back().id = "resident-order:" + std::to_string(npc) + ":" +
                          std::to_string(ui.resident_order_choice);
+        rows.push_back({ResidentName(save, npc) + " · movement route",
+                        "Plan 1-16 local land points. Movement pauses away "
+                        "from the player.",
+                        "person", "Plan route", [&, npc] {
+                          ui.resident_route_npc = npc;
+                          ui.resident_route_points.clear();
+                          ui.road_status.clear();
+                          ui.road_edit = false;
+                          ui.government = false;
+                          ui.cartography = true;
+                          ui.map_layer_override = 0;
+                          ui.map_center = GetCitizen(save, npc)->position;
+                          ui.map_range = 900;
+                        }});
+        rows.back().id = "resident-route:" + std::to_string(npc);
       }
     }
   } else if (ui.gov_tab == 1) {
-    bool owned = OwnsCity(save, city);
-    rows.push_back({"Resident cargo and city resources",
-                    "Transfers are free and require the selected resident on "
-                    "this town's territory.",
-                    "chest", "Deposit all", [&] {
-                      if (!OwnsCity(save, city) ||
-                          CityAt(save, save.player) != city) {
-                        act({false, "Visit your town before unloading cargo"});
-                        return;
-                      }
-                      for (int g = 0; g < kGoodTypes; ++g) {
-                        if (save.stocks[city][g] >
-                            1000000 - GoodCount(save.inventory, g)) {
-                          act({false, "Warehouse full"});
-                          return;
-                        }
-                      }
-                      for (int g = 0; g < kGoodTypes; ++g) {
-                        int amount = GoodCount(save.inventory, g);
-                        if (amount > 0) {
-                          TransferGoods(save, city, g, amount, true);
-                        }
-                      }
-                      act({true, "All resource cargo deposited"});
-                    }});
+    deposit_all = [&] {
+      if (!HasControlled(save) || !OwnsCity(save, city) ||
+          CityAt(save, save.player) != city) {
+        act({false, "Visit your town before unloading cargo"});
+        return;
+      }
+      for (int g = 0; g < kGoodTypes; ++g) {
+        if (save.stocks[city][g] > 1000000 - GoodCount(save.inventory, g)) {
+          act({false, "Warehouse full"});
+          return;
+        }
+      }
+      for (int g = 0; g < kGoodTypes; ++g) {
+        int amount = GoodCount(save.inventory, g);
+        if (amount > 0) {
+          TransferGoods(save, city, g, amount, true);
+        }
+      }
+      act({true, "All resource cargo deposited"});
+    };
     for (int g = 0; g < kGoodTypes; ++g) {
-      rows.push_back({GoodName(g),
-                      "City resources " + std::to_string(save.stocks[city][g]) +
-                          " · Carried " +
-                          std::to_string(GoodCount(save.inventory, g)),
-                      "good_" + std::to_string(g), "Deposit",
+      if (!MatchesSearch(GoodName(g), ui.warehouse_search)) {
+        continue;
+      }
+      rows.push_back({GoodName(g), "", "good_" + std::to_string(g), "Deposit",
                       owned ? std::function<void()>([&, g] {
                         act(TransferGoods(save, city, g, ui.gov_amount, true));
                       })
@@ -338,11 +1793,13 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
                         act(TransferGoods(save, city, g, ui.gov_amount, false));
                       })
                             : std::function<void()>{}});
+      rows.back().id = "warehouse-good:" + std::to_string(g);
+      rows.back().material = g;
     }
     std::set<std::string> products;
     for (const auto& [id, count] : save.city_products[city]) {
       if (count > 0) {
-        products.insert(id);
+        products.insert(id.starts_with("exhibit:") ? id.substr(8) : id);
       }
     }
     if (const auto* c = GetCitizen(save, save.controlled_npc)) {
@@ -380,53 +1837,131 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
       }
     }
     for (const auto& id : products) {
+      if (!MatchesSearch(ProductName(id), ui.warehouse_search)) {
+        continue;
+      }
       int stock = save.city_products[city].contains(id)
                       ? save.city_products[city].at(id)
                       : 0;
+      if (const auto* item = Specialty(id)) {
+        const auto& store = save.city_products[city];
+        const bool shown =
+            store.contains("exhibit:" + id) && store.at("exhibit:" + id) > 0;
+        rows.push_back(
+            {item->name + " · " + RarityName(RecipeRarity(*item)),
+             std::to_string(stock) + " for trade · " +
+                 GetContent().towns[TownType(item->origin)].name +
+                 (shown ? " · One on public display"
+                        : " · Sell in Trade or reserve one for display."),
+             RecipeIcon(*item), owned ? (shown ? "Take down" : "Exhibit") : "",
+             [&, city, id, shown] {
+               act(ExhibitSpecialty(save, city, id, !shown));
+             }});
+        rows.back().detail_lines = 2;
+        rows.back().id = "warehouse-product:" + id;
+        continue;
+      }
       rows.push_back(
           {ProductName(id),
            "Warehouse copies " + std::to_string(stock) +
                " · equipped copies must be unequipped before depositing",
-           "book", "Deposit",
+           ProductIcon(id), "Deposit",
            [&, id] { act(TransferProduct(save, city, id, true)); }, "Withdraw",
            [&, id] { act(TransferProduct(save, city, id, false)); }});
+      rows.back().id = "warehouse-product:" + id;
+    }
+    std::stable_partition(rows.begin(), rows.end(), [](const auto& row) {
+      return row.id.starts_with("warehouse-product:specialty:");
+    });
+    if (rows.empty() && !ui.warehouse_search.empty()) {
+      rows.push_back({"No matching items",
+                      "Clear the search to show all goods and equipment."});
+    }
+  } else if (ui.gov_tab == 2 && !owned) {
+    const auto craft = InspectLocalCraft(save, city);
+    if (craft.recipe) {
+      rows.push_back(WorkshopReport(save, craft));
+      for (int good = 0; good < kGoodTypes; ++good) {
+        const auto cost = craft.recipe->cost[good];
+        if (cost) {
+          rows.push_back({GoodName(good),
+                          std::to_string(save.stocks[city][good]) +
+                              " stored · " + std::to_string(cost) +
+                              (craft.job ? " reserved" : " per piece"),
+                          "good_" + std::to_string(good)});
+        }
+      }
     }
   } else if (ui.gov_tab == 2) {
     std::vector<const Facility*> workshops;
     for (const auto& f : save.facilities) {
-      if (ConnectedCities(save, city, f.city) &&
+      if (owned && f.city == city && !f.mothballed &&
           (f.kind == "workbench" || f.kind == "forge" || f.kind == "tailor" ||
-           f.kind == "shipyard" || f.kind == "alchemy")) {
+           f.kind == "shipyard" || f.kind == "alchemy" || f.kind == "school")) {
         workshops.push_back(&f);
       }
     }
     auto selected_workshop =
         std::find_if(workshops.begin(), workshops.end(),
                      [&](const auto* f) { return f->id == ui.gov_facility; });
+    if (selected_workshop == workshops.end()) {
+      ui.gov_facility = 0;
+    }
     std::string label =
         selected_workshop == workshops.end()
             ? "Automatic workshop"
             : (*selected_workshop)->kind + " #" +
                   std::to_string((*selected_workshop)->id) + " · " +
                   Settlements()[(*selected_workshop)->city].name;
-    rows.push_back(
-        {label,
-         "Materials come from " + Settlements()[city].name +
-             "; output returns to these city resources. Each workshop has "
-             "eight queue slots.",
-         "book", "Change", [&, workshops] {
-           auto it = std::find_if(
-               workshops.begin(), workshops.end(),
-               [&](const auto* f) { return f->id == ui.gov_facility; });
-           ui.gov_facility =
-               it == workshops.end()
-                   ? (workshops.empty() ? 0 : workshops.front()->id)
-               : ++it == workshops.end() ? 0
-                                         : (*it)->id;
-           ui.gov_page = 0;
-         }});
+    rows.push_back({label,
+                    "Input and output: " + Settlements()[city].name +
+                        " · 8 slots per workshop",
+                    "book", "Change", [&, workshops] {
+                      auto it = std::find_if(workshops.begin(), workshops.end(),
+                                             [&](const auto* f) {
+                                               return f->id == ui.gov_facility;
+                                             });
+                      ui.gov_facility =
+                          it == workshops.end()
+                              ? (workshops.empty() ? 0 : workshops.front()->id)
+                          : ++it == workshops.end() ? 0
+                                                    : (*it)->id;
+                      ui.gov_page = 0;
+                    }});
+    if (selected_workshop != workshops.end()) {
+      const auto& site = **selected_workshop;
+      const auto id = site.id;
+      const int npc = save.controlled_npc;
+      if (const auto* c = GetCitizen(save, npc)) {
+        const auto level = Proficiency(*c, site.kind);
+        const bool learning = c->lessons && c->workplace == id;
+        std::string detail =
+            learning
+                ? "Training · " + std::to_string(c->lessons) + " turns left"
+                : "Report to the site, then study. Advanced lessons need a "
+                  "local school or a senior tutor.";
+        if (c->workplace == id && !learning) {
+          detail = c->order.kind != "idle" ? "On another order or en route"
+                   : Length(c->position - site.position) <= 112
+                       ? "At the workshop"
+                       : "Away from the workshop";
+          detail += " · " + std::string(level ? "Practice improves proficiency."
+                                              : "Study to qualify.");
+        }
+        rows.push_back(
+            {ResidentName(save, npc) + " · " + Profession(site.kind) + " " +
+                 std::to_string(level),
+             detail, "person", "Report",
+             [&, npc, id] { act(ReportToWork(world, save, npc, id)); },
+             learning ? "End study" : "Study",
+             [&, npc, id] { act(Study(save, npc, id)); }});
+        rows.back().id =
+            "workplace:" + std::to_string(id) + ":" + std::to_string(npc);
+      }
+    }
     for (const auto& job : save.production) {
-      if (job.source != city) {
+      if (ui.gov_facility ? job.facility != ui.gov_facility
+                          : job.source != city) {
         continue;
       }
       uint64_t id = job.id;
@@ -438,6 +1973,16 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
       }
       const auto progress = GetProductionProgress(save, job);
       std::string detail = progress.state + " · ";
+      if (recipe) {
+        for (const auto* site : workshops) {
+          if (site->id != job.facility) {
+            continue;
+          }
+          if (const auto* worker = Artisan(save, *site, *recipe)) {
+            detail += ResidentName(save, worker->npc) + " · ";
+          }
+        }
+      }
       if (progress.ahead > 0) {
         detail += "starts in " + Duration(progress.starts_in) + " · ";
       }
@@ -450,19 +1995,32 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
            recipe ? RecipeIcon(*recipe) : "book",
            "Cancel",
            [&, id] { act(CancelProduction(save, id)); },
-           "",
-           {},
+           "Make next",
+           [&, id] { act(PromoteProduction(save, id)); },
            true,
-           "Production advances while this world is open, including menus "
-           "and an inactive/minimized window. Inputs are reserved; output "
-           "returns to city resources.",
+           "Production advances only when you end a turn. Planning and menus "
+           "do not advance it. Inputs are reserved; output returns to city "
+           "resources.",
            {},
            progress.fraction});
       rows.back().id = "job:" + std::to_string(job.id);
     }
     int matches = 0;
+    std::vector<int> catalogue;
     for (int i = 0; i < static_cast<int>(Recipes().size()); ++i) {
+      const auto& origin = Recipes()[i].origin;
+      if (!origin.empty() && TownType(origin) == Settlements()[city].type) {
+        catalogue.insert(catalogue.begin(), i);
+      } else if (origin.empty()) {
+        catalogue.push_back(i);
+      }
+    }
+    for (int i : catalogue) {
       const auto& recipe = Recipes()[i];
+      if (selected_workshop != workshops.end() &&
+          RecipeFacility(recipe) != (*selected_workshop)->kind) {
+        continue;
+      }
       if (lowercase(recipe.name).find(lowercase(ui.production_search)) ==
           std::string::npos) {
         continue;
@@ -479,9 +2037,16 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
           tooltip += "\n- " + missing;
         }
       }
+      const auto duration = Duration(CraftDelay(recipe));
+      const auto title =
+          recipe.origin.empty()
+              ? recipe.name
+              : recipe.name + " · " + RarityName(RecipeRarity(recipe));
+      const bool inline_duration = compact && !status.requirements.empty();
       rows.push_back(
-          {recipe.name,
-           Duration(CraftDelay(recipe)) + " · resources: available / required",
+          {inline_duration ? title + " · " + duration : title,
+           inline_duration ? ""
+                           : duration + " · resources: available / required",
            RecipeIcon(recipe),
            "Queue",
            [&, i] { act(QueueProduction(save, i, city, ui.gov_facility)); },
@@ -512,46 +2077,688 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
              : reward == "care"  ? std::string("Town medical supplies")
                                  : std::string("Town trust");
     };
-    for (const auto& task : save.city_tasks) {
-      if (task.completed || (task.kind == "trade") != trade ||
-          (ui.town_hall && task.city != city) ||
-          (!trade && task.city != city)) {
-        continue;
+    const std::vector<std::string> filters = {"Open", "Available", "Accepted",
+                                              "Closed"};
+    ui.board_filter = std::clamp(ui.board_filter, 0, 3);
+    const std::vector<std::string> sorts = {"Created", "Distance", "Reward"};
+    ui.board_sort = std::clamp(ui.board_sort, 0, 2);
+    const float cell = (span - 16) / 3;
+    if (!newspaper || article == kOrders) {
+      if (button({left, body.y, cell, 33},
+                 "Status: " + filters[ui.board_filter], true, false,
+                 "board-filter")) {
+        ui.board_filter = (ui.board_filter + 1) % 4;
+        ui.gov_page = 0;
       }
-      uint64_t id = task.id;
-      std::string detail = std::to_string(task.quantity) + " " +
-                           GoodName(task.good) + " · " +
-                           (trade ? std::to_string(task.price) + " coins"
-                                  : "Reward: " + reward_label(task.reward));
-      if (task.kind == "survey") {
-        detail =
-            "Discover two new towns after accepting · Reward: Civic charter";
+      if (button({left + cell + 8, body.y, cell, 33},
+                 "Sort: " + sorts[ui.board_sort], true, false, "board-sort")) {
+        ui.board_sort = (ui.board_sort + 1) % 3;
+        ui.gov_page = 0;
       }
-      if (task.kind.starts_with("legacy:")) {
-        detail += " · migrated objective";
+      if (button({end - cell, body.y, cell, 33},
+                 ui.town_hall || ui.board_local ? "This town" : "All towns",
+                 !ui.town_hall, false, "board-scope")) {
+        ui.board_local = !ui.board_local;
+        ui.gov_page = 0;
       }
-      std::string objective = task.kind == "survey" ? "Town survey"
-                              : trade               ? "Supply order"
-                                                    : "Town supply project";
-      rows.push_back({Settlements()[task.city].name + " · " + objective +
-                          " · " + (task.accepted ? "Accepted" : "Available"),
-                      detail, "book", task.accepted ? "Deliver" : "Accept",
-                      [&, id, accepted = task.accepted] {
-                        act(accepted ? FinishCityTask(save, id)
-                                     : AcceptCityTask(save, id));
-                      },
-                      task.accepted ? "Abandon" : "",
-                      task.accepted ? std::function<void()>([&, id] {
-                        act(CancelCityTask(save, id));
-                      })
-                                    : std::function<void()>{}});
+      body.y += 44;
+      body.height -= 44;
     }
-    if (rows.empty()) {
-      rows.push_back({trade ? "No open trade orders" : "No open town projects",
-                      "Boards refresh from actual stock deficits. Accepted "
-                      "tasks and incoming deliveries reserve the same need."});
+    auto offer_open = [&](const std::string& id, const std::string& title,
+                          const std::string& summary, const std::string& icon) {
+      const bool open = ui.expanded_offer == id;
+      NationRow heading{title, summary, icon, open ? "Collapse" : "Expand",
+                        [&ui, id, open] {
+                          ui.expanded_offer = open ? "" : id;
+                          ui.offer_anchor = id;
+                          ui.state_search_focus = false;
+                        }};
+      heading.id = id;
+      heading.headline = true;
+      heading.offer = true;
+      rows.push_back(std::move(heading));
+      return open;
+    };
+    std::vector<NationRow> collapsed;
+    if (newspaper) {
+      const auto news = ExchangeHeadlines(save, city);
+      auto add_heading = [&](int index, const std::string& title,
+                             const std::string& detail,
+                             const std::string& icon) {
+        const bool expanded = article == index;
+        NationRow heading{title, detail, icon, expanded ? "Collapse" : "Expand",
+                          [&, index, expanded] {
+                            ui.news_article = expanded ? -1 : index;
+                            ui.expanded_offer.clear();
+                            ui.state_search_focus = false;
+                            ui.gov_page = 0;
+                          }};
+        heading.headline = true;
+        heading.detail_lines = 4;
+        heading.id =
+            "trade:" + std::to_string(city) + ":" + std::to_string(index);
+        (expanded ? rows : collapsed).push_back(std::move(heading));
+      };
+      constexpr std::array icons{"book", "coins", "pickaxe", "chest", "coins"};
+      auto add_desk = [&](Desk desk) {
+        const int index = static_cast<int>(desk);
+        const auto& item = news[index];
+        add_heading(
+            index,
+            desk == Desk::kTender ? "Tender · " + item.title : item.title,
+            item.detail, icons[index]);
+      };
+      add_desk(Desk::kTender);
+      add_heading(kRegional, "Regional goods",
+                  "Buy and sell local specialties by road · Compare prices and "
+                  "available stock",
+                  "chest");
+      const auto orders = FindCityTasks(
+          save, true, (ui.town_hall || ui.board_local) ? city : -1,
+          CityTaskFilter::kOpen, "", CityTaskSort::kCreated);
+      add_heading(kOrders,
+                  "Supply orders · " + std::to_string(orders.size()) + " open" +
+                      (ui.town_hall || ui.board_local ? " in this town"
+                                                      : " across towns"),
+                  "Accept, locate and deliver orders · Filter by status, "
+                  "distance or reward",
+                  "book");
+      add_desk(Desk::kTrade);
+      add_desk(Desk::kAccounts);
+      add_desk(Desk::kWorks);
+      add_desk(Desk::kCredit);
+      if (article >= 0 && article < kRegional) {
+        for (const auto& line : ExchangeReport(save, city)) {
+          if (static_cast<int>(line.desk) != article) {
+            continue;
+          }
+          NationRow row{line.title, line.detail, icons[article]};
+          if (!line.first.empty()) {
+            row.first = line.first;
+            row.primary = [&, city, key = line.action] {
+              act(ExchangeOrder(save, city, key));
+            };
+          }
+          if (!line.second.empty()) {
+            row.second = line.second;
+            row.secondary = [&, city, key = line.alternative] {
+              act(ExchangeOrder(save, city, key));
+            };
+          }
+          rows.push_back(std::move(row));
+          rows.back().detail_lines = 10;
+          rows.back().id =
+              "exchange:" + std::to_string(city) + ":" + line.action;
+        }
+      }
+    }
+    if (regional || (!newspaper && trade && owned && ui.board_filter < 2)) {
+      std::vector<int> markets;
+      for (int other : cities) {
+        if (!OwnsCity(save, other) && FreightCityAccess(save, other)) {
+          markets.push_back(other);
+        }
+      }
+      if (markets.empty()) {
+        rows.push_back({"Regional goods",
+                        "Discover a friendly foreign town and build a road to "
+                        "trade workshop specialties.",
+                        "town"});
+      } else {
+        const int market = markets[ui.specialty_market % markets.size()];
+        const std::string prefix =
+            "specialty:" + std::to_string(city) + ":" + std::to_string(market);
+        rows.push_back(
+            {"Regional goods · " + Settlements()[market].name,
+             "Trading and an explored road required. Buy with state funds; "
+             "sales pay your town on arrival. One piece per wagon.",
+             "town", "Next market", [&] {
+               ++ui.specialty_market;
+               ui.gov_page = 0;
+             }});
+        rows.back().id = prefix;
+        rows.back().detail_lines = 3;
+        for (const auto& item : Recipes()) {
+          if (item.origin.empty() ||
+              !MatchesSearch(item.name,
+                             regional ? ui.regional_search : ui.board_search)) {
+            continue;
+          }
+          const auto product = item.result;
+          const int ask = SpecialtyPrice(save, market, product, true);
+          const int bid = SpecialtyPrice(save, market, product, false);
+          const auto& store = save.city_products[city];
+          const int copies = store.contains(product) ? store.at(product) : 0;
+          if (!ask && !copies) {
+            continue;
+          }
+          if (!offer_open("offer:" + prefix + ":" + product,
+                          item.name + " · " + RarityName(RecipeRarity(item)),
+                          Settlements()[market].name + " · " +
+                              (ask ? "Buy for " + std::to_string(ask)
+                                   : "Not for sale") +
+                              (bid ? " · Sell for " + std::to_string(bid)
+                                   : " · No buyer"),
+                          RecipeIcon(item))) {
+            continue;
+          }
+          rows.push_back(
+              {"Trade terms · " + item.name,
+               "Origin: " + GetContent().towns[TownType(item.origin)].name +
+                   "\nLocal stock: " + std::to_string(copies) +
+                   "\nDelivery: one piece per wagon\n" + item.effect,
+               RecipeIcon(item), ask ? "Buy " + std::to_string(ask) : "",
+               ask ? std::function<void()>([&, city, market, product] {
+                 act(TradeSpecialty(save, city, market, product, true));
+               })
+                   : std::function<void()>{},
+               bid && copies ? "Sell " + std::to_string(bid) : "",
+               bid && copies
+                   ? std::function<void()>([&, city, market, product] {
+                       act(TradeSpecialty(save, city, market, product, false));
+                     })
+                   : std::function<void()>{}});
+          rows.back().id = prefix + ":" + product;
+          rows.back().detail_lines = 8;
+        }
+      }
+    }
+    if (!newspaper || article == kOrders) {
+      if (!trade && OwnsCity(save, city)) {
+        const std::vector<std::string> commission_products = {
+            "weapon:wood_sword", "outfit:traveler", "axe", "potion", "repair"};
+        const std::string product =
+            commission_products[ui.commission_product %
+                                commission_products.size()];
+        rows.push_back(
+            {"Equipment project: " + ProductName(product),
+             "Post one permanent project per type and town. Deliver two spare "
+             "warehouse copies; they are consumed for town trust, without "
+             "coins.",
+             "book", "Change item",
+             [&] { ui.commission_product = (ui.commission_product + 1) % 5; },
+             "Post project",
+             [&, product] { act(CommissionEquipment(save, city, product)); }});
+        rows.back().id = "commission:" + product;
+        rows.back().detail_lines = 3;
+      }
+      const auto tasks = FindCityTasks(
+          save, trade, (ui.town_hall || ui.board_local) ? city : -1,
+          static_cast<CityTaskFilter>(ui.board_filter), ui.board_search,
+          static_cast<CityTaskSort>(ui.board_sort));
+      for (uint64_t task_id : tasks) {
+        const auto it =
+            std::find_if(save.city_tasks.begin(), save.city_tasks.end(),
+                         [&](const auto& task) { return task.id == task_id; });
+        const auto& task = *it;
+        uint64_t id = task.id;
+        const std::string goods =
+            std::to_string(task.quantity) + " " +
+            (task.product.empty() ? std::string(GoodName(task.good))
+                                  : ProductName(task.product));
+        const std::string status = task.completed  ? "Closed"
+                                   : task.accepted ? "Accepted"
+                                                   : "Available";
+        if (trade &&
+            !offer_open(
+                "supply:" + std::to_string(id),
+                Settlements()[task.city].name + " · " + goods,
+                status + " · " + std::to_string(task.price) + " coins" +
+                    (!task.completed && task.expires > 0
+                         ? (task.expires <= save.game_time
+                                ? " · Expired"
+                                : " · " +
+                                      Duration(task.expires - save.game_time) +
+                                      " left")
+                         : ""),
+                "book")) {
+          continue;
+        }
+        std::string detail =
+            trade ? "Requested: " + goods +
+                        "\nPayment: " + std::to_string(task.price) + " coins"
+                  : goods + " · Reward: " + reward_label(task.reward);
+        if (task.kind == "survey") {
+          detail =
+              "Discover two new towns after accepting · Reward: Civic charter";
+        }
+        if (task.kind.starts_with("legacy:")) {
+          detail += " · migrated objective";
+        }
+        detail += std::string(trade ? "\nDistance: " : " · Distance ") +
+                  std::to_string(static_cast<int>(
+                      Length(Settlements()[task.city].pos - save.player)));
+        if (!task.completed && task.expires > 0) {
+          detail += trade ? "\n" : " · ";
+          detail += task.expires <= save.game_time
+                        ? "Expired; refund pending"
+                        : std::string(task.accepted ? "Deliver in "
+                                                    : "Offer ends in ") +
+                              Duration(task.expires - save.game_time);
+        } else if (!task.completed) {
+          detail += trade ? "\nNo deadline" : " · No deadline";
+        }
+        std::string objective = task.kind == "equipment" ? "Equipment project"
+                                : task.kind == "survey"  ? "Town survey"
+                                : trade ? "Supply order"
+                                        : "Town supply project";
+        rows.push_back(
+            {trade ? "Supply terms · " + Settlements()[task.city].name
+                   : Settlements()[task.city].name + " · " + objective + " · " +
+                         status,
+             detail, "book",
+             task.completed  ? ""
+             : task.accepted ? "Deliver"
+                             : "Accept",
+             task.completed
+                 ? std::function<void()>{}
+                 : std::function<void()>([&, id, accepted = task.accepted] {
+                     act(accepted ? FinishCityTask(save, id)
+                                  : AcceptCityTask(save, id));
+                   }),
+             task.accepted && !task.completed ? "Abandon" : "",
+             task.accepted && !task.completed ? std::function<void()>([&, id] {
+               act(CancelCityTask(save, id));
+             })
+                                              : std::function<void()>{}});
+        rows.back().id = "board-task:" + std::to_string(id);
+        rows.back().detail_lines = trade ? 8 : 3;
+        if (!task.completed) {
+          rows.push_back(
+              {"Delivery location · " + Settlements()[task.city].name,
+               trade ? "Mark the buyer's town on your map."
+                     : "Adds or updates one explored surface journal marker. "
+                       "Survey discoveries are not revealed by this marker.",
+               "book", "Mark on map", [&, id, target_city = task.city] {
+                 auto result = MarkCityTask(save, id);
+                 act(result);
+                 if (result.ok) {
+                   ui.government = false;
+                   ui.cartography = true;
+                   ui.map_layer_override = 0;
+                   ui.map_center = Settlements()[target_city].pos + Vec{55, 55};
+                   ui.map_range = 900;
+                   ui.pending_notice = result.message;
+                 }
+               }});
+          rows.back().id = "mark-task:" + std::to_string(id);
+        }
+      }
+      if (tasks.empty() && (rows.empty() || article == kOrders)) {
+        rows.push_back(
+            {"No matching tasks",
+             "Boards refresh from actual stock deficits. Accepted "
+             "tasks and incoming deliveries reserve the same need."});
+      }
+    }
+    for (auto& heading : collapsed) {
+      rows.push_back(std::move(heading));
     }
   } else if (ui.gov_tab == 5) {
+    if (owned && save.strategy_mode &&
+        city < static_cast<int>(save.cabinets.size())) {
+      const auto& office = save.cabinets[city];
+      const auto recommendation = GovernorChoice(save, city);
+      const bool pending = office.plan == CivicPlan::kReview;
+      const auto choice = pending ? recommendation : office.plan;
+      const auto plan = PreviewTown(save, city, choice);
+      const auto& stock = save.stocks[city];
+      const auto food = stock[2] + stock[4];
+      const auto prefix = "town-plan:" + std::to_string(city) + ":";
+      const auto speaker = office.governor >= 0
+                               ? ResidentName(save, office.governor)
+                               : std::string("Town clerk");
+      auto forecast =
+          choice == CivicPlan::kHold
+              ? "Continue current orders only. No extra municipal production "
+                "or sales."
+              : std::to_string(plan.available) + " idle workers · " +
+                    plan.priority + " · Food " + std::to_string(food) + " to " +
+                    std::to_string(plan.stock[2] + plan.stock[4]) + " · Wood " +
+                    std::to_string(stock[0]) + " to " +
+                    std::to_string(plan.stock[0] -
+                                   (plan.export_good == 0 ? 2 : 0)) +
+                    " · Reeds " + std::to_string(stock[3]) + " to " +
+                    std::to_string(plan.stock[3] -
+                                   (plan.export_good == 3 ? 2 : 0)) +
+                    " · Cost " +
+                    std::to_string(plan.overhead +
+                                   (plan.build_sawmill ? 20 : 0)) +
+                    " coins · Expected sales " + std::to_string(plan.proceeds);
+      if (const int due = MaintenanceDue(save, city)) {
+        forecast +=
+            " · Mandatory upkeep " + std::to_string(due) +
+            (save.treasury[city] < due ? " · shortfall risks -5 morale" : "");
+      }
+      rows.push_back(
+          {speaker + " · Turn " + std::to_string(save.turn + 1) +
+               (pending ? " proposal: " : " decision: ") + PlanName(choice),
+           forecast, "town", pending ? "Approve" : "Reopen",
+           [&, city, pending, recommendation] {
+             act(DecideTown(save, city,
+                            pending ? recommendation : CivicPlan::kReview));
+           },
+           "Keep orders",
+           [&, city] { act(DecideTown(save, city, CivicPlan::kHold)); }});
+      rows.back().detail_lines = 4;
+      rows.back().id = prefix + "decision";
+      if (choice > CivicPlan::kHold) {
+        std::string crew;
+        for (int id : plan.crew) {
+          if (!crew.empty()) {
+            crew += ", ";
+          }
+          crew += ResidentName(save, id);
+        }
+        std::string shift =
+            plan.harvest ? "Food +" + std::to_string(plan.harvest) + " · " : "";
+        if (plan.material >= 0) {
+          shift += std::string(GoodName(plan.material)) + " · ";
+        }
+        rows.push_back({shift + std::to_string(plan.available) + " available",
+                        (crew.empty() ? "No free local crew" : crew) +
+                            " · Resting: " +
+                            (office.rules.rest < 0
+                                 ? "none"
+                                 : ResidentName(save, office.rules.rest)),
+                        "person", "Rest one",
+                        [&, city] {
+                          auto rules = save.cabinets[city].rules;
+                          bool next = rules.rest < 0;
+                          for (const auto& c : save.citizens) {
+                            if (next && c.state == "active" && c.city == city &&
+                                c.job != "guard" && c.order.kind == "idle") {
+                              rules.rest = c.npc;
+                              act(SetDirectives(save, city, rules));
+                              return;
+                            }
+                            if (c.npc == rules.rest) {
+                              next = true;
+                            }
+                          }
+                          rules.rest = -1;
+                          act(SetDirectives(save, city, rules));
+                        },
+                        "All available",
+                        [&, city] {
+                          auto rules = save.cabinets[city].rules;
+                          rules.rest = -1;
+                          act(SetDirectives(save, city, rules));
+                        }});
+        rows.back().detail_lines = 4;
+        rows.back().id = prefix + "crew";
+        const auto net = plan.proceeds - plan.overhead -
+                         (plan.build_sawmill ? 20 : 0) + plan.repairs;
+        const int wood =
+            plan.stock[0] - stock[0] - (plan.export_good == 0 ? 2 : 0);
+        const int reeds =
+            plan.stock[3] - stock[3] - (plan.export_good == 3 ? 2 : 0);
+        auto delta = [](int n) {
+          return (n > 0 ? "+" : "") + std::to_string(n);
+        };
+        rows.push_back(
+            {"Compared with waiting · " + delta(wood) + " wood · " +
+                 delta(reeds) + " reeds · " + delta(plan.harvest) + " food · " +
+                 delta(net) + " town coins",
+             ProjectSummary(save, plan.order) +
+                 (plan.repairs
+                      ? " Local repairs: " + std::to_string(plan.repairs * 2) +
+                            " spare workers use " +
+                            std::to_string(plan.repairs * 2) + " wood and " +
+                            std::to_string(plan.repairs) +
+                            " reeds; upkeep falls by " +
+                            std::to_string(plan.repairs) + "."
+                      : ""),
+             "town"});
+        rows.back().detail_lines = 4;
+      }
+      std::string conditions = ClimateSummary(save, city);
+      if (save.turn || save.turn_steps) {
+        conditions += ". Last day: " + DaySummary(office.day);
+        if (office.maintenance) {
+          conditions += " · Paid " + std::to_string(office.paid) + "/" +
+                        std::to_string(office.maintenance);
+        }
+      }
+      rows.push_back({"Local conditions · forecasts assume clear weather",
+                      conditions, "town"});
+      rows.back().detail_lines = 4;
+      const auto next = [](CivicPlan plan) {
+        return plan < CivicPlan::kBalanced || plan == CivicPlan::kIndustry
+                   ? CivicPlan::kBalanced
+                   : static_cast<CivicPlan>(static_cast<int>(plan) + 1);
+      };
+      const auto suggested = PreviewTown(save, city, recommendation);
+      const std::string reason =
+          !suggested.available
+              ? "No free local workers. Existing jobs take precedence."
+          : food < plan.workers * office.reserve
+              ? "Below the food floor. New harvests arrive after this turn's "
+                "meals."
+          : suggested.build_sawmill ? "Spend 20 coins, 12 wood and 5 stone for "
+                                      "up to 2 extra wood per cutting day. " +
+                                          MillOutlook(save, city)
+          : suggested.stock[0] > stock[0]
+              ? "Cut timber for construction. Reed stocks will fall without "
+                "deliveries."
+          : suggested.stock[3] > stock[3]
+              ? "Replenish reeds for local use. Less timber will be available "
+                "for projects."
+              : "Rebuild reserves first. Labor spent on food cannot also "
+                "produce timber.";
+      rows.push_back({GovernorStyle(save, city) + " · recommends " +
+                          PlanName(recommendation),
+                      reason + " Change plan applies this turn only.", "book",
+                      "Change plan",
+                      [&, city, next, choice] {
+                        act(DecideTown(save, city, next(choice)));
+                      },
+                      "Discuss",
+                      [&] {
+                        ui.council_open = true;
+                        ui.gov_page = 0;
+                        ui.gov_status.clear();
+                      }});
+      rows.back().id = prefix + "change";
+      rows.back().detail_lines = 3;
+      const int unresolved = PendingTown(save);
+      rows.push_back(
+          {unresolved < 0 ? "All towns decided" : "Awaiting decisions",
+           "Bulk actions apply only to undecided towns. End turn starts 30 "
+           "seconds of simulation.",
+           "book", unresolved < 0 ? "End turn" : "Next town",
+           [&, city, unresolved] {
+             if (unresolved < 0) {
+               RequestEndTurn(world, save, ui);
+               return;
+             }
+             const int count = static_cast<int>(save.cabinets.size());
+             for (int i = 1; i <= count; ++i) {
+               const int other = (city + i) % count;
+               if (OwnsCity(save, other) &&
+                   save.cabinets[other].plan == CivicPlan::kReview &&
+                   CityPopulation(save, other)) {
+                 ui.gov_city = other;
+                 ui.gov_page = 0;
+                 ui.gov_status = other == city
+                                     ? "This town still needs your decision"
+                                     : "Review the next town";
+                 return;
+               }
+             }
+           },
+           unresolved < 0 ? "" : "Approve all",
+           unresolved < 0 ? std::function<void()>{}
+                          : std::function<void()>([&] {
+                              ApproveTowns(save, false);
+                              ui.gov_status =
+                                  "All remaining plans approved · review "
+                                  "before ending the turn";
+                            })});
+      rows.back().id = prefix + (unresolved < 0 ? "resolve" : "pending");
+      rows.push_back(
+          {"Standing priority · " + PlanName(office.preference),
+           "Municipal budget " + std::to_string(office.spending_limit) +
+               " coins · Regional exports " +
+               (office.allow_exports ? "allowed" : "blocked") +
+               " · Sawmill costs 20 coins, 12 wood and 5 stone on investment "
+               "turns.",
+           "coins", "Priority",
+           [&, city, next] {
+             const auto& c = save.cabinets[city];
+             act(SetTownPolicy(save, city, next(c.preference), c.spending_limit,
+                               c.allow_exports));
+           },
+           "Budget",
+           [&, city] {
+             const auto& c = save.cabinets[city];
+             act(SetTownPolicy(save, city, c.preference,
+                               (c.spending_limit + 10) % 110, c.allow_exports));
+           }});
+      rows.back().id = prefix + "policy";
+      rows.back().detail_lines = 3;
+      rows.push_back(
+          {"Regional market",
+           "Surplus wood or reeds can be sold in pairs every fourth turn after "
+           "expenses. Demand and funds vary.",
+           "chest", office.allow_exports ? "Block sales" : "Allow sales",
+           [&, city] {
+             const auto& c = save.cabinets[city];
+             act(SetTownPolicy(save, city, c.preference, c.spending_limit,
+                               !c.allow_exports));
+           },
+           "Keep all",
+           [&] {
+             ApproveTowns(save, true);
+             ui.gov_status = "Undecided towns will keep their orders";
+           }});
+      rows.back().id = prefix + "exports";
+      rows.push_back(
+          {"Investment and export limits",
+           std::string("Sawmill: ") +
+               (office.allow_mill ? "permitted" : "blocked") +
+               " · Protected: " +
+               (office.protected_good < 0 ? "none"
+                                          : GoodName(office.protected_good)),
+           "town", office.allow_mill ? "Block mill" : "Allow mill",
+           [&, city] {
+             const auto& c = save.cabinets[city];
+             act(SetTownRestrictions(save, city, !c.allow_mill,
+                                     c.protected_good));
+           },
+           "Protect",
+           [&, city] {
+             const auto& c = save.cabinets[city];
+             act(SetTownRestrictions(save, city, c.allow_mill,
+                                     c.protected_good < 0    ? 0
+                                     : c.protected_good == 0 ? 3
+                                                             : -1));
+           }});
+      rows.back().id = prefix + "limits";
+      CivicRows(world, save, ui, city, rows);
+    }
+    rows.push_back({OwnsCity(save, city) ? "Town council" : "Foreign affairs",
+                    OwnsCity(save, city)
+                        ? "Consult the governor or the state treasurer."
+                        : "Hear the marshal or negotiate with the ruler.",
+                    "town", "Council", [&] {
+                      ui.council_open = true;
+                      ui.gov_page = 0;
+                      ui.gov_status.clear();
+                    }});
+    rows.back().id = "open-council:" + std::to_string(city);
+    for (const auto& d : save.dispatches) {
+      const auto id = d.id;
+      rows.push_back({Settlements()[d.city].name + " · " + d.kind +
+                          " · until turn " + std::to_string(d.expires),
+                      DispatchTerms(save, d), "book", "Accept",
+                      [&, id] { act(AnswerDispatch(save, id, "accept")); },
+                      "Decline",
+                      [&, id] { act(AnswerDispatch(save, id, "decline")); }});
+      rows.back().id = "mail:" + std::to_string(id);
+      rows.back().detail_lines = 4;
+      if (d.kind == "trade" && d.rounds < 2) {
+        rows.push_back({"Request better terms",
+                        "Ask for more coins before committing to this order.",
+                        "coins", "Counter",
+                        [&, id] { act(AnswerDispatch(save, id, "counter")); }});
+        rows.back().id = "counter:" + std::to_string(id);
+      }
+    }
+    if (owned && city < static_cast<int>(save.cabinets.size())) {
+      const auto& office = save.cabinets[city];
+      rows.push_back(
+          {"Governor · " + (office.governor >= 0
+                                ? ResidentName(save, office.governor)
+                                : std::string("Vacant")),
+           "Repair allowance: " + std::to_string(office.allowance) +
+               " coins for 12 turns · Food floor: " +
+               std::to_string(office.reserve) +
+               " turns. Repairs cost 10 coins and 3 wood for 8 morale.",
+           "town", office.allowance ? "Revoke" : "Allow 30",
+           [&, city] {
+             const auto& c = save.cabinets[city];
+             act(SetMandate(save, city, c.allowance ? 0 : 30, c.reserve));
+           },
+           "Food floor",
+           [&, city] {
+             const auto& c = save.cabinets[city];
+             act(SetMandate(save, city, c.allowance, c.reserve % 6 + 1));
+           }});
+      rows.back().id = "mandate:" + std::to_string(city);
+      if (office.memorial >= 0) {
+        rows.push_back({ResidentName(save, office.memorial) + " Hall",
+                        "Town dedication · " + Biography(save, office.memorial),
+                        "town"});
+      }
+    }
+    const auto natives = MakeNpcs();
+    if (!owned) {
+      const auto plan = PlanForeignEconomy(save, city, natives);
+      const auto& office = save.cabinets[city];
+      rows.push_back(
+          {"Local conditions",
+           ClimateSummary(save, city) +
+               (save.turn ? ". Last day: " + DaySummary(office.day) : ""),
+           "town"});
+      rows.back().detail_lines = 4;
+      if (!office.objective.empty()) {
+        rows.push_back(
+            {"Ruler's priority · " + office.objective,
+             "Review by turn " + std::to_string(office.horizon) + " · " +
+                 (office.supplier < 0
+                      ? "No supplier booked"
+                      : "Last supplier: " +
+                            Settlements()[office.supplier].name) +
+                 " · Evaluates price, distance, trust and available stock.",
+             "book"});
+      }
+      const auto craft = InspectLocalCraft(save, city);
+      if (craft.recipe) {
+        rows.push_back(WorkshopReport(save, craft));
+      }
+      const auto& stock = save.stocks[city];
+      std::string detail =
+          "Food " + std::to_string(stock[2] + stock[4]) + " (" +
+          std::to_string(plan.workers) + " needed per turn) · Wood " +
+          std::to_string(stock[0]) + " · Reeds " + std::to_string(stock[3]);
+      if (plan.unfed) {
+        detail += " · At risk of hunger: " + std::to_string(plan.unfed);
+      } else if (plan.export_good >= 0) {
+        detail += " · Planned export: 2 " +
+                  std::string(GoodName(plan.export_good)) + " for " +
+                  std::to_string(plan.proceeds) + " coins";
+      }
+      rows.push_back(
+          {"Next turn · " + plan.priority, detail, "town", "Orders", [&] {
+             ui.gov_tab = 4;
+             ui.gov_page = 0;
+             ui.board_local = true;
+             ui.board_filter = 0;
+             ui.board_search.clear();
+           }});
+      rows.back().id = "foreign-orders:" + std::to_string(city);
+    }
     rows.push_back(
         {"State overview",
          "Owned towns " +
@@ -559,9 +2766,14 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
                  std::count(save.owners.begin(), save.owners.end(), 0)) +
              " · Active residents " + std::to_string(ActiveResidents(save)) +
              " · Regional market fund " + std::to_string(save.region_fund) +
-             " · Pending shipments " + std::to_string(save.shipments.size()),
+             " · Pending shipments " +
+             std::to_string(
+                 save.shipments.size() +
+                 std::count_if(
+                     save.freight_carts.begin(), save.freight_carts.end(),
+                     [](const auto& cart) { return cart.quantity > 0; })),
          "town"});
-    auto reports = TownReports(save, MakeNpcs());
+    auto reports = TownReports(save, natives);
     for (int known : cities) {
       const auto& town = Settlements()[known];
       const auto& type = GetContent().towns[town.type];
@@ -590,25 +2802,8 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
            "Keep 40 coins in the town reserve; transfers stay inside the "
            "state.",
            "coins", "To state 10",
-           [&] {
-             if (save.treasury[city] < 50 || save.coins > 9999990) {
-               act({false, "Town reserve or state limit prevents transfer"});
-               return;
-             }
-             save.treasury[city] -= 10;
-             save.coins += 10;
-             act({true, "Transferred 10 coins to state treasury"});
-           },
-           "To town 10",
-           [&] {
-             if (save.coins < 10 || save.treasury[city] > 9999990) {
-               act({false, "Insufficient state funds"});
-               return;
-             }
-             save.coins -= 10;
-             save.treasury[city] += 10;
-             act({true, "Transferred 10 coins to town treasury"});
-           }});
+           [&] { act(TransferBudget(save, city, false)); }, "To town 10",
+           [&] { act(TransferBudget(save, city, true)); }});
     }
     for (int from : cities) {
       if (from == city || !OwnsCity(save, city)) {
@@ -626,23 +2821,47 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
              },
              "Material",
              [&] { ui.gov_good = (ui.gov_good + 1) % kGoodTypes; }});
+        std::vector<std::string> products;
+        for (const auto& [item, count] : save.city_products[from]) {
+          if (count > 0 && IsFreightProduct(item)) {
+            products.push_back(item);
+          }
+        }
+        std::sort(products.begin(), products.end());
+        if (!products.empty()) {
+          const std::string item =
+              products[ui.freight_product % products.size()];
+          rows.push_back(
+              {"Product freight from " + Settlements()[from].name,
+               ProductName(item) + " ×" + std::to_string(ui.gov_amount) +
+                   " · requires a ready cart. Counted equipment stays "
+                   "allocated in transit.",
+               ProductIcon(item), "Send product",
+               [&, from, item] {
+                 act(DispatchProduct(save, from, city, item, ui.gov_amount));
+               },
+               "Next product", [&] { ++ui.freight_product; }});
+          rows.back().id =
+              "product-freight:" + std::to_string(from) + ":" + item;
+          rows.back().detail_lines = 3;
+        }
       } else {
         const auto& type = GetContent().towns[Settlements()[from].type];
         for (int good : type.goods) {
           if (good < 6) {
             continue;
           }
-          rows.push_back({"Order " + std::string(GoodName(good)) + " from " +
-                              Settlements()[from].name,
-                          "Price " + std::to_string(BuyPrice(from, good)) +
-                              " each · batch " +
-                              std::to_string(std::min(ui.gov_amount, 10)) +
-                              " · specialist knowledge and trust 20",
-                          "good_" + std::to_string(good), "Order",
-                          [&, from, good] {
-                            act(OrderRareGoods(save, from, city, good,
-                                               std::min(ui.gov_amount, 10)));
-                          }});
+          rows.push_back(
+              {"Order " + std::string(GoodName(good)) + " from " +
+                   Settlements()[from].name,
+               "Price " + std::to_string(MarketPrice(save, from, good, true)) +
+                   " each · batch " +
+                   std::to_string(std::min(ui.gov_amount, 10)) +
+                   " · trust 20, specialist knowledge and a road",
+               "good_" + std::to_string(good), "Order", [&, from, good] {
+                 act(OrderRareGoods(save, from, city, good,
+                                    std::min(ui.gov_amount, 10)));
+               }});
         }
       }
     }
@@ -661,14 +2880,26 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
       const auto id = cart.id;
       rows.push_back(
           {"Cart " + std::to_string(id) +
-               (cart.quantity ? " · " + std::string(GoodName(cart.good)) +
+               (cart.quantity ? " · " +
+                                    (cart.product.empty()
+                                         ? std::string(GoodName(cart.good))
+                                         : ProductName(cart.product)) +
                                     " ×" + std::to_string(cart.quantity)
                               : " · ready in " + Settlements()[cart.city].name),
-           cart.status + " · " +
+           (cart.quantity ? Settlements()[cart.from].name + " to " +
+                                Settlements()[cart.to].name + " · "
+                          : "") +
+               (cart.payment
+                    ? std::to_string(cart.payment) + " coins reserved · "
+                    : "") +
+               cart.status + " · " +
                std::to_string(static_cast<int>(cart.position.x)) + ", " +
                std::to_string(static_cast<int>(cart.position.y)),
-           "chest", "Return",
-           !cart.route.empty() && !cart.returning
+           cart.product.empty()
+               ? (cart.quantity ? "good_" + std::to_string(cart.good) : "chest")
+               : ProductIcon(cart.product),
+           cart.charter ? "" : "Return",
+           !cart.charter && !cart.route.empty() && !cart.returning
                ? std::function<void()>(
                      [&, id] { act(ReturnFreight(save, id)); })
                : std::function<void()>{}});
@@ -685,7 +2916,171 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
                           Duration(s.due - save.game_time),
                       "good_" + std::to_string(s.good)});
     }
+    if (!OwnsCity(save, city) && save.relations[city].treaty == Treaty::kWar) {
+      rows.push_back({"Claim hostile town hall",
+                      "Guards remaining: " +
+                          std::to_string(RemainingTownGuards(save, city)) +
+                          ". Defeat both guards and reach the hall entrance. "
+                          "No remote capture or loot.",
+                      "town", "Capture",
+                      [&, city] { act(CaptureTown(save, city)); }});
+      rows.back().id = "capture-town:" + std::to_string(city);
+    }
+    for (size_t index = 0; index < save.roads.size(); ++index) {
+      const auto& road = save.roads[index];
+      if (road.from != city && road.to != city) {
+        continue;
+      }
+      const std::string key =
+          std::to_string(road.from) + ":" + std::to_string(road.to);
+      rows.push_back(
+          {"Edit road points: " + Settlements()[road.from].name + " to " +
+               Settlements()[road.to].name,
+           "Move, insert or remove intermediate points. Pays full new "
+           "construction cost, no refund. "
+           "Active freight or a supported bridge occupant blocks replacement.",
+           "town", "Edit route",
+           [&, index, from = road.from, to = road.to, points = road.points] {
+             ui.road_edit = true;
+             ui.road_replacing = static_cast<int>(index);
+             ui.road_from = from;
+             ui.road_to = to;
+             ui.road_points = points;
+             ui.road_point_index = 1;
+             ui.road_status.clear();
+             ui.resident_route_npc = -1;
+             ui.planting_good = -1;
+             ui.government = false;
+             ui.cartography = true;
+             ui.map_layer_override = 0;
+             ui.map_center = Settlements()[from].pos;
+             ui.map_range = 2500;
+           }});
+      rows.back().id = "edit-road:" + key;
+      rows.back().detail_lines = 3;
+      const bool confirming = ui.remove_road_candidate == key;
+      rows.push_back(
+          {"Road: " + Settlements()[road.from].name + " to " +
+               Settlements()[road.to].name,
+           "No material refund. Active freight must finish or return. "
+           "Connected facilities and deliveries lose access immediately.",
+           "town", confirming ? "Confirm" : "Dismantle",
+           [&, from = road.from, to = road.to, key, confirming] {
+             if (confirming) {
+               const auto target = std::find_if(
+                   save.roads.begin(), save.roads.end(),
+                   [&](const auto& current) {
+                     return current.from == from && current.to == to;
+                   });
+               if (target == save.roads.end()) {
+                 act({false, "This road is no longer present"});
+               } else {
+                 act(RemoveRoad(
+                     save, static_cast<size_t>(target - save.roads.begin())));
+               }
+               ui.remove_road_candidate.clear();
+             } else {
+               ui.remove_road_candidate = key;
+             }
+           },
+           confirming ? "Keep road" : "",
+           confirming ? std::function<void()>(
+                            [&] { ui.remove_road_candidate.clear(); })
+                      : std::function<void()>{}});
+      rows.back().id =
+          (confirming ? "confirm-remove-road:" : "remove-road:") + key;
+    }
+    if (OwnsCity(save, city)) {
+      rows.push_back({"Eastern gate",
+                      "Build open: city wood 8, stone 3. One gate per town; "
+                      "fixed ring position.",
+                      "town", "Build gate",
+                      [&] { act(BuildGate(save, city)); }});
+      rows.back().id = "build-gate:" + std::to_string(city);
+      rows.back().detail_lines = 3;
+    }
+    for (const auto& wall : save.walls) {
+      if (wall.city != city || !OwnsCity(save, city)) {
+        continue;
+      }
+      const std::string key = std::to_string(city) + ":" +
+                              std::to_string(wall.a.x) + ":" +
+                              std::to_string(wall.a.y);
+      if (wall.gate) {
+        rows.push_back(
+            {wall.open ? "Gate open" : "Gate closed",
+             "Closing checks residents and carts in the opening. Broken gates "
+             "must be repaired.",
+             "town", wall.open ? "Close gate" : "Open gate",
+             [&, a = wall.a, open = wall.open] {
+               auto it = std::find_if(save.walls.begin(), save.walls.end(),
+                                      [&](const auto& current) {
+                                        return current.city == city &&
+                                               current.gate &&
+                                               Length(current.a - a) < .01f;
+                                      });
+               act(it == save.walls.end()
+                       ? Action{false, "Gate no longer present"}
+                       : SetGateOpen(save, it - save.walls.begin(), !open));
+             }});
+        rows.back().id =
+            "toggle-gate:" + key + (wall.open ? ":close" : ":open");
+        rows.back().detail_lines = 3;
+      }
+      rows.push_back(
+          {"Repair wall segment · HP " + std::to_string(wall.hp),
+           "City materials scale with damage (up to wood 8, stone 3). "
+           "Requires the complete Construction branch.",
+           "town", "Repair", [&, a = wall.a, b = wall.b] {
+             auto it = std::find_if(save.walls.begin(), save.walls.end(),
+                                    [&](const auto& current) {
+                                      return current.city == city &&
+                                             Length(current.a - a) < .01f &&
+                                             Length(current.b - b) < .01f;
+                                    });
+             act(it == save.walls.end()
+                     ? Action{false, "Wall no longer present"}
+                     : RepairWall(
+                           save, static_cast<size_t>(it - save.walls.begin())));
+           }});
+      rows.back().id = "repair-wall:" + key;
+      rows.back().detail_lines = 3;
+      const bool confirming = ui.remove_wall_candidate == key;
+      rows.push_back(
+          {"Wall segment · HP " + std::to_string(wall.hp),
+           "Dismantle without refund. Rebuilding fills this empty ring slot.",
+           "town", confirming ? "Confirm" : "Dismantle",
+           [&, key, confirming, a = wall.a, b = wall.b] {
+             if (!confirming) {
+               ui.remove_wall_candidate = key;
+               return;
+             }
+             auto it = std::find_if(save.walls.begin(), save.walls.end(),
+                                    [&](const auto& current) {
+                                      return current.city == city &&
+                                             Length(current.a - a) < .01f &&
+                                             Length(current.b - b) < .01f;
+                                    });
+             act(it == save.walls.end()
+                     ? Action{false, "Wall no longer present"}
+                     : RemoveWall(
+                           save, static_cast<size_t>(it - save.walls.begin())));
+             ui.remove_wall_candidate.clear();
+           },
+           confirming ? "Keep wall" : "",
+           confirming ? std::function<void()>(
+                            [&] { ui.remove_wall_candidate.clear(); })
+                      : std::function<void()>{}});
+      rows.back().id =
+          (confirming ? "confirm-remove-wall:" : "remove-wall:") + key;
+    }
     for (int i = 0; i < static_cast<int>(CityActions().size()); ++i) {
+      // The Growth tab owns site selection in a strategy campaign.
+      const int first_build = 12 + static_cast<int>(Skills().size());
+      if (save.strategy_mode && i >= first_build &&
+          i < first_build + static_cast<int>(FacilityTypes().size())) {
+        continue;
+      }
       if ((OwnsCity(save, city) && i < 5) || i == 8 ||
           (i >= 10 && i < 10 + static_cast<int>(Skills().size()))) {
         continue;
@@ -705,9 +3100,22 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
            std::to_string(CityPopulation(save, city)) + " residents / " +
                std::to_string(save.housing[city]) +
                " places · add four places: wood 20, stone 10, coins 10",
-           "town", "Build", [&] { act(BuildHousing(save, city)); }});
+           "town", "Build", [&] { place("house"); }});
+      for (const auto& site : save.buildings) {
+        if (site.city == city && site.remaining) {
+          rows.push_back(
+              {BuildingPlan(site.kind)->name + " · under construction",
+               std::to_string(site.remaining) + " turns left", "town", "Locate",
+               [&, point = site.position] {
+                 ui.strategy_camera = point;
+                 ui.government = false;
+               }});
+          rows.back().id = "site:" + std::to_string(site.position.x) + ":" +
+                           std::to_string(site.position.y);
+        }
+      }
       rows.push_back({"Change selected resident's home",
-                      "Walk the resident to " + Settlements()[city].name +
+                      "Send the resident to " + Settlements()[city].name +
                           "; requires a housing place and 5 berries",
                       "person", "Set home", [&] {
                         act(MoveResident(save, save.controlled_npc, city));
@@ -717,11 +3125,29 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
                       "book", "Research",
                       [&] { act(ResearchHospital(save)); }});
       for (int good : {0, 2, 3}) {
-        rows.push_back({"Plant " + std::string(GoodName(good)),
-                        "Cost: city wood 2 and berries 2 · trees 10m; "
-                        "food/reeds 3m · territory limits plot count",
-                        "good_" + std::to_string(good), "Plant",
-                        [&, good] { act(PlantResource(save, city, good)); }});
+        rows.push_back(
+            {"Plant " + std::string(GoodName(good)),
+             "Cost: city wood 2 and berries 2 · trees 10m; "
+             "food/reeds 3m · territory limits plot count",
+             "good_" + std::to_string(good), "Plant",
+             [&, good] { act(PlantResource(save, city, good)); },
+             "Place on map",
+             [&, good] {
+               if (!HasControlled(save) || save.submerged ||
+                   GetCitizen(save, save.controlled_npc)->city != city) {
+                 act({false, "Select a surface resident from this town"});
+                 return;
+               }
+               ui.planting_good = good;
+               ui.road_edit = false;
+               ui.resident_route_npc = -1;
+               ui.government = false;
+               ui.cartography = true;
+               ui.map_layer_override = 0;
+               ui.map_center = save.player;
+               ui.map_range = 900;
+               ui.road_status.clear();
+             }});
       }
       for (int i = 0; i < static_cast<int>(save.plots.size()); ++i) {
         const auto& p = save.plots[i];
@@ -737,7 +3163,26 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
              "good_" + std::to_string(p.good), "Harvest",
              p.ready && !p.resource.id
                  ? std::function<void()>([&, i] { act(HarvestPlot(save, i)); })
-                 : std::function<void()>{}});
+                 : std::function<void()>{},
+             ui.remove_plant_candidate == i ? "Confirm remove" : "Remove",
+             [&, i, resource = p.resource.id, due = p.due, good = p.good] {
+               if (ui.remove_plant_candidate != i) {
+                 ui.remove_plant_candidate = i;
+                 return;
+               }
+               if (i >= static_cast<int>(save.plots.size()) ||
+                   save.plots[i].city != city ||
+                   save.plots[i].resource.id != resource ||
+                   save.plots[i].due != due || save.plots[i].good != good) {
+                 act({false, "Plot changed; select it again"});
+               } else {
+                 act(RemovePlant(save, i));
+               }
+               ui.remove_plant_candidate = -1;
+             }});
+        rows.back().id =
+            "plot:" + std::to_string(i) + ":" + std::to_string(p.resource.id) +
+            (ui.remove_plant_candidate == i ? ":confirm" : ":remove");
       }
       for (const auto& t : save.travelers) {
         if (t.city != city || t.accepted || t.declined) {
@@ -760,27 +3205,152 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
                         "Build: city wood " + std::to_string(f.wood) +
                             ", stone " + std::to_string(f.stone) +
                             ", state coins " + std::to_string(f.coins),
-                        "town", "Build", [&, id = f.id] {
-                          act(BuildFacility(save, city, id));
-                        }});
+                        "town", "Build", [&, id = f.id] { place(id); }});
       }
       rows.push_back({"Expand town territory",
                       "Adds 150 radius; costs increase with each expansion",
                       "town", "Expand", [&] { act(ExpandCity(save, city)); }});
     }
+  } else if (ui.gov_tab == 7) {
+    const int state = ui.history_scope == 2   ? save.owners[city]
+                      : ui.history_scope == 4 ? city + 1
+                                              : -1;
+    const int person = ui.history_scope == 3 ? ui.history_person : -1;
+    const std::array<std::string, 5> scopes{"World", "Town", "State", "Person",
+                                            "Old crown"};
+    rows.push_back(
+        {HouseName(save, city),
+         person >= 0 ? Biography(save, person)
+         : state >= 0
+             ? StateName(save, state)
+             : "Search names, event types, turn numbers or #event IDs.",
+         "book", scopes[ui.history_scope],
+         [&] {
+           ui.history_scope = (ui.history_scope + 1) % 5;
+           ui.history_person = save.controlled_npc;
+           ui.gov_page = 0;
+         },
+         "Legends",
+         [&] {
+           ui.history_scope = 0;
+           ui.history_search = "legend";
+           ui.gov_page = 0;
+         }});
+    rows.back().id = "history-scope:" + std::to_string(ui.history_scope);
+    const std::string key = std::to_string(ui.history_scope) + ":" +
+                            std::to_string(city) + ":" +
+                            std::to_string(person) + ":" + ui.history_search;
+    if (ui.history_key != key) {
+      ui.history_offset = 0;
+      ui.history_key = key;
+    }
+    constexpr size_t kWindow = 32;
+    auto events = SearchCampaignHistory(
+        save, ui.history_search, ui.history_scope == 1 ? city : -1, state,
+        person, ui.history_offset, kWindow + 1, true);
+    const bool older = events.size() > kWindow;
+    if (older) {
+      events.pop_back();
+    }
+    if (older || ui.history_offset) {
+      rows.push_back(
+          {"Chronicle · from " + std::to_string(ui.history_offset + 1),
+           "Browse 32 records at a time", "book", older ? "Older" : "",
+           [&, older] {
+             if (older) {
+               ui.history_offset += kWindow;
+               ui.gov_page = 0;
+             }
+           },
+           ui.history_offset ? "Newer" : "",
+           [&] {
+             if (ui.history_offset) {
+               ui.history_offset -= kWindow;
+               ui.gov_page = 0;
+             }
+           }});
+      rows.back().id = "era:" + std::to_string(ui.history_offset);
+    }
+    for (const auto& event : events) {
+      const auto date =
+          event.turn < 0 ? std::to_string(-event.turn / 360) +
+                               (event.turn == -360 ? " year before charter"
+                                                   : " years before charter")
+                         : "Turn " + std::to_string(event.turn) + " · Year " +
+                               std::to_string(1 + event.turn / 360) + ", day " +
+                               std::to_string(1 + event.turn % 360);
+      rows.push_back(
+          {"#" + std::to_string(event.id) + " · " + event.kind + " · " +
+               (event.city >= 0 ? Settlements()[event.city].name : "State"),
+           date + " · " + StateName(save, event.state) + " · " +
+               event.description +
+               (event.cause ? " · From #" + std::to_string(event.cause) : ""),
+           "book"});
+      rows.back().id = "event:" + std::to_string(event.id);
+      if (event.cause) {
+        rows.back().second = "Cause #" + std::to_string(event.cause);
+        rows.back().secondary = [&, cause = event.cause] {
+          ui.history_scope = 0;
+          ui.history_search = "#" + std::to_string(cause);
+          ui.gov_page = 0;
+        };
+      }
+      if (event.person >= 0) {
+        const int npc = event.person;
+        rows.back().first = "Life story";
+        rows.back().primary = [&, npc] {
+          ui.history_person = npc;
+          ui.history_scope = 3;
+          ui.history_search.clear();
+          ui.gov_page = 0;
+        };
+        if (event.kind == "legend" && owned && GetCitizen(save, npc)) {
+          rows.back().second = "Honor · 5 stone";
+          rows.back().secondary = [&, npc, city] {
+            act(Dedicate(save, city, npc));
+          };
+        }
+      }
+      rows.back().detail_lines = 3;
+    }
+    if (events.empty()) {
+      rows.push_back({"No matching events",
+                      "Clear the search or change the town filter."});
+    }
   }
-  const float base_height = std::max(72.f, TextSize(16) * 2 + 30);
-  const float chip_height = TextSize(14) + 12;
-  auto chip_width = [&](const ProductionRequirement& requirement) {
-    return Measure(requirement.label, 14) + 42;
+  const bool stack_actions = body.width < 740;
+  const float action_width = stack_actions ? 112 : 120;
+  auto action_space = [&](const NationRow& row) {
+    if (row.secondary && !stack_actions) {
+      return 264.f;
+    }
+    return row.primary ? action_width + 18 : 0.f;
   };
+  const float base_height = std::max(70.f, TextSize(16) * 2 + 28);
+  const float detail_size =
+      newspaper && (article == static_cast<int>(Desk::kTender) ||
+                    article >= kRegional)
+          ? 18.f
+          : 16.f;
+  const float line_step =
+      std::round(detail_size * ActiveSettings().text_scale) + 4;
+  const float chip_height = line_step + 7;
+  auto chip_width = [&](const ProductionRequirement& requirement) {
+    return MeasureTextEx(GetFont(line_step - 4), requirement.label.c_str(),
+                         line_step - 4, 1)
+               .x +
+           35;
+  };
+  // Measure wrapped paragraphs once. The general UI wrapper uses larger text
+  // than the ledger; allow a little extra room for glyph spacing at this size.
+  std::vector<std::vector<std::string>> descriptions(rows.size());
   std::vector<float> heights;
   std::vector<std::vector<int>> page_rows(1);
   float occupied = 0;
   for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
     int lines = rows[i].requirements.empty() ? 0 : 1;
     float used = 0;
-    const float available = body.width - 66 - (rows[i].primary ? 132 : 0);
+    const float available = body.width - 76 - action_space(rows[i]);
     for (const auto& requirement : rows[i].requirements) {
       const float width = chip_width(requirement);
       if (used > 0 && used + width > available) {
@@ -789,11 +3359,41 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
       }
       used += width + 6;
     }
-    const float height = std::min(
-        body.height, std::max(base_height, lines ? TextSize(17) + TextSize(14) +
-                                                       30 + lines * chip_height
-                                                 : base_height));
-    if (!page_rows.back().empty() && occupied + height > body.height) {
+    auto& description = descriptions[i];
+    if (!rows[i].detail.empty()) {
+      if (MeasureTextEx(GetFont(line_step - 4), rows[i].detail.c_str(),
+                        line_step - 4, 1)
+                  .x <= available &&
+          rows[i].detail.find('\n') == std::string::npos) {
+        description.push_back(rows[i].detail);
+      } else {
+        description =
+            WrapLines(rows[i].detail, available * 1.17f, detail_size - 2);
+      }
+    }
+    const int detail_lines = std::min(static_cast<int>(description.size()),
+                                      std::max(3, rows[i].detail_lines));
+    const float details_height = TextSize(17) + 23 + detail_lines * line_step +
+                                 lines * chip_height +
+                                 (rows[i].progress >= 0 ? 10 : 0);
+    const float minimum = stack_actions && rows[i].secondary ? 88.f : 0.f;
+    const float height =
+        rows[i].material >= 0
+            ? std::min(body.height, std::max(63.f, minimum))
+            : std::min(body.height,
+                       std::max({rows[i].headline && ui.news_article < 0
+                                     ? std::max(base_height,
+                                                std::floor(body.height / 7))
+                                     : base_height,
+                                 minimum, details_height}));
+    // Keep an expanded offer with its actions when both fit on a page.
+    if (!page_rows.back().empty() && occupied + height > body.height &&
+        rows[i - 1].offer && rows[i - 1].id == ui.expanded_offer &&
+        heights.back() + height <= body.height) {
+      page_rows.back().pop_back();
+      page_rows.push_back({i - 1});
+      occupied = heights.back();
+    } else if (!page_rows.back().empty() && occupied + height > body.height) {
       page_rows.emplace_back();
       occupied = 0;
     }
@@ -802,6 +3402,17 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
     heights.push_back(height);
   }
   const int pages = static_cast<int>(page_rows.size());
+  ui.first_offer = {};
+  if (!ui.offer_anchor.empty()) {
+    for (int page = 0; page < pages; ++page) {
+      for (int index : page_rows[page]) {
+        if (rows[index].id == ui.offer_anchor) {
+          ui.gov_page = page;
+        }
+      }
+    }
+    ui.offer_anchor.clear();
+  }
   if (IsKeyPressed(KEY_PAGE_DOWN)) {
     ++ui.gov_page;
   }
@@ -812,44 +3423,134 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
                            0, pages - 1);
   std::string tooltip;
   float y = body.y;
+  ui.council_button = {};
   for (int i : page_rows[ui.gov_page]) {
     const auto& row = rows[i];
     const float step = heights[i];
-    DrawRectangleRounded({body.x, y, body.width, step - 6}, .12f, 8,
-                         {29, 48, 36, 255});
-    if (!row.tooltip.empty() &&
-        (CheckCollisionPointRec(GetMousePosition(),
-                                {body.x, y, body.width, step - 6}) ||
-         UiFocused({body.x + body.width - (row.secondary ? 260.f : 132.f),
-                    y + 14, 120, 36}))) {
+    const Rectangle card{body.x, y, body.width, step - 6};
+    const float actions = action_space(row);
+    const float center = y + card.height / 2;
+    const bool stacked = stack_actions && row.secondary;
+    const Rectangle first{end - actions, center - (stacked ? 35.f : 18.f),
+                          action_width, stacked ? 32.f : 36.f};
+    const Rectangle second{end - action_width - (stack_actions ? 18.f : 9.f),
+                           center + (stacked ? 3.f : -18.f), action_width,
+                           first.height};
+    const bool lit = CheckCollisionPointRec(GetMousePosition(), card) ||
+                     (row.headline && UiFocused(card)) ||
+                     (row.primary && UiFocused(first)) ||
+                     (row.secondary && UiFocused(second));
+    const bool council = row.id.starts_with("open-council:");
+    if (council) {
+      ui.council_button = first;
+    } else if (row.id.starts_with("town-plan:") &&
+               row.id.ends_with(":change")) {
+      ui.council_button = second;
+    }
+    const Color accent = council || row.headline ? kGold
+                         : !row.enabled          ? Color{199, 128, 98, 255}
+                                                 : Color{97, 170, 152, 255};
+    DrawRectangleRec(card, lit            ? Color{33, 66, 66, 255}
+                           : row.headline ? Color{36, 58, 56, 255}
+                           : council      ? Color{47, 61, 51, 255}
+                                          : Color{19, 43, 47, 255});
+    if (newspaper) {
+      DrawLineEx({card.x, card.y + card.height},
+                 {card.x + card.width, card.y + card.height}, 1,
+                 Fade(accent, .55f));
+      if (lit) {
+        DrawRectangleLinesEx(card, 2, kFiligree);
+      }
+    } else {
+      DrawRectangleLinesEx(card, 1, lit ? kFiligree : Fade(accent, .24f));
+      DrawRectangleRec({card.x, card.y, 3, card.height},
+                       Fade(accent, lit || council ? 1 : .6f));
+    }
+    if (!row.tooltip.empty() && lit) {
       tooltip = row.tooltip;
     }
-    const float icon_size = row.requirements.empty() ? 32.f : 40.f;
-    Icon(row.icon, {body.x + 6, y + 8, icon_size, icon_size},
-         row.enabled ? WHITE : Color{127, 139, 132, 255});
-    float actions = row.secondary ? 260 : row.primary ? 132 : 0;
-    Wrapped(row.title, body.x + 50, y + 5, body.width - 66 - actions, 17,
-            row.enabled ? Color{232, 213, 171, 255} : Color{137, 145, 140, 255},
-            1);
-    Wrapped(row.detail, body.x + 50, y + TextSize(17) + 11,
-            body.width - 66 - actions, 14,
-            row.enabled ? Color{173, 192, 160, 255} : Color{127, 136, 129, 255},
-            1);
-    float chip_x = body.x + 50;
-    float chip_y = y + TextSize(17) + TextSize(14) + 23;
+    const float icon_y = row.material >= 0 || row.headline ? center : y + 31;
+    if (!newspaper || row.headline) {
+      DrawCircleV({left + 31, icon_y}, 20, kNight);
+      DrawCircleLinesV({left + 31, icon_y}, 20, Fade(accent, .48f));
+      Icon(row.icon, {left + 15, icon_y - 16, 32, 32},
+           row.enabled ? WHITE : Color{164, 169, 157, 255});
+    } else {
+      LedgerText(std::to_string(i) + ".",
+                 {left + 5, y + 5, 45, TextSize(17) + 3}, 17, kGold);
+    }
+    const float inset =
+        row.headline ? std::max(0.f, (card.height - TextSize(17) - 16 -
+                                      line_step * descriptions[i].size()) /
+                                         2)
+                     : 0;
+    float chip_y = y + TextSize(17) + 10 + inset;
+    if (row.material >= 0) {
+      const int g = row.material;
+      const float title_width = std::min(231.f, (body.width - actions) * .36f);
+      LedgerText(row.title, {body.x + 60, center - 15, title_width - 65, 30},
+                 20, {243, 223, 174, 255}, false);
+      const float cell = (body.width - actions - title_width - 13) / 3;
+      auto amount = [&](int index, const std::string& name, int value,
+                        Color color) {
+        const float x = body.x + title_width + index * cell;
+        DrawLineEx({x, center - 16}, {x, center + 16}, 1, {100, 149, 136, 135});
+        LedgerText(name, {x + 3, center - 22, cell - 6, 18}, 14,
+                   {169, 197, 188, 255});
+        LedgerText(std::to_string(value), {x + 3, center - 3, cell - 6, 25}, 21,
+                   value ? color : Color{134, 155, 152, 255});
+      };
+      amount(0, "In stock", save.stocks[city][g], {255, 207, 118, 255});
+      amount(1, "Forecast", ForecastGoods(save, city, g), {122, 227, 181, 255});
+      amount(2, "Carried", GoodCount(save.inventory, g), {162, 207, 252, 255});
+    } else {
+      const float available = span - 76 - actions;
+      LedgerText(row.title,
+                 {left + 61, y + 5 + inset, available, TextSize(17) + 3},
+                 row.headline ? 22 : 20,
+                 council || row.headline ? kGold
+                 : row.enabled           ? kParchment
+                                         : kMist,
+                 false);
+      const auto& description = descriptions[i];
+      const int limit =
+          std::min(std::max(3, row.detail_lines),
+                   static_cast<int>((y + card.height - chip_y) / line_step));
+      for (int line = 0;
+           line < std::min(limit, static_cast<int>(description.size()));
+           ++line) {
+        const bool more =
+            line + 1 == limit && static_cast<int>(description.size()) > limit;
+        LedgerText(description[line] + (more ? "..." : ""),
+                   {left + 61, chip_y, available, line_step}, detail_size,
+                   kMist, false);
+        chip_y += line_step;
+      }
+      if (lit && static_cast<int>(description.size()) > limit &&
+          tooltip.empty()) {
+        tooltip = row.detail;
+      }
+    }
+    float chip_x = body.x + 61;
+    chip_y += 3;
     BeginScissorMode(static_cast<int>(body.x), static_cast<int>(y),
                      static_cast<int>(body.width), static_cast<int>(step - 6));
     for (const auto& requirement : row.requirements) {
       const float width = chip_width(requirement);
-      if (chip_x > body.x + 50 &&
-          chip_x + width > body.x + body.width - 16 - actions) {
-        chip_x = body.x + 50;
+      if (chip_x > body.x + 61 &&
+          chip_x + width > body.x + body.width - 15 - actions) {
+        chip_x = body.x + 61;
         chip_y += chip_height;
       }
-      const Color tint = requirement.met ? Color{193, 215, 168, 255}
-                                         : Color{117, 124, 119, 255};
-      Icon(requirement.icon, {chip_x, chip_y + 1, 24, 24}, tint);
-      Text(requirement.label, chip_x + 29, chip_y + 2, 14, tint);
+      const Color tint = requirement.met ? Color{157, 231, 196, 255}
+                                         : Color{255, 171, 138, 255};
+      DrawRectangleRounded(
+          {chip_x - 3, chip_y - 1, width + 1, chip_height - 3}, .65f, 8,
+          requirement.met ? Color{13, 39, 39, 255} : Color{73, 43, 38, 255});
+      Icon(requirement.icon, {chip_x, chip_y + 1, 20, 20}, tint);
+      LedgerText(requirement.label,
+                 {chip_x + 24, chip_y, width - 30, chip_height - 5}, 16, tint,
+                 false);
       if (CheckCollisionPointRec(GetMousePosition(),
                                  {chip_x, chip_y, width, chip_height}) &&
           GetMousePosition().y < y + step - 6) {
@@ -861,8 +3562,8 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
     }
     EndScissorMode();
     if (row.progress >= 0) {
-      const float width = body.width - 66 - actions;
-      const Rectangle track{body.x + 50, y + step - 15, width, 7};
+      const float width = body.width - 76 - actions;
+      const Rectangle track{body.x + 61, y + step - 15, width, 7};
       DrawRectangleRounded(track, 1, 6, {45, 62, 49, 255});
       if (row.progress > 0) {
         DrawRectangleRounded(
@@ -870,31 +3571,59 @@ void Renderer::DrawNationPanel(Save& save, Ui& ui) {
             6, {163, 192, 121, 255});
       }
     }
-    if (row.primary && button({body.x + body.width - actions, y + 14, 120, 36},
-                              row.first, row.enabled, false, row.id)) {
+    if (row.headline) {
+      if (row.offer && !ui.first_offer.width) {
+        ui.first_offer = card;
+      }
+      LedgerText(row.first == "Expand" ? "+ Expand" : "- Collapse", first, 18,
+                 lit ? kParchment : kGold);
+      if (UiActivate(card, true, row.id)) {
+        row.primary();
+      }
+    } else if (row.primary &&
+               button(first, row.first, row.enabled, council, row.id)) {
       row.primary();
     }
-    if (row.secondary &&
-        button({body.x + body.width - 126, y + 14, 120, 36}, row.second, true,
-               false, row.id.empty() ? "" : row.id + ":secondary")) {
+    if (row.secondary && button(second, row.second, true, false,
+                                row.id.empty() ? "" : row.id + ":secondary")) {
       row.secondary();
     }
     y += step;
   }
-  float bottom = h - 120;
-  if (button({50, bottom, 120, 34}, "Previous")) {
+  StateRule(left, end, footer);
+  const float controls = footer + 10;
+  if (deposit_all) {
+    const Rectangle deposit{end - 146, controls, 146, 34};
+    if (button(deposit, "Deposit all", true, false, "warehouse-deposit-all")) {
+      deposit_all();
+    }
+    if (UiFocused(deposit) ||
+        CheckCollisionPointRec(GetMousePosition(), deposit)) {
+      tooltip =
+          "Deposit all carried materials for free while in this town. "
+          "Equipment stays with the resident.";
+    }
+  }
+  if (compact && ui.gov_tab == 2) {
+    LedgerText("Stock / required", {left + 315, controls, span - 315, 34}, 16,
+               kMist);
+  }
+  if (button({left, controls, 100, 34}, "Previous", ui.gov_page > 0, false,
+             "state-previous-page")) {
     ui.gov_page = std::max(0, ui.gov_page - 1);
   }
-  if (button({180, bottom, 120, 34}, "Next")) {
+  if (button({left + 204, controls, 100, 34}, "Next", ui.gov_page + 1 < pages,
+             false, "state-next-page")) {
     ui.gov_page = std::min(pages - 1, ui.gov_page + 1);
   }
-  Text(std::to_string(ui.gov_page + 1) + " / " + std::to_string(pages), 320,
-       bottom + 6, 16, {177, 194, 161, 255});
-  Wrapped(ui.gov_status.empty()
-              ? "Arrows: tabs · Tab / Shift+Tab: focus · Enter: activate · "
-                "PgUp/PgDn: pages · Esc: close"
-              : ui.gov_status,
-          50, h - 77, w - 100, 16, {238, 202, 133, 255}, 1);
+  LedgerText(std::to_string(ui.gov_page + 1) + " / " + std::to_string(pages),
+             {left + 104, controls, 96, 34}, 17, kGold);
+  LedgerText(ui.gov_status.empty()
+                 ? "Arrows   Sections    ·    Tab   Focus    ·    Enter   "
+                   "Select    ·    PgUp/PgDn   Pages    ·    Esc   Close"
+                 : ui.gov_status,
+             {left, footer + 48, span, 27}, 15,
+             ui.gov_status.empty() ? kMist : kGold, false);
   if (!tooltip.empty()) {
     const float width = std::min(760.f, w - 60);
     const float line_height = TextSize(16) + 6;

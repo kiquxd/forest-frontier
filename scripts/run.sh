@@ -6,7 +6,7 @@ usage() {
   cat <<'EOF'
 Usage: ./scripts/run.sh [--no-model] [--model FILE] [--startup-timeout SECONDS] [-- GAME_ARGS...]
 
-Starts Qwen, waits for readiness, then opens Forest Frontier's main menu.
+Starts the selected model, waits for readiness, then opens Forest Frontier's main menu.
 Game arguments are forwarded unchanged. Close the game to stop a model started
 by this launcher; an already running forest-npc server is left running.
 --no-model opens the game directly, without a server or readiness checks.
@@ -20,6 +20,7 @@ Examples:
 Environment:
   LLM_PORT             Local server port (default: 8080).
   LLM_THREADS          CPU threads (default: 4).
+  LLM_GPU_LAYERS       GPU layer count (0 for CPU; see run-model.sh --help).
   LLAMA_SERVER         llama-server executable (see run-model.sh).
   LLM_MODEL            Model file (default: models/Qwen3-1.7B-Q4_K_M.gguf).
   LLM_STARTUP_TIMEOUT  Readiness timeout in seconds (default: 120).
@@ -27,8 +28,9 @@ Environment:
                        build-macos-arm64/forest_frontier on Apple Silicon).
 
 Relative model/game paths are resolved from the calling directory. No automatic
-downloads or builds. Normal gameplay uses authored NPC interactions; model
-generation is currently exercised only by explicit --benchmark-llm runs.
+downloads or builds. Approach a resident, press E and use Chat to send a
+message to the local model. Services remain deterministic. --no-llm in GAME_ARGS
+disables the model client entirely.
 EOF
 }
 

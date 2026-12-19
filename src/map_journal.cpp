@@ -4,7 +4,9 @@
 
 #include "atlas_notes.hpp"
 #include "input.hpp"
+#include "nation.hpp"
 #include "render.hpp"
+#include "resident_orders.hpp"
 #include "settlement_system.hpp"
 namespace frontier {
 namespace {
@@ -29,7 +31,7 @@ void EraseCharacter(std::string& value) {
   value.resize(i);
 }
 }  // namespace
-void Renderer::DrawMapJournal(Save& save, Ui& ui) {
+void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
   float w = GetScreenWidth(), h = GetScreenHeight(),
         side = std::min(w - 120, h - 160);
   Rectangle map{(w - side) * .5f, (h - side) * .5f, side, side};
@@ -45,7 +47,9 @@ void Renderer::DrawMapJournal(Save& save, Ui& ui) {
   Vector2 map_pointer = GetMousePosition();
   if (!ui.map_journal) {
     const Rectangle target{map.x, map.y, map.width,
-                           map.height - (ui.road_edit ? 112 : 0)};
+                           map.height - (ui.road_replacing >= 0 ? 156
+                                         : ui.RouteEditing()    ? 112
+                                                                : 0)};
     const bool keyboard_focus = UiFocusActive();
     map_click = UiActivate(target);
     if (keyboard_focus && map_click) {
@@ -84,17 +88,207 @@ void Renderer::DrawMapJournal(Save& save, Ui& ui) {
                  {map_pointer.x, map_pointer.y + 10}, 2, {245, 209, 127, 255});
     }
   }
-  if (!ui.map_journal && !save.submerged &&
+  if (!ui.map_journal && ui.resident_route_npc < 0 && ui.planting_good < 0 &&
+      !save.submerged &&
       button({map.x + map.width - 390, map.y - 46, 190, 34},
              ui.road_edit ? "Cancel road" : "Plan road", ui.road_edit)) {
     ui.road_edit = !ui.road_edit;
+    ui.road_replacing = -1;
     ui.road_from = ui.road_to = -1;
     ui.road_points.clear();
     ui.road_status.clear();
     return;
   }
+  if (ui.planting_good >= 0) {
+    const auto& cache = maps_[1];
+    if (map_click) {
+      Vec point{cache.center.x +
+                    (map_pointer.x - map.x) / map.width * cache.range * 2 -
+                    cache.range,
+                cache.center.y +
+                    (map_pointer.y - map.y) / map.height * cache.range * 2 -
+                    cache.range};
+      auto result = PlantSelectedAt(world, save, ui.planting_good, point);
+      ui.road_status = result.message;
+      if (result.ok) {
+        ui.pending_notice = result.message;
+        ui.planting_good = -1;
+        return;
+      }
+    }
+    Rectangle panel{map.x, map.y + map.height - 112, map.width, 110};
+    DrawRectangleRounded(panel, .15f, 8, {18, 34, 25, 250});
+    Wrapped(
+        "Place " + std::string(GoodName(ui.planting_good)) +
+            ": clear explored home-town land within 58 units. Carry wood 2 "
+            "and berries 2. Arrows: cursor · Enter/click: plant · Esc: cancel.",
+        panel.x + 10, panel.y + 5, panel.width - 20, 15, {236, 220, 183, 255},
+        3);
+    if (button({panel.x + 10, panel.y + 75, 160, 30}, "Cancel planting")) {
+      ui.planting_good = -1;
+    }
+    Wrapped(ui.road_status, panel.x + 180, panel.y + 78, panel.width - 190, 14,
+            {229, 184, 114, 255}, 1);
+    return;
+  }
+  if (ui.resident_route_npc >= 0) {
+    const auto& cache = maps_[1];
+    auto project = [&](Vec point) {
+      return Vector2{map.x + (point.x - cache.center.x + cache.range) /
+                                 (2 * cache.range) * map.width,
+                     map.y + (point.y - cache.center.y + cache.range) /
+                                 (2 * cache.range) * map.height};
+    };
+    if ((IsKeyPressed(KEY_BACKSPACE) ||
+         IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) &&
+        !ui.resident_route_points.empty()) {
+      ui.resident_route_points.pop_back();
+    }
+    if (map_click) {
+      Vec point{cache.center.x +
+                    (map_pointer.x - map.x) / map.width * cache.range * 2 -
+                    cache.range,
+                cache.center.y +
+                    (map_pointer.y - map.y) / map.height * cache.range * 2 -
+                    cache.range};
+      if (ui.resident_route_points.size() < 16 &&
+          ExploredAt(save.explored, point)) {
+        ui.resident_route_points.push_back(point);
+      } else {
+        ui.road_status = "Choose an explored location; maximum 16 points";
+      }
+    }
+    BeginScissorMode(map.x, map.y, map.width, map.height - 112);
+    for (size_t i = 0; i < ui.resident_route_points.size(); ++i) {
+      if (i > 0) {
+        DrawLineEx(project(ui.resident_route_points[i - 1]),
+                   project(ui.resident_route_points[i]), 3,
+                   {178, 222, 141, 255});
+      }
+      DrawCircleV(project(ui.resident_route_points[i]), 5,
+                  {178, 222, 141, 255});
+    }
+    EndScissorMode();
+    Rectangle panel{map.x, map.y + map.height - 112, map.width, 90};
+    DrawRectangleRounded(panel, .15f, 8, {18, 34, 25, 250});
+    Wrapped("Route for " + ResidentName(save, ui.resident_route_npc) + " · " +
+                std::to_string(ui.resident_route_points.size()) +
+                "/16 points. Local active land only. Enter: point · Backspace: "
+                "undo.",
+            panel.x + 10, panel.y + 5, panel.width - 20, 16,
+            {236, 220, 183, 255}, 2);
+    if (button({panel.x + 10, panel.y + 51, 215, 32}, "Assign · Ctrl+Enter") ||
+        (ctrl && IsKeyPressed(KEY_ENTER))) {
+      const auto result = OrderResidentRoute(world, save, ui.resident_route_npc,
+                                             ui.resident_route_points);
+      ui.road_status = result.message;
+      if (result.ok) {
+        ui.pending_notice = result.message;
+        ui.resident_route_npc = -1;
+        ui.resident_route_points.clear();
+      }
+    }
+    Wrapped(ui.road_status, panel.x + 240, panel.y + 55, panel.width - 250, 15,
+            {229, 184, 114, 255}, 1);
+    return;
+  }
   if (ui.road_edit) {
     const auto& cache = maps_[1];
+    if (ui.road_replacing >= 0) {
+      // Endpoints stay fixed. Keyboard and mouse both feed map_click, so moving
+      // a selected point shares the same validation/commit path.
+      const bool has_points = ui.road_points.size() > 2;
+      ui.road_point_index =
+          has_points ? std::clamp(ui.road_point_index, 1,
+                                  static_cast<int>(ui.road_points.size()) - 2)
+                     : 1;
+      if (has_points && (IsKeyPressed(KEY_BACKSPACE) ||
+                         IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))) {
+        ui.road_points.erase(ui.road_points.begin() + ui.road_point_index);
+      }
+      if (map_click && ui.road_points.size() > 2) {
+        ui.road_point_index =
+            std::clamp(ui.road_point_index, 1,
+                       static_cast<int>(ui.road_points.size()) - 2);
+        const Vec point{
+            cache.center.x +
+                (map_pointer.x - map.x) / map.width * cache.range * 2 -
+                cache.range,
+            cache.center.y +
+                (map_pointer.y - map.y) / map.height * cache.range * 2 -
+                cache.range};
+        if (ExploredAt(save.explored, point)) {
+          ui.road_points[ui.road_point_index] = point;
+        } else {
+          ui.road_status = "Choose an explored location";
+        }
+      }
+      auto project = [&](Vec point) {
+        return Vector2{map.x + (point.x - cache.center.x + cache.range) /
+                                   (2 * cache.range) * map.width,
+                       map.y + (point.y - cache.center.y + cache.range) /
+                                   (2 * cache.range) * map.height};
+      };
+      BeginScissorMode(map.x, map.y, map.width, map.height - 156);
+      for (size_t i = 0; i < ui.road_points.size(); ++i) {
+        if (i) {
+          DrawLineEx(project(ui.road_points[i - 1]), project(ui.road_points[i]),
+                     3, {226, 183, 94, 255});
+        }
+        DrawCircleV(project(ui.road_points[i]),
+                    static_cast<int>(i) == ui.road_point_index ? 8 : 4,
+                    {243, 217, 144, 255});
+      }
+      EndScissorMode();
+      const auto quote = QuoteRoad(save, ui.road_from, ui.road_to,
+                                   ui.road_points, ui.road_replacing);
+      Rectangle panel{map.x, map.y + map.height - 156, map.width, 140};
+      DrawRectangleRounded(panel, .15f, 8, {18, 34, 25, 250});
+      Wrapped(
+          "Point " + std::to_string(ui.road_point_index) +
+              " · Click/Enter moves it; Backspace removes it. Full rebuild: " +
+              quote.message,
+          panel.x + 8, panel.y + 5, panel.width - 16, 14, {236, 220, 183, 255},
+          3);
+      if (button({panel.x + 8, panel.y + 60, 145, 30}, "Next point")) {
+        if (ui.road_points.size() > 2) {
+          ui.road_point_index =
+              ui.road_point_index % (ui.road_points.size() - 2) + 1;
+        }
+      }
+      if (button({panel.x + 160, panel.y + 60, 170, 30}, "Insert midpoint")) {
+        if (ui.road_points.size() < 64) {
+          const size_t before =
+              std::min(static_cast<size_t>(ui.road_point_index),
+                       ui.road_points.size() - 1);
+          ui.road_points.insert(
+              ui.road_points.begin() + before,
+              (ui.road_points[before - 1] + ui.road_points[before]) * .5f);
+        }
+      }
+      if (button({panel.x + 8, panel.y + 98, 185, 30},
+                 "Rebuild · Ctrl+Enter") ||
+          (ctrl && IsKeyPressed(KEY_ENTER))) {
+        // The saved endpoint pair must still identify the same road.
+        const size_t index = static_cast<size_t>(ui.road_replacing);
+        const auto result =
+            index >= save.roads.size() ||
+                    save.roads[index].from != ui.road_from ||
+                    save.roads[index].to != ui.road_to
+                ? Action{false, "Road changed; reopen its editor"}
+                : ReplaceRoad(save, index, ui.road_points);
+        ui.road_status = result.message;
+        if (result.ok) {
+          ui.pending_notice = result.message;
+          ui.road_edit = false;
+          ui.road_replacing = -1;
+          maps_[0].refresh = maps_[1].refresh = -1;
+        }
+      }
+      Wrapped(ui.road_status, panel.x + 205, panel.y + 98, panel.width - 215,
+              13, {229, 184, 114, 255}, 2);
+      return;
+    }
     auto project = [&](Vec p) {
       return Vector2{map.x + (p.x - cache.center.x + cache.range) /
                                  (2 * cache.range) * map.width,
@@ -209,7 +403,9 @@ void Renderer::DrawMapJournal(Save& save, Ui& ui) {
               cache.range,
           cache.center.y + (mouse.y - map.y) / map.height * cache.range * 2 -
               cache.range};
-      bool layer = save.submerged;
+      bool layer = ui.map_layer_override < 0
+                       ? save.submerged
+                       : static_cast<bool>(ui.map_layer_override);
       int selected = -1;
       for (size_t i = 0; i < save.map_notes.size(); i++) {
         if (save.map_notes[i].underwater == layer &&

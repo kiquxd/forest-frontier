@@ -12,6 +12,7 @@
 #include "adventure.hpp"
 #include "json.hpp"
 #include "nation.hpp"
+#include "obsolete_save.hpp"
 #include "save_slots.hpp"
 #include "settlement_system.hpp"
 
@@ -251,13 +252,7 @@ int main() {
       std::ofstream out(legacy);
       out << json;
     }
-    auto migrated = frontier::LoadSave(legacy);
-    frontier::InitializeAdventure(migrated);
-    frontier::WriteSave(legacy, migrated);
-    Check(migrated.weapon_copies.at("wood_sword") == 1 &&
-              migrated.outfit_copies.at("leather_armor") == 1 &&
-              std::filesystem::exists(legacy.string() + ".v4.bak"),
-          "v4 equipment migrates without loss and retains backup");
+    frontier::testing::ExpectObsoleteSaveRejected(legacy);
     for (auto& hero : frontier::GetContent().characters) {
       auto character_path = frontier::CreateSaveSlot(folder / "characters",
                                                      hero.id, 123, hero.id);
@@ -289,17 +284,10 @@ int main() {
         std::ofstream output(character_path);
         output << legacy_state;
       }
-      auto migrated = frontier::LoadSave(character_path);
-      Check(migrated.state_trait == hero.id &&
-                frontier::PlayerCharacter(migrated).id == hero.id &&
-                migrated.coins == character_save.coins,
-            "v10 migration recovers the founder's choice after death without "
-            "minting coins");
-      frontier::WriteSave(character_path, migrated);
-      Check(std::filesystem::exists(character_path.string() + ".v10.bak") &&
-                frontier::LoadSave(character_path).state_trait == hero.id,
-            "Latest save roundtrip retains the shared trait and original v10 "
-            "backup");
+      frontier::testing::ExpectObsoleteSaveRejected(character_path);
+      frontier::WriteSave(character_path, character_save);
+      Check(frontier::LoadSave(character_path).state_trait == hero.id,
+            "Fresh strategy schema preserves the shared trait after death");
     }
     Check(frontier::Character("scout").speed > 1 &&
               frontier::Character("scout").taken > 1 &&

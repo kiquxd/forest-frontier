@@ -203,9 +203,10 @@ void EndUiNavigation() {
   if (ui_focus >= 0 && ui_focus < static_cast<int>(ui_targets.size()) &&
       ui_targets[ui_focus].id == ui_focus_id) {
     auto box = ui_targets[ui_focus].box;
+    const bool strategy = ui_targets[ui_focus].id.starts_with("strategy:");
     DrawRectangleRoundedLinesEx(
-        {box.x - 2, box.y - 2, box.width + 4, box.height + 4}, .15f, 8, 3,
-        {239, 199, 118, 255});
+        {box.x - 2, box.y - 2, box.width + 4, box.height + 4},
+        strategy ? 1.f : .15f, 12, strategy ? 2 : 3, {239, 199, 118, 255});
   } else if (ui_focus >= 0) {
     ui_focus = -1;
   }

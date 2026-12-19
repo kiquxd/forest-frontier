@@ -1,5 +1,6 @@
 {
   "id": "ancients",
+  "specialty": {"name": "Orrery of the First Dawn", "workshop": "forge", "cost": {"12": 1, "8": 2, "7": 3}, "effect": "A relic turns seven crystal moons around a vanished sun."},
   "name": "City of Keepers",
   "weight": 1,
   "rarity": 3,

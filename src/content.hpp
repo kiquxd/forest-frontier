@@ -48,6 +48,8 @@ struct Recipe {
   std::string result;
   std::string technology;
   bool quest_only{};
+  std::string origin{};
+  std::string workshop{};
 };
 struct CharacterDef {
   std::string id;
@@ -107,6 +109,7 @@ const QuestDef& Quest(const std::string& id);
 const WeaponDef& Weapon(const std::string& id);
 int NpcType(const std::string& id);
 int TownType(const std::string& id);
+const Recipe* Specialty(const std::string& product);
 int WeightedNpc(uint64_t random);
 int WeightedTown(uint64_t random);
 const WeaponDef& WeightedWeapon(uint64_t random);

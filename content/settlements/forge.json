@@ -1,5 +1,6 @@
 {
   "id": "forge",
+  "specialty": {"name": "Damascene seal", "workshop": "forge", "cost": {"6": 2, "10": 1}, "effect": "Layered steel leaves a unique ripple in hot wax."},
   "name": "Forge Fortress",
   "weight": 17,
   "rarity": 1,

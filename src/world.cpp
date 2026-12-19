@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "adventure.hpp"
+#include "campaign_memory.hpp"
 #include "geometry.hpp"
 #include "json.hpp"
 #include "nation.hpp"
@@ -103,6 +104,69 @@ Terrain TerrainAt(Vec position, uint64_t seed) {
   }
   return Terrain::kForest;
 }
+Biome BiomeAt(Vec position, uint64_t seed) {
+  const auto terrain = TerrainAt(position, seed);
+  if (terrain == Terrain::kDeep || terrain == Terrain::kShallow) {
+    return Biome::kOcean;
+  }
+  if (terrain == Terrain::kSand) {
+    return Biome::kCoast;
+  }
+  // Smooth regional climate never changes terrain, resources or collision IDs.
+  auto climate = [&](uint64_t salt) {
+    const float x = position.x / 1350.f;
+    const float y = position.y / 1350.f;
+    const int ix = static_cast<int>(std::floor(x));
+    const int iy = static_cast<int>(std::floor(y));
+    const float fx = x - ix, fy = y - iy;
+    const float sx = fx * fx * (3 - 2 * fx);
+    const float sy = fy * fy * (3 - 2 * fy);
+    auto sample = [&](int dx, int dy) {
+      return static_cast<float>(ObjectId(ix + dx, iy + dy, seed ^ salt) %
+                                10000) /
+             9999.f;
+    };
+    const float top = std::lerp(sample(0, 0), sample(1, 0), sx);
+    const float bottom = std::lerp(sample(0, 1), sample(1, 1), sx);
+    return std::lerp(top, bottom, sy);
+  };
+  const float moisture = climate(0x974aULL);
+  const float elevation = climate(0x782bULL);
+  if (position.y < kPolarLatitude || (elevation > .76f && moisture < .4f)) {
+    return Biome::kTundra;
+  }
+  if (elevation > .68f) {
+    return Biome::kHighlands;
+  }
+  if (moisture > .72f) {
+    return Biome::kMarsh;
+  }
+  if (moisture < .27f) {
+    return Biome::kSteppe;
+  }
+  return moisture < .48f ? Biome::kMeadow : Biome::kWoodland;
+}
+const char* BiomeName(Biome biome) {
+  switch (biome) {
+    case Biome::kWoodland:
+      return "Temperate woodland";
+    case Biome::kMeadow:
+      return "Wildflower meadow";
+    case Biome::kSteppe:
+      return "Golden steppe";
+    case Biome::kMarsh:
+      return "Reed marsh";
+    case Biome::kHighlands:
+      return "Rocky highlands";
+    case Biome::kTundra:
+      return "Northern tundra";
+    case Biome::kCoast:
+      return "Sandy coast";
+    case Biome::kOcean:
+      return "Open water";
+  }
+  return "Unknown climate";
+}
 const char* TerrainName(Terrain t) {
   switch (t) {
     case Terrain::kForest:
@@ -122,14 +186,17 @@ void ConfigureWorld(uint64_t seed) {
   if (!towns.empty() && configured_seed == seed) {
     return;
   }
+  towns = GenerateSettlements(seed);
   configured_seed = seed;
-  towns.clear();
+}
+std::vector<Settlement> GenerateSettlements(uint64_t seed) {
+  std::vector<Settlement> locations;
   auto add = [&](std::string name, Vec pos, const std::string& type,
                  int attitude = 999) {
     int index = TownType(type);
     auto& def = GetContent().towns[index];
-    towns.push_back({std::move(name), pos, index, def.rarity,
-                     attitude == 999 ? def.attitude : attitude});
+    locations.push_back({std::move(name), pos, index, def.rarity,
+                         attitude == 999 ? def.attitude : attitude});
   };
   add("Pineford", {0, 0}, "village", 20);
   add("Quiet Glade", {2000, 700}, "village", 25);
@@ -155,7 +222,7 @@ void ConfigureWorld(uint64_t seed) {
               static_cast<float>(y) * 4800 +
                   static_cast<float>((n >> 24) % 1400) - 700};
       bool close = false;
-      for (auto& city : towns) {
+      for (auto& city : locations) {
         if (Length(city.pos - pos) < 2700) {
           close = true;
         }
@@ -165,11 +232,12 @@ void ConfigureWorld(uint64_t seed) {
       }
       int type = WeightedTown(Hash(n));
       auto& def = GetContent().towns[type];
-      towns.push_back(
+      locations.push_back(
           {std::string(names[(n >> 32) % 8]) + " " + suffix[(n >> 40) % 6], pos,
            type, def.rarity, def.attitude});
     }
   }
+  return locations;
 }
 const std::vector<Settlement>& Settlements() {
   if (towns.empty()) {
@@ -186,13 +254,18 @@ bool ExploredAt(const std::unordered_set<Coord, CoordHash>& cells,
   return cells.contains(MapCell(position));
 }
 std::vector<Npc> MakeNpcs() {
+  const auto& locations = Settlements();
+  return MakeNpcs(locations, configured_seed);
+}
+std::vector<Npc> MakeNpcs(const std::vector<Settlement>& locations,
+                          uint64_t seed) {
   std::vector<Npc> out;
-  for (size_t city = 0; city < Settlements().size(); city++) {
-    auto& settlement = Settlements()[city];
+  for (size_t city = 0; city < locations.size(); city++) {
+    auto& settlement = locations[city];
     auto& type = GetContent().towns[settlement.type];
     int residents = 6 + settlement.rarity;
     for (int i = 0; i < residents; i++) {
-      auto n = ObjectId(static_cast<int>(city), i, configured_seed ^ 0x842ULL);
+      auto n = ObjectId(static_cast<int>(city), i, seed ^ 0x842ULL);
       int kind = i == 0               ? NpcType(type.teacher)
                  : i == 1             ? NpcType("elder")
                  : i == residents - 1 ? NpcType("wanderer")
@@ -208,7 +281,7 @@ std::vector<Npc> MakeNpcs() {
                      def.rarity});
       if (i == residents - 1) {
         int origin = static_cast<int>(
-            Hash(n) % static_cast<uint64_t>(Settlements().size() - 1));
+            Hash(n) % static_cast<uint64_t>(locations.size() - 1));
         if (origin >= static_cast<int>(city)) {
           origin++;
         }
@@ -230,7 +303,10 @@ std::vector<Building> MakeBuildings() {
       float angle = i * 6.2831853f / (5 + city.rarity);
       out.push_back(
           {city.pos + Vec{std::cos(angle) * 235, std::sin(angle) * 235},
-           city.type % 3});
+           city.type % 3,
+           false,
+           {},
+           i == 0});
     }
   }
   for (auto& city : Settlements()) {
@@ -260,7 +336,8 @@ Chunk GenerateChunk(Coord coord, uint64_t seed) {
       Vec center = {(tx + .5f) * kTileSize, (ty + .5f) * kTileSize};
       bool path = PathAt(center);
       auto terrain = TerrainAt(center, seed);
-      out.tiles.push_back({static_cast<uint8_t>(n % 8), path, terrain});
+      out.tiles.push_back(
+          {static_cast<uint8_t>(n % 8), path, terrain, BiomeAt(center, seed)});
       if (path) {
         continue;
       }
@@ -319,13 +396,13 @@ Chunk GenerateChunk(Coord coord, uint64_t seed) {
     }
   }
   for (size_t city = 0; city < Settlements().size(); city++) {
-    for (int guard = 0; guard < 2; guard++) {
+    for (int guard = 0; guard < kTownGuards; guard++) {
       auto home = Settlements()[city].pos + Vec{guard ? -315.f : 315.f, 40};
       if (ChunkAt(home) != coord) {
         continue;
       }
-      Enemy enemy{ObjectId(static_cast<int>(city), guard, seed ^ 0xbcbcULL),
-                  home, home, home};
+      Enemy enemy{TownGuardId(static_cast<int>(city), guard, seed), home, home,
+                  home};
       enemy.kind = 1;
       enemy.city = static_cast<int>(city);
       enemy.hp = 100;
@@ -345,14 +422,14 @@ Save LoadSave(const std::filesystem::path& path) {
   std::ifstream f(path);
   nlohmann::json json;
   f >> json;
-  int version = json.at("version").get<int>();
-  if (version < 1 || version > 14) {
-    throw std::runtime_error("Unsupported save version");
+  if (json.at("version").get<int>() != 20) {
+    throw std::runtime_error(
+        "Obsolete world format. Start a new strategy world.");
   }
-  if (version >= 9) {
-    save.nation = json.at("nation").at("enabled");
-    save.controlled_npc = json.at("nation").value("controlled", -1);
-  }
+
+  save.nation = json.at("nation").at("enabled");
+  save.controlled_npc = json.at("nation").value("controlled", -1);
+
   save.seed = json.at("seed").get<uint64_t>();
   save.player = {json.at("player").at(0).get<float>(),
                  json.at("player").at(1).get<float>()};
@@ -369,499 +446,507 @@ Save LoadSave(const std::filesystem::path& path) {
   for (auto& id : json.at("harvested")) {
     save.harvested.insert(id.get<uint64_t>());
   }
-  if (version >= 2) {
-    auto& inv = json.at("inventory");
-    save.inventory.reeds = inv.at("reeds");
-    save.inventory.fish = inv.at("fish");
-    save.inventory.leather = inv.at("leather");
-    save.inventory.potions = inv.at("potions");
-    save.inventory.campfires = inv.at("campfires");
-    save.inventory.axe = inv.at("axe");
-    save.inventory.pickaxe = inv.at("pickaxe");
-    save.inventory.sword = inv.at("sword");
-    save.inventory.rod = inv.at("rod");
-    save.inventory.boat = inv.at("boat");
-    save.inventory.armor = inv.at("armor");
-    save.health = json.at("health");
-    save.coins = json.at("coins");
-    save.stocks.clear();
-    for (auto& row : json.at("stocks")) {
-      std::array<int, kGoodTypes> stock{};
-      if (row.size() > kGoodTypes) {
-        throw std::runtime_error("Invalid stock size");
-      }
-      for (size_t i = 0; i < row.size(); i++) {
-        stock[i] = row[i].get<int>();
-      }
-      save.stocks.push_back(stock);
+
+  auto& inv = json.at("inventory");
+  save.inventory.reeds = inv.at("reeds");
+  save.inventory.fish = inv.at("fish");
+  save.inventory.leather = inv.at("leather");
+  save.inventory.potions = inv.at("potions");
+  save.inventory.campfires = inv.at("campfires");
+  save.inventory.axe = inv.at("axe");
+  save.inventory.pickaxe = inv.at("pickaxe");
+  save.inventory.sword = inv.at("sword");
+  save.inventory.rod = inv.at("rod");
+  save.inventory.boat = inv.at("boat");
+  save.inventory.armor = inv.at("armor");
+  save.health = json.at("health");
+  save.coins = json.at("coins");
+  save.stocks.clear();
+  for (auto& row : json.at("stocks")) {
+    std::array<int, kGoodTypes> stock{};
+    if (row.size() > kGoodTypes) {
+      throw std::runtime_error("Invalid stock size");
     }
-    save.treasury = json.at("treasury").get<decltype(save.treasury)>();
-    for (auto& id : json.at("defeated")) {
-      save.defeated.insert(id.get<uint64_t>());
+    for (size_t i = 0; i < row.size(); i++) {
+      stock[i] = row[i].get<int>();
     }
-    for (auto& p : json.at("campfires")) {
-      Vec pos{p.at(0).get<float>(), p.at(1).get<float>()};
-      if (!std::isfinite(pos.x) || !std::isfinite(pos.y) ||
-          Length(pos) > 1e7f) {
-        throw std::runtime_error("Invalid campfire");
-      }
-      save.campfires.push_back(pos);
+    save.stocks.push_back(stock);
+  }
+  save.treasury = json.at("treasury").get<decltype(save.treasury)>();
+  for (auto& id : json.at("defeated")) {
+    save.defeated.insert(id.get<uint64_t>());
+  }
+  for (auto& p : json.at("campfires")) {
+    Vec pos{p.at(0).get<float>(), p.at(1).get<float>()};
+    if (!std::isfinite(pos.x) || !std::isfinite(pos.y) || Length(pos) > 1e7f) {
+      throw std::runtime_error("Invalid campfire");
     }
-    if (save.health < 1 || save.health > 100 || save.coins < 0 ||
-        save.coins > 10000000 || save.inventory.reeds < 0 ||
-        save.inventory.fish < 0 || save.inventory.leather < 0 ||
-        save.inventory.potions < 0 || save.inventory.campfires < 0) {
-      throw std::runtime_error("Invalid gameplay save");
-    }
-    for (auto& stock : save.stocks) {
-      for (auto count : stock) {
-        if (count < 0 || count > 10000000) {
-          throw std::runtime_error("Invalid stock");
-        }
-      }
-    }
-    for (int coins : save.treasury) {
-      if (coins < 0 || coins > 10000000) {
-        throw std::runtime_error("Invalid treasury");
+    save.campfires.push_back(pos);
+  }
+  if (save.health < 1 || save.health > 100 || save.coins < 0 ||
+      save.coins > 10000000 || save.inventory.reeds < 0 ||
+      save.inventory.fish < 0 || save.inventory.leather < 0 ||
+      save.inventory.potions < 0 || save.inventory.campfires < 0) {
+    throw std::runtime_error("Invalid gameplay save");
+  }
+  for (auto& stock : save.stocks) {
+    for (auto count : stock) {
+      if (count < 0 || count > 10000000) {
+        throw std::runtime_error("Invalid stock");
       }
     }
   }
-  if (version >= 3) {
-    auto& inv = json.at("inventory");
-    save.inventory.rare = inv.at("rare").get<decltype(save.inventory.rare)>();
-    save.inventory.weapons =
-        inv.at("weapons").get<decltype(save.inventory.weapons)>();
-    save.inventory.weapon_id = inv.at("weapon_id");
-    save.inventory.ship = inv.at("ship");
-    save.inventory.submarine = inv.at("submarine");
-    save.inventory.sonar = inv.at("sonar");
-    save.inventory.oxygen = inv.at("oxygen_module");
-    save.inventory.ammo = inv.at("ammo");
-    save.inventory.repairs = inv.at("repairs");
-    save.technologies =
-        json.at("technologies").get<decltype(save.technologies)>();
-    for (auto& item : json.at("relations")) {
-      int treaty = item.at("treaty");
-      int opinion = item.at("opinion");
-      if (treaty < 0 || treaty > 4 || opinion < -100 || opinion > 100) {
-        throw std::runtime_error("Invalid diplomacy state");
-      }
-      save.relations.push_back(
-          {opinion, Treaty(treaty), item.at("discovered")});
-    }
-    auto read_map = [](const nlohmann::json& array, auto& cells) {
-      for (auto& item : array) {
-        Coord coord{item.at(0).template get<int>(),
-                    item.at(1).template get<int>()};
-        if (std::abs(coord.x) > 20000 || std::abs(coord.y) > 20000) {
-          throw std::runtime_error("Invalid explored cell");
-        }
-        cells.insert(coord);
-      }
-    };
-    read_map(json.at("explored"), save.explored);
-    read_map(json.at("explored_underwater"), save.explored_underwater);
-    for (auto& wall : json.at("walls")) {
-      Wall w{wall.at("city"),
-             {wall.at("a").at(0), wall.at("a").at(1)},
-             {wall.at("b").at(0), wall.at("b").at(1)},
-             wall.at("hp")};
-      if (w.city < 0 || w.city >= static_cast<int>(save.relations.size()) ||
-          !std::isfinite(Length(w.a)) || !std::isfinite(Length(w.b)) ||
-          Length(w.b - w.a) > 200 || Length(w.b - w.a) < 1 || w.hp < 0 ||
-          w.hp > 1000) {
-        throw std::runtime_error("Invalid wall");
-      }
-      save.walls.push_back(w);
-    }
-    save.submerged = json.at("submerged");
-    save.oxygen = json.at("oxygen");
-    save.hull = json.at("hull");
-    save.vehicle = json.at("vehicle");
-    if (!std::isfinite(save.oxygen) || save.oxygen < 0 || save.oxygen > 200 ||
-        save.hull < 1 || save.hull > 100 || save.vehicle < 0 ||
-        save.vehicle > (version >= 7 ? 9 : 3)) {
-      throw std::runtime_error("Invalid vessel state");
-    }
-    for (int n : save.inventory.rare) {
-      if (n < 0 || n > 1000000) {
-        throw std::runtime_error("Invalid rare resource");
-      }
-    }
-    for (auto& id : save.inventory.weapons) {
-      (void)Weapon(id);
-    }
-    if (!save.inventory.weapon_id.empty() &&
-        !save.inventory.weapons.contains(save.inventory.weapon_id)) {
-      throw std::runtime_error("Invalid equipped weapon");
-    }
-    if (save.inventory.ammo < 0 || save.inventory.ammo > 1000000 ||
-        save.inventory.repairs < 0 || save.inventory.repairs > 1000000) {
-      throw std::runtime_error("Invalid supplies");
-    }
-  } else if (save.inventory.sword) {
-    save.inventory.weapons.insert("wood_sword");
-    save.inventory.weapon_id = "wood_sword";
-  }
-  if (version >= 4) {
-    save.campaign = json.at("campaign");
-    save.home_city = json.at("home_city");
-    save.owners = json.at("owners").get<decltype(save.owners)>();
-    save.city_opinions =
-        json.at("city_opinions").get<decltype(save.city_opinions)>();
-    save.skills = json.at("skills").get<decltype(save.skills)>();
-    save.gathered = json.at("gathered");
-    save.crafted = json.at("crafted");
-    save.caught = json.at("caught");
-    save.orders = json.at("orders");
-    if (save.campaign) {
-      if (save.home_city < 0 ||
-          save.home_city >= static_cast<int>(save.owners.size()) ||
-          save.city_opinions.size() != save.owners.size() ||
-          save.owners.size() != save.relations.size()) {
-        throw std::runtime_error("Invalid campaign");
-      }
-      for (auto& row : save.city_opinions) {
-        if (row.size() != save.owners.size()) {
-          throw std::runtime_error("Invalid city matrix");
-        }
-        for (int value : row) {
-          if (value < -100 || value > 100) {
-            throw std::runtime_error("Invalid opinion");
-          }
-        }
-      }
-      if (save.gathered < 0 || save.crafted < 0 || save.caught < 0 ||
-          save.orders < 0) {
-        throw std::runtime_error("Invalid progress");
-      }
+  for (int coins : save.treasury) {
+    if (coins < 0 || coins > 10000000) {
+      throw std::runtime_error("Invalid treasury");
     }
   }
-  if (version >= 5) {
-    save.adventure = json.at("adventure");
-    save.character_id = json.at("character");
-    save.outfit_id = json.at("outfit");
-    save.weapon_copies =
-        json.at("weapon_copies").get<decltype(save.weapon_copies)>();
-    save.outfit_copies =
-        json.at("outfit_copies").get<decltype(save.outfit_copies)>();
-    save.known_recipes =
-        json.at("known_recipes").get<decltype(save.known_recipes)>();
-    save.work_clock = json.at("work_clock");
-    save.tracked_quest = json.value("tracked_quest", -1);
-    save.wolf_kills = json.value("wolf_kills", 0);
-    if (save.wolf_kills < 0 || save.tracked_quest < -1 ||
-        save.tracked_quest > 10000) {
-      throw std::runtime_error("Invalid quest counters");
+
+  save.inventory.rare = inv.at("rare").get<decltype(save.inventory.rare)>();
+  save.inventory.weapons =
+      inv.at("weapons").get<decltype(save.inventory.weapons)>();
+  save.inventory.weapon_id = inv.at("weapon_id");
+  save.inventory.ship = inv.at("ship");
+  save.inventory.submarine = inv.at("submarine");
+  save.inventory.sonar = inv.at("sonar");
+  save.inventory.oxygen = inv.at("oxygen_module");
+  save.inventory.ammo = inv.at("ammo");
+  save.inventory.repairs = inv.at("repairs");
+  save.technologies =
+      json.at("technologies").get<decltype(save.technologies)>();
+  for (auto& item : json.at("relations")) {
+    int treaty = item.at("treaty");
+    int opinion = item.at("opinion");
+    if (treaty < 0 || treaty > 4 || opinion < -100 || opinion > 100) {
+      throw std::runtime_error("Invalid diplomacy state");
     }
-    for (auto& row : json.at("quests")) {
-      int npc = row.at("npc");
-      QuestProgress progress{row.at("id"), row.at("completed"),
-                             row.at("baseline")};
-      (void)Quest(progress.id);
-      if (npc < 0 || npc > 10000 || progress.baseline < 0) {
-        throw std::runtime_error("Invalid quest progress");
+    save.relations.push_back({opinion, Treaty(treaty), item.at("discovered")});
+  }
+  auto read_map = [](const nlohmann::json& array, auto& cells) {
+    for (auto& item : array) {
+      Coord coord{item.at(0).template get<int>(),
+                  item.at(1).template get<int>()};
+      if (std::abs(coord.x) > 20000 || std::abs(coord.y) > 20000) {
+        throw std::runtime_error("Invalid explored cell");
       }
-      save.quests.emplace(npc, std::move(progress));
+      cells.insert(coord);
     }
-    std::unordered_set<int> resident_ids;
-    for (auto& row : json.at("citizens")) {
-      Citizen resident{row.at("npc"),    row.at("city"),   row.at("job"),
-                       row.at("weapon"), row.at("outfit"), row.at("trained")};
-      if (version >= 8) {
-        resident.health = row.at("health");
-        resident.state = row.at("state");
-        resident.captor = row.at("captor");
-        resident.ransom = row.at("ransom");
-        bool captive = resident.state == "captive";
-        bool dead = resident.state == "dead";
-        if ((!captive && !dead && resident.state != "active") ||
-            resident.health < 0 || resident.health > 100 ||
-            (resident.state == "active" && resident.health == 0) ||
-            (resident.state != "active" && resident.health != 0) ||
-            (captive &&
-             (resident.captor < 0 ||
-              resident.captor >= static_cast<int>(save.relations.size()) ||
-              resident.ransom < 1 || resident.ransom > 10000)) ||
-            (!captive && (resident.captor != -1 || resident.ransom != 0)) ||
-            (dead && (!resident.weapon.empty() || !resident.outfit.empty() ||
-                      resident.trained || resident.job != "idle"))) {
-          throw std::runtime_error("Invalid resident status");
+  };
+  read_map(json.at("explored"), save.explored);
+  read_map(json.at("explored_underwater"), save.explored_underwater);
+  for (auto& wall : json.at("walls")) {
+    Wall w{wall.at("city"),
+           {wall.at("a").at(0), wall.at("a").at(1)},
+           {wall.at("b").at(0), wall.at("b").at(1)},
+           wall.at("hp")};
+    if (w.city < 0 || w.city >= static_cast<int>(save.relations.size()) ||
+        !std::isfinite(Length(w.a)) || !std::isfinite(Length(w.b)) ||
+        Length(w.b - w.a) > 200 || Length(w.b - w.a) < 1 || w.hp < 0 ||
+        w.hp > 1000) {
+      throw std::runtime_error("Invalid wall");
+    }
+    w.gate = wall.value("gate", false);
+    w.open = wall.value("open", false);
+    if (w.open && !w.gate) {
+      throw std::runtime_error("Only gates may open");
+    }
+    save.walls.push_back(w);
+  }
+  save.submerged = json.at("submerged");
+  save.oxygen = json.at("oxygen");
+  save.sonar_ready = json.at("sonar_ready").get<double>();
+  if (!std::isfinite(save.sonar_ready) || save.sonar_ready < 0) {
+    throw std::runtime_error("Invalid sonar deadline");
+  }
+  save.hull = json.at("hull");
+  save.vehicle = json.at("vehicle");
+  if (!std::isfinite(save.oxygen) || save.oxygen < 0 || save.oxygen > 200 ||
+      save.hull < 1 || save.hull > 100 || save.vehicle < 0 ||
+      save.vehicle > 9) {
+    throw std::runtime_error("Invalid vessel state");
+  }
+  for (int n : save.inventory.rare) {
+    if (n < 0 || n > 1000000) {
+      throw std::runtime_error("Invalid rare resource");
+    }
+  }
+  for (auto& id : save.inventory.weapons) {
+    (void)Weapon(id);
+  }
+  if (!save.inventory.weapon_id.empty() &&
+      !save.inventory.weapons.contains(save.inventory.weapon_id)) {
+    throw std::runtime_error("Invalid equipped weapon");
+  }
+  if (save.inventory.ammo < 0 || save.inventory.ammo > 1000000 ||
+      save.inventory.repairs < 0 || save.inventory.repairs > 1000000) {
+    throw std::runtime_error("Invalid supplies");
+  }
+
+  save.campaign = json.at("campaign");
+  save.home_city = json.at("home_city");
+  save.owners = json.at("owners").get<decltype(save.owners)>();
+  save.city_opinions =
+      json.at("city_opinions").get<decltype(save.city_opinions)>();
+  save.skills = json.at("skills").get<decltype(save.skills)>();
+  save.gathered = json.at("gathered");
+  save.crafted = json.at("crafted");
+  save.caught = json.at("caught");
+  save.orders = json.at("orders");
+  if (save.campaign) {
+    if (save.home_city < 0 ||
+        save.home_city >= static_cast<int>(save.owners.size()) ||
+        save.city_opinions.size() != save.owners.size() ||
+        save.owners.size() != save.relations.size()) {
+      throw std::runtime_error("Invalid campaign");
+    }
+    for (auto& row : save.city_opinions) {
+      if (row.size() != save.owners.size()) {
+        throw std::runtime_error("Invalid city matrix");
+      }
+      for (int value : row) {
+        if (value < -100 || value > 100) {
+          throw std::runtime_error("Invalid opinion");
         }
       }
-      if (resident.npc < 0 || resident.npc > 10000 || resident.city < 0 ||
-          resident.city >= static_cast<int>(save.relations.size()) ||
-          !resident_ids.insert(resident.npc).second ||
-          std::find(ResidentJobs().begin(), ResidentJobs().end(),
-                    resident.job) == ResidentJobs().end()) {
-        throw std::runtime_error("Invalid resident");
-      }
-      if (!resident.weapon.empty()) {
-        (void)Weapon(resident.weapon);
-      }
-      if (!resident.outfit.empty()) {
-        (void)Outfit(resident.outfit);
-      }
-      save.citizens.push_back(std::move(resident));
     }
-    (void)Character(save.character_id);
-    (void)Outfit(save.outfit_id);
-    if (!std::isfinite(save.work_clock) || save.work_clock < 0 ||
-        save.work_clock >= 20) {
-      throw std::runtime_error("Invalid work clock");
+    if (save.gathered < 0 || save.crafted < 0 || save.caught < 0 ||
+        save.orders < 0) {
+      throw std::runtime_error("Invalid progress");
+    }
+  }
+
+  save.adventure = json.at("adventure");
+  save.character_id = json.at("character");
+  save.outfit_id = json.at("outfit");
+  save.weapon_copies =
+      json.at("weapon_copies").get<decltype(save.weapon_copies)>();
+  save.outfit_copies =
+      json.at("outfit_copies").get<decltype(save.outfit_copies)>();
+  save.known_recipes =
+      json.at("known_recipes").get<decltype(save.known_recipes)>();
+  save.work_clock = json.at("work_clock");
+  save.tracked_quest = json.value("tracked_quest", -1);
+  save.wolf_kills = json.value("wolf_kills", 0);
+  if (save.wolf_kills < 0 || save.tracked_quest < -1 ||
+      save.tracked_quest > 10000) {
+    throw std::runtime_error("Invalid quest counters");
+  }
+  for (auto& row : json.at("quests")) {
+    int npc = row.at("npc");
+    QuestProgress progress{row.at("id"), row.at("completed"),
+                           row.at("baseline")};
+    (void)Quest(progress.id);
+    if (npc < 0 || npc > 10000 || progress.baseline < 0) {
+      throw std::runtime_error("Invalid quest progress");
+    }
+    save.quests.emplace(npc, std::move(progress));
+  }
+  std::unordered_set<int> resident_ids;
+  for (auto& row : json.at("citizens")) {
+    Citizen resident{row.at("npc"),    row.at("city"),   row.at("job"),
+                     row.at("weapon"), row.at("outfit"), row.at("trained")};
+
+    resident.health = row.at("health");
+    resident.state = row.at("state");
+    resident.captor = row.at("captor");
+    resident.ransom = row.at("ransom");
+    bool captive = resident.state == "captive";
+    bool dead = resident.state == "dead" || resident.state == "dismissed";
+    if ((!captive && !dead && resident.state != "active") ||
+        resident.health < 0 || resident.health > 100 ||
+        (resident.state == "active" && resident.health == 0) ||
+        (resident.state != "active" && resident.health != 0) ||
+        (captive &&
+         (resident.captor < 0 ||
+          resident.captor >= static_cast<int>(save.relations.size()) ||
+          resident.ransom < 1 || resident.ransom > 10000)) ||
+        (!captive && (resident.captor != -1 || resident.ransom != 0)) ||
+        (dead && (!resident.weapon.empty() || !resident.outfit.empty() ||
+                  resident.trained || resident.job != "idle"))) {
+      throw std::runtime_error("Invalid resident status");
+    }
+
+    if (resident.npc < 0 || resident.npc > 10000 || resident.city < 0 ||
+        resident.city >= static_cast<int>(save.relations.size()) ||
+        !resident_ids.insert(resident.npc).second ||
+        std::find(ResidentJobs().begin(), ResidentJobs().end(), resident.job) ==
+            ResidentJobs().end()) {
+      throw std::runtime_error("Invalid resident");
+    }
+    if (!resident.weapon.empty()) {
+      (void)Weapon(resident.weapon);
+    }
+    if (!resident.outfit.empty()) {
+      (void)Outfit(resident.outfit);
+    }
+    save.citizens.push_back(std::move(resident));
+  }
+  (void)Character(save.character_id);
+  (void)Outfit(save.outfit_id);
+  if (!std::isfinite(save.work_clock) || save.work_clock < 0 ||
+      save.work_clock >= 20) {
+    throw std::runtime_error("Invalid work clock");
+  }
+  for (auto& [id, count] : save.weapon_copies) {
+    (void)Weapon(id);
+    if (count < 0 || count > 1000000) {
+      throw std::runtime_error("Invalid weapon count");
+    }
+  }
+  for (auto& [id, count] : save.outfit_copies) {
+    (void)Outfit(id);
+    if (count < 0 || count > 1000000) {
+      throw std::runtime_error("Invalid outfit count");
+    }
+  }
+  if (save.adventure && !save.nation) {
+    if (AvailableOutfit(save, save.outfit_id) < 1 ||
+        AvailableWeapon(save, save.inventory.weapon_id) < 1) {
+      throw std::runtime_error("Invalid equipped allocation");
     }
     for (auto& [id, count] : save.weapon_copies) {
-      (void)Weapon(id);
-      if (count < 0 || count > 1000000) {
-        throw std::runtime_error("Invalid weapon count");
+      if (AvailableWeapon(save, id) < 0) {
+        throw std::runtime_error("Duplicate weapon allocation");
       }
     }
     for (auto& [id, count] : save.outfit_copies) {
-      (void)Outfit(id);
-      if (count < 0 || count > 1000000) {
-        throw std::runtime_error("Invalid outfit count");
-      }
-    }
-    if (save.adventure && !save.nation) {
-      if (AvailableOutfit(save, save.outfit_id) < 1 ||
-          AvailableWeapon(save, save.inventory.weapon_id) < 1) {
-        throw std::runtime_error("Invalid equipped allocation");
-      }
-      for (auto& [id, count] : save.weapon_copies) {
-        if (AvailableWeapon(save, id) < 0) {
-          throw std::runtime_error("Duplicate weapon allocation");
-        }
-      }
-      for (auto& [id, count] : save.outfit_copies) {
-        if (AvailableOutfit(save, id) < 0) {
-          throw std::runtime_error("Duplicate outfit allocation");
-        }
+      if (AvailableOutfit(save, id) < 0) {
+        throw std::runtime_error("Duplicate outfit allocation");
       }
     }
   }
-  if (version >= 7) {
-    save.vessels = json.at("vessels").get<decltype(save.vessels)>();
-    for (const auto& id : save.vessels) {
-      if (id != "raft" && id != "canoe" && id != "skiff" && id != "cutter" &&
-          id != "brigantine" && id != "flagship") {
-        throw std::runtime_error("Invalid vessel ID");
-      }
-    }
-    auto deposits = json.value("known_deposits", nlohmann::json::array());
-    if (!deposits.is_array() || deposits.size() > 4096) {
-      throw std::runtime_error("Invalid known deposits");
-    }
-    for (const auto& row : deposits) {
-      uint64_t id = row.at("id");
-      KnownDeposit site{
-          {row.at("x"), row.at("y")}, row.at("good"), row.at("underwater")};
-      if (!std::isfinite(site.position.x) || !std::isfinite(site.position.y) ||
-          Length(site.position) > 2e6f || site.good < 6 ||
-          site.good >= kGoodTypes ||
-          !save.known_deposits.emplace(id, site).second) {
-        throw std::runtime_error("Invalid known deposit");
-      }
-    }
-    const auto& notes = json.at("map_notes");
-    if (!notes.is_array() || notes.size() > 128) {
-      throw std::runtime_error("Invalid map journal");
-    }
-    for (const auto& row : notes) {
-      MapNote note{{row.at("x"), row.at("y")},
-                   row.at("underwater"),
-                   row.at("title"),
-                   row.at("text")};
-      if (!std::isfinite(note.position.x) || !std::isfinite(note.position.y) ||
-          Length(note.position) > 2e6f || note.title.empty() ||
-          note.title.size() > 64 || note.text.size() > 2048) {
-        throw std::runtime_error("Invalid map note");
-      }
-      save.map_notes.push_back(std::move(note));
+
+  save.vessels = json.at("vessels").get<decltype(save.vessels)>();
+  for (const auto& id : save.vessels) {
+    if (id != "raft" && id != "canoe" && id != "skiff" && id != "cutter" &&
+        id != "brigantine" && id != "flagship") {
+      throw std::runtime_error("Invalid vessel ID");
     }
   }
-  if (version >= 6) {
-    save.known_goods = json.at("known_goods").get<decltype(save.known_goods)>();
-    const auto& history = json.at("history");
-    if (!history.is_array() || history.size() > 512) {
-      throw std::runtime_error("Invalid history");
-    }
-    for (const auto& row : history) {
-      HistoryEntry event{row.at("kind"), row.at("description"),
-                         row.at("timestamp"), row.at("city")};
-      if (event.kind.empty() || event.kind.size() > 64 ||
-          event.description.size() > 512 || event.timestamp < 0 ||
-          event.city < -1 ||
-          event.city >= static_cast<int>(save.relations.size())) {
-        throw std::runtime_error("Invalid history entry");
-      }
-      save.history.push_back(std::move(event));
-    }
-  } else {
-    RememberResources(save);
-    if (save.gathered > 0) {
-      save.known_goods[0] = save.known_goods[1] = save.known_goods[2] =
-          save.known_goods[3] = true;
-    }
-    if (save.caught > 0) {
-      save.known_goods[4] = true;
-    }
-    if (save.wolf_kills > 0) {
-      save.known_goods[5] = true;
+  auto deposits = json.value("known_deposits", nlohmann::json::array());
+  if (!deposits.is_array() || deposits.size() > 4096) {
+    throw std::runtime_error("Invalid known deposits");
+  }
+  for (const auto& row : deposits) {
+    uint64_t id = row.at("id");
+    KnownDeposit site{
+        {row.at("x"), row.at("y")}, row.at("good"), row.at("underwater")};
+    if (!std::isfinite(site.position.x) || !std::isfinite(site.position.y) ||
+        Length(site.position) > 2e6f || site.good < 6 ||
+        site.good >= kGoodTypes ||
+        !save.known_deposits.emplace(id, site).second) {
+      throw std::runtime_error("Invalid known deposit");
     }
   }
-  if (version >= 8) {
-    save.urban = json.at("urban");
-    save.game_time = json.at("game_time");
-    save.craft_ready_at = json.at("craft_ready_at");
-    save.city_radii = json.at("city_radii").get<decltype(save.city_radii)>();
-    save.previous_owners =
-        json.at("previous_owners").get<decltype(save.previous_owners)>();
-    size_t towns = save.relations.size();
-    if (!std::isfinite(save.game_time) || save.game_time < 0 ||
-        save.game_time > 1e12 || !std::isfinite(save.craft_ready_at) ||
-        save.craft_ready_at < 0 ||
-        save.craft_ready_at > save.game_time + kMaxCraftCooldown ||
-        (save.urban && (save.city_radii.size() != towns ||
-                        save.previous_owners.size() != towns)) ||
-        (!save.urban &&
-         (!save.city_radii.empty() || !save.previous_owners.empty()))) {
-      throw std::runtime_error("Invalid town progression");
+  const auto& notes = json.at("map_notes");
+  if (!notes.is_array() || notes.size() > 128) {
+    throw std::runtime_error("Invalid map journal");
+  }
+  for (const auto& row : notes) {
+    MapNote note{{row.at("x"), row.at("y")},
+                 row.at("underwater"),
+                 row.at("title"),
+                 row.at("text")};
+    if (!std::isfinite(note.position.x) || !std::isfinite(note.position.y) ||
+        Length(note.position) > 2e6f || note.title.empty() ||
+        note.title.size() > 64 || note.text.size() > 2048) {
+      throw std::runtime_error("Invalid map note");
     }
-    for (float radius : save.city_radii) {
-      if (!std::isfinite(radius) || radius < 350 || radius > 1100) {
-        throw std::runtime_error("Invalid town territory");
-      }
-    }
-    for (int owner : save.previous_owners) {
-      if (owner < 0 || owner > static_cast<int>(towns)) {
-        throw std::runtime_error("Invalid previous ruler");
-      }
-    }
-    auto valid_city = [&](int city) {
-      return city >= 0 && city < static_cast<int>(towns);
-    };
-    auto point = [](const nlohmann::json& row) {
-      Vec p{row.at(0).get<float>(), row.at(1).get<float>()};
-      if (!std::isfinite(p.x) || !std::isfinite(p.y) || std::abs(p.x) > 2e6 ||
-          std::abs(p.y) > 2e6) {
-        throw std::runtime_error("Invalid infrastructure position");
-      }
-      return p;
-    };
-    const auto& facilities = json.at("facilities");
-    const auto& roads = json.at("roads");
-    const auto& tributes = json.at("tributes");
-    if (!facilities.is_array() ||
-        facilities.size() >
-            (version >= 9 ? towns * 20 : towns * FacilityTypes().size()) ||
-        !roads.is_array() || roads.size() > 128 || !tributes.is_array() ||
-        tributes.size() > towns ||
-        (!save.urban &&
-         (!facilities.empty() || !roads.empty() || !tributes.empty()))) {
-      throw std::runtime_error("Invalid infrastructure counts");
-    }
-    std::unordered_set<std::string> sites;
-    for (const auto& row : facilities) {
-      Facility f{row.at("city"), row.at("kind"), point(row.at("position"))};
-      if (version >= 9) {
-        f.id = row.value("id", uint64_t{0});
-      }
-      if (!valid_city(f.city) ||
-          std::none_of(FacilityTypes().begin(), FacilityTypes().end(),
-                       [&](const auto& type) { return type.id == f.kind; }) ||
-          !sites
-               .insert(std::to_string(f.city) + ":" + f.kind +
-                       (version >= 9 && save.nation ? ":" + std::to_string(f.id)
-                                                    : ""))
-               .second) {
-        throw std::runtime_error("Invalid town building");
-      }
-      save.facilities.push_back(f);
-    }
-    std::unordered_set<std::string> connections;
-    for (const auto& row : roads) {
-      Road r{row.at("from"), row.at("to"), {}};
-      const auto& route = row.at("points");
-      if (!valid_city(r.from) || !valid_city(r.to) || r.from == r.to ||
-          !route.is_array() || route.size() < 2 || route.size() > 64 ||
-          !connections
-               .insert(std::to_string(std::min(r.from, r.to)) + ":" +
-                       std::to_string(std::max(r.from, r.to)))
-               .second) {
-        throw std::runtime_error("Invalid saved road");
-      }
-      double length = 0;
-      for (const auto& vertex : route) {
-        Vec p = point(vertex);
-        if (!r.points.empty()) {
-          float segment = Length(p - r.points.back());
-          if (segment < 1) {
-            throw std::runtime_error("Invalid road segment");
-          }
-          length += segment;
-        }
-        r.points.push_back(p);
-      }
-      if (length > 50000) {
-        throw std::runtime_error("Saved road is too long");
-      }
-      save.roads.push_back(std::move(r));
-    }
-    std::unordered_set<int> subjects;
-    for (const auto& row : tributes) {
-      Tribute t{row.at("city"),   row.at("patron"), row.at("previous_owner"),
-                row.at("amount"), row.at("buyout"), row.at("next_due")};
-      if (!valid_city(t.city) || !valid_city(t.patron) || t.city == t.patron ||
-          t.previous_owner < 0 || t.previous_owner > static_cast<int>(towns) ||
-          t.amount != 10 || t.buyout != 300 || !std::isfinite(t.next_due) ||
-          t.next_due < 0 || t.next_due > save.game_time + 120 ||
-          !subjects.insert(t.city).second) {
-        throw std::runtime_error("Invalid tribute obligation");
-      }
-      save.tributes.push_back(t);
+    save.map_notes.push_back(std::move(note));
+  }
+
+  save.known_goods = json.at("known_goods").get<decltype(save.known_goods)>();
+  const auto& history = json.at("history");
+  if (!history.is_array() || history.size() > 512) {
+    throw std::runtime_error("Invalid history");
+  }
+  for (const auto& row : history) {
+    save.history.push_back(ReadEvent(row, save));
+  }
+
+  save.urban = json.at("urban");
+  save.game_time = json.at("game_time");
+  save.craft_ready_at = json.at("craft_ready_at");
+  save.city_radii = json.at("city_radii").get<decltype(save.city_radii)>();
+  save.previous_owners =
+      json.at("previous_owners").get<decltype(save.previous_owners)>();
+  size_t towns = save.relations.size();
+  if (!std::isfinite(save.game_time) || save.game_time < 0 ||
+      save.game_time > 1e12 || !std::isfinite(save.craft_ready_at) ||
+      save.craft_ready_at < 0 ||
+      save.craft_ready_at > save.game_time + kMaxCraftCooldown ||
+      (save.urban && (save.city_radii.size() != towns ||
+                      save.previous_owners.size() != towns)) ||
+      (!save.urban &&
+       (!save.city_radii.empty() || !save.previous_owners.empty()))) {
+    throw std::runtime_error("Invalid town progression");
+  }
+  for (float radius : save.city_radii) {
+    if (!std::isfinite(radius) || radius < 350 || radius > 1100) {
+      throw std::runtime_error("Invalid town territory");
     }
   }
-  if (version >= 9) {
-    if (version >= 10 && save.nation &&
-        !json.at("nation").contains("production_time")) {
-      throw std::runtime_error("Production clock missing from save");
+  for (int owner : save.previous_owners) {
+    if (owner < 0 || owner > static_cast<int>(towns)) {
+      throw std::runtime_error("Invalid previous ruler");
     }
-    if (version >= 11 && json.at("nation").at("enabled").get<bool>() &&
-        !json.at("nation").contains("state_trait")) {
-      throw std::runtime_error("State trait missing from save");
-    }
-    if (version >= 12 && save.nation) {
-      for (const auto& row : json.at("nation").at("residents")) {
-        if (!row.contains("order")) {
-          throw std::runtime_error("Resident order missing from save");
-        }
-      }
-    }
-    if (version >= 12 && save.nation) {
-      for (const auto& row : json.at("nation").at("plots")) {
-        if (!row.contains("resource_id") || !row.contains("position")) {
-          throw std::runtime_error("Planting location missing from save");
-        }
-      }
-    }
-    if (version >= 13 && save.nation &&
-        !json.at("nation").contains("freight_carts")) {
-      throw std::runtime_error("Road freight missing from save");
-    }
-    if (version >= 14 && save.nation) {
-      for (const auto& row : json.at("nation").at("residents")) {
-        if (!row.at("order").contains("next_update")) {
-          throw std::runtime_error("Worker schedule missing from save");
-        }
-      }
-      for (const auto& row : json.at("nation").at("freight_carts")) {
-        if (!row.contains("next_update")) {
-          throw std::runtime_error("Freight schedule missing from save");
-        }
-      }
-    }
-    ReadNation(json.at("nation"), save);
   }
+  auto valid_city = [&](int city) {
+    return city >= 0 && city < static_cast<int>(towns);
+  };
+  auto point = [](const nlohmann::json& row) {
+    Vec p{row.at(0).get<float>(), row.at(1).get<float>()};
+    if (!std::isfinite(p.x) || !std::isfinite(p.y) || std::abs(p.x) > 2e6 ||
+        std::abs(p.y) > 2e6) {
+      throw std::runtime_error("Invalid infrastructure position");
+    }
+    return p;
+  };
+  const auto& facilities = json.at("facilities");
+  const auto& roads = json.at("roads");
+  const auto& tributes = json.at("tributes");
+  if (!facilities.is_array() || facilities.size() > towns * 20 ||
+      !roads.is_array() || roads.size() > 128 || !tributes.is_array() ||
+      tributes.size() > towns ||
+      (!save.urban &&
+       (!facilities.empty() || !roads.empty() || !tributes.empty()))) {
+    throw std::runtime_error("Invalid infrastructure counts");
+  }
+  std::unordered_set<std::string> sites;
+  for (const auto& row : facilities) {
+    Facility f{row.at("city"), row.at("kind"), point(row.at("position"))};
+
+    f.id = row.value("id", uint64_t{0});
+    f.placed = row.value("placed", false);
+    if (save.nation) {
+      if (!row.contains("mothballed")) {
+        throw std::runtime_error(
+            "World predates industry accounts; start a new world");
+      }
+      f.mothballed = row.at("mothballed");
+      f.active_turn = row.at("active_turn");
+      f.shifts = row.at("shifts");
+      f.completed = row.at("completed");
+      f.charges = row.at("charges");
+    }
+
+    if (!valid_city(f.city) ||
+        std::none_of(FacilityTypes().begin(), FacilityTypes().end(),
+                     [&](const auto& type) { return type.id == f.kind; }) ||
+        !sites
+             .insert(std::to_string(f.city) + ":" + f.kind +
+                     (save.nation ? ":" + std::to_string(f.id) : ""))
+             .second) {
+      throw std::runtime_error("Invalid town building");
+    }
+    save.facilities.push_back(f);
+  }
+  std::unordered_set<std::string> connections;
+  for (const auto& row : roads) {
+    Road r{row.at("from"), row.at("to"), {}};
+    const auto& route = row.at("points");
+    if (!valid_city(r.from) || !valid_city(r.to) || r.from == r.to ||
+        !route.is_array() || route.size() < 2 || route.size() > 64 ||
+        !connections
+             .insert(std::to_string(std::min(r.from, r.to)) + ":" +
+                     std::to_string(std::max(r.from, r.to)))
+             .second) {
+      throw std::runtime_error("Invalid saved road");
+    }
+    double length = 0;
+    for (const auto& vertex : route) {
+      Vec p = point(vertex);
+      if (!r.points.empty()) {
+        float segment = Length(p - r.points.back());
+        if (segment < 1) {
+          throw std::runtime_error("Invalid road segment");
+        }
+        length += segment;
+      }
+      r.points.push_back(p);
+    }
+    if (length > 50000) {
+      throw std::runtime_error("Saved road is too long");
+    }
+    save.roads.push_back(std::move(r));
+  }
+  std::unordered_set<int> subjects;
+  for (const auto& row : tributes) {
+    Tribute t{row.at("city"),   row.at("patron"), row.at("previous_owner"),
+              row.at("amount"), row.at("buyout"), row.at("next_due")};
+    if (!valid_city(t.city) || !valid_city(t.patron) || t.city == t.patron ||
+        t.previous_owner < 0 || t.previous_owner > static_cast<int>(towns) ||
+        t.amount != 10 || t.buyout != 300 || !std::isfinite(t.next_due) ||
+        t.next_due < 0 || t.next_due > save.game_time + 120 ||
+        !subjects.insert(t.city).second) {
+      throw std::runtime_error("Invalid tribute obligation");
+    }
+    save.tributes.push_back(t);
+  }
+
+  if (save.nation && !json.at("nation").contains("production_time")) {
+    throw std::runtime_error("Production clock missing from save");
+  }
+  if (json.at("nation").at("enabled").get<bool>() &&
+      !json.at("nation").contains("state_trait")) {
+    throw std::runtime_error("State trait missing from save");
+  }
+  if (save.nation) {
+    for (const auto& row : json.at("nation").at("residents")) {
+      if (!row.contains("order")) {
+        throw std::runtime_error("Resident order missing from save");
+      }
+    }
+  }
+  if (save.nation) {
+    for (const auto& row : json.at("nation").at("plots")) {
+      if (!row.contains("resource_id") || !row.contains("position")) {
+        throw std::runtime_error("Planting location missing from save");
+      }
+    }
+  }
+  if (save.nation && !json.at("nation").contains("freight_carts")) {
+    throw std::runtime_error("Road freight missing from save");
+  }
+  if (save.sonar_ready > save.game_time + 10.001) {
+    throw std::runtime_error("Invalid sonar deadline");
+  }
+  if (save.nation) {
+    for (const auto& task : json.at("nation").at("tasks")) {
+      if (!task.contains("product")) {
+        throw std::runtime_error("Commission product missing from save");
+      }
+    }
+  }
+  if (save.nation) {
+    for (const auto& row : json.at("nation").at("residents")) {
+      if (!row.contains("work_priority")) {
+        throw std::runtime_error("Resident work priority missing from save");
+      }
+    }
+  }
+  if (save.nation) {
+    for (const auto& row : json.at("nation").at("residents")) {
+      if (!row.contains("sonar_ready")) {
+        throw std::runtime_error("Resident sonar deadline missing from save");
+      }
+    }
+  }
+  if (save.nation) {
+    for (const auto& row : json.at("nation").at("residents")) {
+      if (!row.at("order").contains("next_update")) {
+        throw std::runtime_error("Worker schedule missing from save");
+      }
+    }
+    for (const auto& row : json.at("nation").at("freight_carts")) {
+      if (!row.contains("next_update")) {
+        throw std::runtime_error("Freight schedule missing from save");
+      }
+    }
+  }
+  ReadNation(json.at("nation"), save);
+
+  ReadCampaignMemory(json, save);
   return save;
 }
 void WriteSave(const std::filesystem::path& path, const Save& source) {
@@ -914,9 +999,11 @@ void WriteSave(const std::filesystem::path& path, const Save& source) {
     walls.push_back({{"city", w.city},
                      {"a", {w.a.x, w.a.y}},
                      {"b", {w.b.x, w.b.y}},
-                     {"hp", w.hp}});
+                     {"hp", w.hp},
+                     {"gate", w.gate},
+                     {"open", w.open}});
   }
-  nlohmann::json json = {{"version", 14},
+  nlohmann::json json = {{"version", 20},
                          {"seed", save.seed},
                          {"player", {save.player.x, save.player.y}},
                          {"wood", save.inventory.wood},
@@ -937,6 +1024,7 @@ void WriteSave(const std::filesystem::path& path, const Save& source) {
                          {"walls", walls},
                          {"submerged", save.submerged},
                          {"oxygen", save.oxygen},
+                         {"sonar_ready", save.sonar_ready},
                          {"hull", save.hull},
                          {"vehicle", save.vehicle}};
   json["campaign"] = save.campaign;
@@ -987,6 +1075,12 @@ void WriteSave(const std::filesystem::path& path, const Save& source) {
   for (const auto& f : save.facilities) {
     json["facilities"].push_back({{"city", f.city},
                                   {"id", f.id},
+                                  {"placed", f.placed},
+                                  {"mothballed", f.mothballed},
+                                  {"active_turn", f.active_turn},
+                                  {"shifts", f.shifts},
+                                  {"completed", f.completed},
+                                  {"charges", f.charges},
                                   {"kind", f.kind},
                                   {"position", {f.position.x, f.position.y}}});
   }
@@ -1034,22 +1128,9 @@ void WriteSave(const std::filesystem::path& path, const Save& source) {
   json["known_goods"] = save.known_goods;
   json["history"] = nlohmann::json::array();
   for (const auto& event : save.history) {
-    json["history"].push_back({{"kind", event.kind},
-                               {"description", event.description},
-                               {"timestamp", event.timestamp},
-                               {"city", event.city}});
+    json["history"].push_back(WriteEvent(event));
   }
-  if (std::filesystem::exists(path)) {
-    std::ifstream existing(path);
-    auto previous = nlohmann::json::parse(existing, nullptr, false);
-    int old_version = previous.is_object() ? previous.value("version", 0) : 0;
-    auto backup = path;
-    backup += ".v" + std::to_string(old_version) + ".bak";
-    if (old_version > 0 && old_version < 14 &&
-        !std::filesystem::exists(backup)) {
-      std::filesystem::copy_file(path, backup);
-    }
-  }
+  WriteCampaignMemory(json, save);
   auto temp = path;
   temp += ".tmp";
   {
@@ -1102,6 +1183,10 @@ void World::RequestWork(const std::unordered_set<Coord, CoordHash>& requested) {
   }
   work_desired_ = requested;
   ReconcileRequests();
+}
+bool World::WorkTerrainRequested(Coord coord) const {
+  // Only the main thread changes request sets. The generator only reads them.
+  return work_desired_.contains(coord) || view_desired_.contains(coord);
 }
 bool World::ActiveAt(Vec position) const {
   Coord coord = ChunkAt(position);
@@ -1429,7 +1514,7 @@ bool World::Clear(Vec position, const Save& save, float radius, bool boat,
     }
   }
   for (auto& wall : save.walls) {
-    if (wall.hp > 0) {
+    if (WallSolid(wall)) {
       if (CircleCapsule(position, radius, {wall.a, wall.b, 7})) {
         return false;
       }
@@ -1469,16 +1554,32 @@ bool World::Clear(Vec position, const Save& save, float radius, bool boat,
   return true;
 }
 void World::SyncInfrastructure(const Save& save) {
-  size_t built =
-      std::count_if(buildings.begin(), buildings.end(),
-                    [](const auto& b) { return !b.facility.empty(); });
-  if (built == save.facilities.size()) {
-    return;
+  // The generated town is a stable prefix. Reconcile the mutable suffix even
+  // when a construction site becomes a workshop without changing its size.
+  size_t next = 0;
+  while (next < buildings.size() && buildings[next].facility.empty()) {
+    ++next;
   }
-  std::erase_if(buildings, [](const auto& b) { return !b.facility.empty(); });
+  auto append = [&](Vec point, const std::string& kind) {
+    if (next == buildings.size()) {
+      buildings.push_back({point, 0, false, kind});
+    } else if (buildings[next].facility != kind ||
+               buildings[next].pos.x != point.x ||
+               buildings[next].pos.y != point.y) {
+      buildings[next].pos = point;
+      buildings[next].facility = kind;
+    }
+    ++next;
+  };
   for (const auto& f : save.facilities) {
-    buildings.push_back({f.position, 0, false, f.kind});
+    append(f.position, f.kind);
   }
+  for (const auto& site : save.buildings) {
+    if (site.kind != "extension") {
+      append(site.position, site.remaining ? "site" : "house");
+    }
+  }
+  buildings.resize(next);
 }
 void World::ResolvePlayerContacts(Save& save) {
   if (save.submerged) {
@@ -1536,7 +1637,7 @@ bool World::SightBlocked(Vec start, Vec end, const Save& save,
     }
   }
   for (const auto& w : save.walls) {
-    if (w.hp > 0) {
+    if (WallSolid(w)) {
       BoxShape bounds{{std::min(w.a.x, w.b.x) - 7, std::min(w.a.y, w.b.y) - 7},
                       {std::max(w.a.x, w.b.x) + 7, std::max(w.a.y, w.b.y) + 7}};
       if (!SegmentBox(start, end, bounds)) {

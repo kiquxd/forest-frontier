@@ -7,6 +7,9 @@
 #include "input.hpp"
 namespace frontier {
 Soundscape::Soundscape() {
+  if (IsWindowHidden()) {
+    return;
+  }
   owns_device_ = !IsAudioDeviceReady();
   if (owns_device_) {
     InitAudioDevice();
@@ -14,6 +17,16 @@ Soundscape::Soundscape() {
   ready_ = IsAudioDeviceReady();
   if (!ready_) {
     return;
+  }
+  const std::array<std::string, 3> tracks = {"forest", "harbor", "depths"};
+  for (size_t i = 0; i < tracks.size(); ++i) {
+    auto path =
+        std::string(FRONTIER_ROOT) + "/assets/audio/" + tracks[i] + ".wav";
+    music_[i] = LoadMusicStream(path.c_str());
+    if (IsMusicValid(music_[i])) {
+      music_[i].looping = true;
+      SetMusicVolume(music_[i], 0);
+    }
   }
   for (auto name :
        {"step_grass", "step_stone", "step_water", "swing", "hit", "gather",
@@ -29,8 +42,10 @@ Soundscape::~Soundscape() {
   if (!ready_) {
     return;
   }
-  if (IsMusicValid(music_)) {
-    UnloadMusicStream(music_);
+  for (auto& music : music_) {
+    if (IsMusicValid(music)) {
+      UnloadMusicStream(music);
+    }
   }
   for (auto& [id, sound] : sounds_) {
     UnloadSound(sound);
@@ -65,26 +80,25 @@ void Soundscape::Update(const Save* save, const Gameplay* game, bool paused,
   if (desired == 0) {
     desired = save && save->submerged ? 3 : water ? 2 : 1;
   }
-  if (desired != track_) {
-    if (IsMusicValid(music_)) {
-      UnloadMusicStream(music_);
-      music_ = {};
+  music_mix_.Tick(desired >= 1 && desired <= 3 ? desired : 0,
+                  std::clamp(GetFrameTime(), 0.f, .25f));
+  for (size_t i = 0; i < music_.size(); ++i) {
+    if (!IsMusicValid(music_[i])) {
+      continue;
     }
-    track_ = desired;
-    if (desired >= 1 && desired <= 3) {
-      const std::array<std::string, 3> tracks = {"forest", "harbor", "depths"};
-      auto path = std::string(FRONTIER_ROOT) + "/assets/audio/" +
-                  tracks[desired - 1] + ".wav";
-      music_ = LoadMusicStream(path.c_str());
-      if (IsMusicValid(music_)) {
-        music_.looping = true;
-        PlayMusicStream(music_);
-      }
+    const float gain = music_mix_.Gains()[i];
+    SetMusicVolume(music_[i], settings.music_volume * gain);
+    if (gain > 0 && !playing_[i]) {
+      PlayMusicStream(music_[i]);
+      playing_[i] = true;
     }
-  }
-  if (IsMusicValid(music_)) {
-    SetMusicVolume(music_, settings.music_volume);
-    UpdateMusicStream(music_);
+    if (gain == 0 && playing_[i]) {
+      StopMusicStream(music_[i]);
+      playing_[i] = false;
+    }
+    if (playing_[i]) {
+      UpdateMusicStream(music_[i]);
+    }
   }
   if (!save || !game) {
     initialized_ = false;

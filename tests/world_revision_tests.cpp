@@ -11,6 +11,7 @@
 #include "gameplay.hpp"
 #include "geometry.hpp"
 #include "json.hpp"
+#include "obsolete_save.hpp"
 #include "save_slots.hpp"
 #include "settlement_system.hpp"
 #include "vessels.hpp"
@@ -182,11 +183,7 @@ int main() {
       std::ofstream out(path);
       out << old;
     }
-    auto migrated = frontier::LoadSave(path);
-    frontier::WriteSave(path, migrated);
-    Check(std::filesystem::exists(path.string() + ".v6.bak") &&
-              migrated.skills == save.skills,
-          "v6 migration preserves progress and original");
+    frontier::testing::ExpectObsoleteSaveRejected(path);
     frontier::Settings settings;
     settings.music_mode = 4;
     settings.music_volume = .2f;

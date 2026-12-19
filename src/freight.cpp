@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "conditions.hpp"
 #include "geometry.hpp"
 #include "nation.hpp"
 #include "progress.hpp"
@@ -32,7 +33,7 @@ bool InConnector(const Save& save, int city, Vec position) {
              CityRadius(save, city) + 50;
 }
 bool LocalAccess(const Save& save, Vec point) {
-  int city = CityAt(save, point);
+  int city = SurfaceCityAt(save, point);
   return (city < 0 || FreightCityAccess(save, city)) &&
          ExploredAt(save.explored, point);
 }
@@ -171,16 +172,29 @@ bool MoveCart(World& world, const Save& save, FreightCart& cart,
   return Length(cart.position - target.position) < .1f;
 }
 void UnloadCart(Save& save, FreightCart& cart) {
-  int moved =
-      std::min(cart.quantity, 1000000 - save.stocks[cart.to][cart.good]);
-  save.stocks[cart.to][cart.good] += moved;
+  int& stock = cart.product.empty() ? save.stocks[cart.to][cart.good]
+                                    : save.city_products[cart.to][cart.product];
+  if (cart.charter) {
+    if (stock > 1000000 - cart.quantity ||
+        save.treasury[cart.from] > 10000000 - cart.payment) {
+      Pause(cart, "Waiting for warehouse or treasury space");
+      return;
+    }
+    save.treasury[cart.from] += cart.payment;
+    cart.payment = 0;
+  }
+  const int moved = std::min(cart.quantity, 1000000 - stock);
+  stock += moved;
   cart.quantity -= moved;
-  save.known_goods[cart.good] = true;
+  if (cart.product.empty() && OwnsCity(save, cart.to)) {
+    save.known_goods[cart.good] = true;
+  }
   if (cart.quantity) {
     Pause(cart, "Destination warehouse full; cargo retained");
     return;
   }
   cart.city = cart.to;
+  cart.product.clear();
   cart.route.clear();
   cart.local_route.clear();
   cart.waypoint = 0;
@@ -188,7 +202,7 @@ void UnloadCart(Save& save, FreightCart& cart) {
   cart.status = "Ready";
   cart.next_update = -1;
   RecordHistory(save, "freight", "Freight cart unloaded at warehouse",
-                cart.city);
+                cart.city, -1, save.owners[cart.from], 0, moved, cart.from);
 }
 }  // namespace
 
@@ -230,10 +244,10 @@ bool FreightSegmentValid(const Save& save, Vec start,
   }
   return true;
 }
-std::vector<FreightWaypoint> PlanRoadFreight(const Save& save, int from,
-                                             int to) {
-  if (!OwnsCity(save, from) || !OwnsCity(save, to) || from == to ||
-      !FreightCityAccess(save, from) || !FreightCityAccess(save, to)) {
+static std::vector<FreightWaypoint> RoadRoute(const Save& save, int from,
+                                              int to) {
+  if (from == to || !FreightCityAccess(save, from) ||
+      !FreightCityAccess(save, to)) {
     return {};
   }
   const int count = static_cast<int>(save.stocks.size());
@@ -293,6 +307,125 @@ std::vector<FreightWaypoint> PlanRoadFreight(const Save& save, int from,
   route.push_back({FreightDepot(to), -1, to});
   return route;
 }
+std::vector<FreightWaypoint> PlanRoadFreight(const Save& save, int from,
+                                             int to) {
+  if (!OwnsCity(save, from) || !OwnsCity(save, to)) {
+    return {};
+  }
+  return RoadRoute(save, from, to);
+}
+namespace {
+int Copies(const Save& save, int city, const std::string& product) {
+  const auto& store = save.city_products.at(city);
+  const auto it = store.find(product);
+  return it == store.end() ? 0 : it->second;
+}
+Action Charter(Save& save, int from, int to, int good, int quantity,
+               int payment, const std::string& product) {
+  if (!save.nation || save.turn_steps || !FreightCityAccess(save, from) ||
+      !FreightCityAccess(save, to) || from == to ||
+      !save.relations[from].discovered || !save.relations[to].discovered ||
+      good < 0 || good >= kGoodTypes || quantity < 1 || quantity > 10 ||
+      payment <= 0 || payment > 1000000 || save.freight_carts.size() >= 64 ||
+      (product.empty() ? save.stocks[from][good]
+                       : Copies(save, from, product)) < quantity ||
+      save.treasury[from] > 10000000 - payment) {
+    return {false,
+            "Merchant needs available goods, access and a free wagon slot"};
+  }
+  const bool player = OwnsCity(save, to);
+  int& funds = player ? save.coins : save.treasury[to];
+  if (funds - payment < (player ? 0 : 40)) {
+    return {false, "Buyer reserve protected"};
+  }
+  auto route = RoadRoute(save, from, to);
+  if (route.empty()) {
+    return {false, "Build and explore a peaceful road to the supplier"};
+  }
+  FreightCart cart;
+  cart.id = save.next_entity++;
+  cart.city = cart.from = from;
+  cart.to = to;
+  cart.position = cart.previous = FreightDepot(from);
+  cart.good = good;
+  cart.product = product;
+  cart.quantity = quantity;
+  cart.payment = payment;
+  cart.charter = true;
+  cart.route = std::move(route);
+  cart.waypoint = 1;
+  cart.status = "Chartered; payment reserved";
+  funds -= payment;
+  if (product.empty()) {
+    save.stocks[from][good] -= quantity;
+  } else {
+    save.city_products[from].at(product) -= quantity;
+  }
+  save.freight_carts.push_back(std::move(cart));
+  RecordHistory(
+      save, "merchant",
+      "Shipped " + std::to_string(quantity) + " " +
+          (product.empty() ? GoodName(good) : Specialty(product)->name) +
+          " for " + std::to_string(payment) + " coins",
+      from, -1, save.owners[to], 0, quantity, to);
+  return {true, "Chartered wagon dispatched; payment held until arrival"};
+}
+}  // namespace
+bool MerchantRouteOpen(const Save& save, int from, int to) {
+  return !RoadRoute(save, from, to).empty();
+}
+Action HireMerchant(Save& save, int from, int to, int good, int quantity,
+                    int payment) {
+  if (OwnsCity(save, from)) {
+    return {false, "Choose an independent supplier"};
+  }
+  return Charter(save, from, to, good, quantity, payment, {});
+}
+int SpecialtyPrice(const Save& save, int market, const std::string& product,
+                   bool buy) {
+  const auto* item = Specialty(product);
+  if (!item || !save.nation || !FreightCityAccess(save, market) ||
+      OwnsCity(save, market) || !save.relations[market].discovered) {
+    return 0;
+  }
+  const int stock = Copies(save, market, product);
+  int supply = stock;
+  for (const auto& cart : save.freight_carts) {
+    if (cart.to == market && cart.product == product) {
+      supply += cart.quantity;
+    }
+  }
+  const int origin = TownType(item->origin);
+  const bool local = Settlements()[market].type == origin;
+  const auto season =
+      Hash(save.seed + market * 7919 + origin * 353 + save.turn / 12);
+  const int demand = local ? 1 : 1 + static_cast<int>(season % 3);
+  const int base = 12 + 8 * RecipeRarity(*item);
+  // The spread covers the price change caused by moving one copy.
+  const int value = base + static_cast<int>((season >> 8) % 9) +
+                    4 * (demand - std::min(supply, 4));
+  if (buy) {
+    return stock > 0 ? value + 6 : 0;
+  }
+  return supply < demand && save.treasury[market] >= 40 + value ? value : 0;
+}
+Action TradeSpecialty(Save& save, int home, int market,
+                      const std::string& product, bool buy) {
+  if (!OwnsCity(save, home) || !HasSkill(save, "trading") ||
+      !MissingSkillPrerequisites(save, "trading").empty()) {
+    return {false, "Choose an owned warehouse and learn Trading"};
+  }
+  const int price = SpecialtyPrice(save, market, product, buy);
+  if (!price) {
+    return {false, "No current offer for this piece"};
+  }
+  const auto result = Charter(save, buy ? market : home, buy ? home : market, 0,
+                              1, price, product);
+  if (result.ok) {
+    MarkTownOrder(save, home);
+  }
+  return result;
+}
 Action BuildFreightCart(Save& save, int city) {
   if (!save.nation || !OwnsCity(save, city) ||
       !HasSkill(save, "construction") ||
@@ -318,7 +451,20 @@ Action BuildFreightCart(Save& save, int city) {
   RecordHistory(save, "freight", "Built a road freight cart", city);
   return {true, "Freight cart ready; capacity 40 goods"};
 }
-Action DispatchFreight(Save& save, int from, int to, int good, int quantity) {
+bool IsFreightProduct(const std::string& product) {
+  if (product == "outfit:traveler") {
+    return true;
+  }
+  return std::any_of(
+      Recipes().begin(), Recipes().end(), [&](const auto& recipe) {
+        return product != "steel" &&
+               product == (recipe.result == "armor" ? "outfit:leather_armor"
+                                                    : recipe.result);
+      });
+}
+namespace {
+Action DispatchCargo(Save& save, int from, int to, int good, int quantity,
+                     const std::string& product) {
   if (good < 0 || good >= kGoodTypes || quantity < 1 ||
       quantity > kFreightCapacity) {
     return {false, "Choose 1–40 goods for one cart"};
@@ -329,11 +475,17 @@ Action DispatchFreight(Save& save, int from, int to, int good, int quantity) {
             "Freight needs owned endpoints and an explored peaceful built-road "
             "route"};
   }
-  auto cart = std::find_if(
-      save.freight_carts.begin(), save.freight_carts.end(), [&](const auto& c) {
-        return c.city == from && c.route.empty() && c.quantity == 0;
-      });
-  if (cart == save.freight_carts.end() || save.stocks[from][good] < quantity) {
+  auto cart = std::find_if(save.freight_carts.begin(), save.freight_carts.end(),
+                           [&](const auto& c) {
+                             return !c.charter && c.city == from &&
+                                    c.route.empty() && c.quantity == 0;
+                           });
+  const auto stock = save.city_products[from].find(product);
+  const int available = product.empty() ? save.stocks[from][good]
+                        : stock == save.city_products[from].end()
+                            ? 0
+                            : stock->second;
+  if (cart == save.freight_carts.end() || available < quantity) {
     return {false, "Source town needs a ready cart and sufficient goods"};
   }
   route.front().position = cart->position;
@@ -341,6 +493,7 @@ Action DispatchFreight(Save& save, int from, int to, int good, int quantity) {
   cart->from = from;
   cart->to = to;
   cart->good = good;
+  cart->product = product;
   cart->quantity = quantity;
   cart->returning = false;
   cart->waypoint = 1;
@@ -348,15 +501,34 @@ Action DispatchFreight(Save& save, int from, int to, int good, int quantity) {
   cart->retry = 0;
   cart->next_update = -1;
   cart->status = "Loaded; departing";
-  save.stocks[from][good] -= quantity;
+  if (product.empty()) {
+    save.stocks[from][good] -= quantity;
+  } else {
+    save.city_products[from][product] -= quantity;
+  }
+  RecordHistory(save, "freight",
+                "Dispatched " + std::to_string(quantity) + " " +
+                    (product.empty() ? GoodName(good) : product),
+                from, -1, save.owners[to], 0, quantity, to);
   return {true,
           "Loaded a freight cart; cargo arrives only after physical delivery"};
+}
+}  // namespace
+Action DispatchFreight(Save& save, int from, int to, int good, int quantity) {
+  return DispatchCargo(save, from, to, good, quantity, "");
+}
+Action DispatchProduct(Save& save, int from, int to, const std::string& product,
+                       int quantity) {
+  if (!IsFreightProduct(product)) {
+    return {false, "Choose a known warehouse product"};
+  }
+  return DispatchCargo(save, from, to, 0, quantity, product);
 }
 Action ReturnFreight(Save& save, uint64_t id) {
   auto cart = std::find_if(save.freight_carts.begin(), save.freight_carts.end(),
                            [&](const auto& c) { return c.id == id; });
   if (cart == save.freight_carts.end() || cart->route.empty() ||
-      cart->returning || !OwnsCity(save, cart->from)) {
+      cart->returning || cart->charter || !OwnsCity(save, cart->from)) {
     return {false, "Choose an outbound cart with an owned source town"};
   }
   std::vector<FreightWaypoint> route{{cart->position, -1, -1}};
@@ -387,11 +559,17 @@ void TickFreightCart(World& world, Save& save, FreightCart& cart, float dt) {
   if (cart.route.empty()) {
     return;
   }
+  if (Interrupted(save, cart.from, Hazard::kFlood) ||
+      Interrupted(save, cart.to, Hazard::kFlood)) {
+    cart.status = "Flood · delivery delayed, cargo retained";
+    return;
+  }
   cart.retry = std::max(0.f, cart.retry - dt);
   if (cart.retry > 0) {
     return;
   }
-  if (!OwnsCity(save, cart.to) || !FreightCityAccess(save, cart.from) ||
+  if ((!cart.charter && !OwnsCity(save, cart.to)) ||
+      !FreightCityAccess(save, cart.from) ||
       !FreightCityAccess(save, cart.to)) {
     Pause(cart, "Endpoint access suspended; cargo retained");
     return;

@@ -1,5 +1,6 @@
 {
   "id": "engineers",
+  "specialty": {"name": "Clockwork heron", "workshop": "forge", "cost": {"11": 1, "7": 2, "10": 1}, "effect": "A sealed core drives a dozen articulated feathers."},
   "name": "Engineering City",
   "weight": 4,
   "rarity": 2,

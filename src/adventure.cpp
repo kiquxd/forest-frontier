@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "careers.hpp"
 #include "nation.hpp"
 #include "progress.hpp"
 #include "settlement_system.hpp"
@@ -46,9 +47,19 @@ void SyncCitizens(Save& save) {
     if (OwnsCity(save, npc.settlement) && !npc.ruler && npc.origin_city < 0 &&
         !GetCitizen(save, npc.id)) {
       save.citizens.push_back({npc.id, npc.settlement, "idle", "", "", false});
+      save.citizens.back().origin = npc.settlement;
       if (save.nation) {
         auto& c = save.citizens.back();
         c.position = npc.pos;
+        const auto master = std::find_if(
+            save.local_artisans.begin(), save.local_artisans.end(),
+            [&](const auto& worker) { return worker.npc == npc.id; });
+        if (master != save.local_artisans.end()) {
+          c.position = master->position;
+          c.practice = master->practice;
+          c.workplace = master->workplace;
+          save.local_artisans.erase(master);
+        }
         c.outfit = "traveler";
         c.clothes["traveler"] = 1;
         ++save.outfit_copies["traveler"];
@@ -436,6 +447,15 @@ int CompletedQuests(const Save& save) {
 
 std::string ResearchRequirements(const Save& save, const ProgressNode& n) {
   std::ostringstream out;
+  if (save.strategy_mode) {
+    if (save.research_left) {
+      out << "Research: " << save.research_topic << " · " << save.research_left
+          << " work left · ";
+    }
+    out << (AttendingScholar(save) ? "Scholar present"
+                                   : "Report and study at a connected school")
+        << " · ";
+  }
   auto add = [&](const char* name, int have, int need) {
     if (need) {
       out << name << " " << have << "/" << need << " · ";
@@ -463,7 +483,9 @@ std::string ResearchRequirements(const Save& save, const ProgressNode& n) {
   if (!n.second_prerequisite.empty()) {
     out << " + " << SkillName(n.second_prerequisite);
   }
-  if (!FacilityAccess(save, CityAt(save, save.player), "school")) {
+  if (!FacilityAccess(
+          save, save.strategy_mode ? save.home_city : CityAt(save, save.player),
+          "school")) {
     out << " · Requires a local or road-connected school";
   }
   return out.str();
@@ -488,8 +510,18 @@ bool ResearchPrefixKnown(const Save& save, const std::string& id) {
   return true;
 }
 }  // namespace
+bool ResearchBranchKnown(const Save& save, const std::string& id) {
+  return ResearchPrefixKnown(save, id);
+}
 bool ResearchReady(const Save& save, const ProgressNode& n) {
-  return FacilityAccess(save, CityAt(save, save.player), "school") &&
+  if (save.strategy_mode &&
+      (save.turn_steps || save.research_left || !AttendingScholar(save))) {
+    return false;
+  }
+  return FacilityAccess(
+             save,
+             save.strategy_mode ? save.home_city : CityAt(save, save.player),
+             "school") &&
          !save.technologies.contains(n.id) && save.coins >= n.coins &&
          ActiveResidents(save) >= n.residents &&
          static_cast<int>(save.skills.size()) >= n.skills &&
@@ -514,6 +546,15 @@ Action Research(Save& save, int index) {
   save.coins -= n.coins;
   if (save.nation) {
     save.region_fund += n.coins;
+  }
+  if (save.strategy_mode) {
+    save.research_topic = n.id;
+    save.research_left = 6;
+    const auto* scholar = AttendingScholar(save);
+    RecordHistory(save, "study", "Funded " + n.name, scholar->city,
+                  scholar->npc, -1, 0, -n.coins);
+    return {true,
+            "Research funded: " + n.name + " · 6 work at a staffed school"};
   }
   save.technologies.insert(n.id);
   RecordHistory(save, "research", "Researched " + n.name);
@@ -576,10 +617,11 @@ Action AssignCitizen(Save& save, int id, const std::string& job,
   if (job == "guard" && weapon_id.empty()) {
     return {false, "Defenders need a weapon"};
   }
-  if (job == "guard" && Weapon(weapon_id).kind == "bow") {
-    return {false,
-            "Local defenders need a melee weapon; ranged troops are not "
-            "implemented"};
+  if (job == "guard" && !weapon_id.empty() && Weapon(weapon_id).kind == "bow" &&
+      !ResearchBranchKnown(save, "militia")) {
+    return {
+        false,
+        "Learn the complete Militia branch before ranged defender training"};
   }
   resident->job = job;
   resident->weapon = weapon_id;

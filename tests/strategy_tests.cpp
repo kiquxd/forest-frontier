@@ -1,0 +1,1711 @@
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "adventure.hpp"
+#include "careers.hpp"
+#include "construction.hpp"
+#include "council.hpp"
+#include "exchange.hpp"
+#include "json.hpp"
+#include "management_actions.hpp"
+#include "nation.hpp"
+#include "obsolete_save.hpp"
+#include "politics.hpp"
+#include "progress.hpp"
+#include "resident_orders.hpp"
+#include "save_slots.hpp"
+#include "settlement_system.hpp"
+#include "state_queries.hpp"
+#include "strategy.hpp"
+#include "vessels.hpp"
+
+namespace {
+void Check(bool condition, const char* message) {
+  if (!condition) {
+    throw std::runtime_error(message);
+  }
+}
+frontier::DayConditions ClearDay(const frontier::Save&, int) {
+  return {};
+}
+// Reproducible weather tape for comparisons, not the live campaign source.
+frontier::DayConditions TestDay(const frontier::Save& save, int city) {
+  const auto bits = frontier::Hash(save.seed + save.turn * 10007 + city);
+  return frontier::ResolveExposure(bits % 16, (bits & 16) != 0);
+}
+frontier::Save Initial() {
+  frontier::Save save;
+  frontier::ConfigureWorld(save.seed);
+  frontier::InitializeCampaign(save, true);
+  frontier::InitializeAdventure(save);
+  frontier::InitializeNation(save);
+  save.strategy_mode = true;
+  save.player = {90, 90};
+  frontier::StoreControlled(save);
+  for (int y = -8; y <= 8; ++y) {
+    for (int x = -8; x <= 8; ++x) {
+      save.explored.insert({x, y});
+    }
+  }
+  return save;
+}
+void CouncilDecisions(frontier::Save save) {
+  using frontier::CouncilRole;
+  const int town = save.home_city;
+  const int other = (town + 1) % save.relations.size();
+  auto advice = [](const std::string& key) {
+    return "{\"choice\":\"" + key +
+           "\",\"reason\":\"Local "
+           "needs\",\"benefit\":\"Stability\",\"risk\":\"Less flexibility\"}";
+  };
+  const auto supply = frontier::MoneySupply(save);
+  const int coins = save.coins;
+  auto c = Convene(save, town, CouncilRole::kGovernor);
+  Check(!ReadAdvice(c, advice("war")) && !ReadAdvice(c, "{}"),
+        "Reject unlisted and malformed proposals");
+  Check(ReadAdvice(c, advice("fund")) && save.coins == coins,
+        "Advice does not spend money");
+  Check(ApproveAdvice(save, c).ok && !ApproveAdvice(save, c).ok &&
+            save.coins == coins - 10 && frontier::MoneySupply(save) == supply,
+        "Approval transfers once");
+  save.relations[other].discovered = true;
+  save.relations[other].opinion = 45;
+  save.relations[other].treaty = frontier::Treaty::kPeace;
+  for (const auto& skill : frontier::Skills()) {
+    save.skills.insert(skill.id);
+  }
+  c = Convene(save, other, CouncilRole::kRuler);
+  c.request = "gift";
+  Check(ReadAdvice(c, advice("alliance")), "Foreign ruler can counter");
+  save.turn++;
+  Check(!ApproveAdvice(save, c).ok &&
+            save.relations[other].treaty == frontier::Treaty::kPeace,
+        "Stale treaty refused");
+  c = Convene(save, other, CouncilRole::kRuler);
+  Check(ReadAdvice(c, advice("alliance")) && ApproveAdvice(save, c).ok &&
+            save.relations[other].treaty == frontier::Treaty::kAlliance,
+        "Alliance uses normal diplomacy");
+  save.city_tasks.clear();
+  save.treasury[other] = 100;
+  save.city_tasks.push_back({save.next_entity++, other, "trade", 2, 4, 12});
+  const auto before = frontier::MoneySupply(save);
+  c = Convene(save, other, CouncilRole::kRuler);
+  Check(ReadAdvice(c, advice("trade")), "Trade offer available");
+  save.city_tasks.front().id = save.next_entity++;
+  Check(!ApproveAdvice(save, c).ok && !save.city_tasks.front().accepted,
+        "Cannot retarget identical order");
+  c = Convene(save, other, CouncilRole::kRuler);
+  Check(ReadAdvice(c, advice("trade")) && ApproveAdvice(save, c).ok &&
+            save.city_tasks.front().escrow == 12 &&
+            frontier::MoneySupply(save) == before,
+        "Trade reserves actual escrow");
+  c = Convene(save, other, CouncilRole::kMarshal);
+  Check(ReadAdvice(c, advice("war")), "Marshal may suggest breaking alliance");
+  save.skills.erase("gathering");
+  Check(!ApproveAdvice(save, c).ok &&
+            save.relations[other].treaty == frontier::Treaty::kAlliance,
+        "Lost ancestor blocks war");
+}
+void Terrain(frontier::World& world) {
+  world.buildings.clear();
+  world.chunks.clear();
+  for (int y = -2; y <= 2; ++y) {
+    for (int x = -2; x <= 2; ++x) {
+      frontier::Chunk chunk;
+      chunk.coord = {x, y};
+      chunk.tiles.assign(frontier::kChunkTiles * frontier::kChunkTiles,
+                         {0, false, frontier::Terrain::kForest});
+      world.chunks.emplace(chunk.coord, std::move(chunk));
+    }
+  }
+  world.Request({90, 90}, 1);
+}
+void Finish(frontier::World& world, frontier::Save& save,
+            frontier::Gameplay& game, size_t budget = 8) {
+  int calls = 0;
+  while (save.turn_steps > 0 && calls++ < 1000) {
+    Check(frontier::AdvanceStrategyTurn(world, save, game, budget),
+          "Prepared CPU fixture never waits for terrain");
+  }
+  Check(save.turn_steps == 0, "Turn resolution remains bounded");
+}
+void Chronicle(frontier::World& world, frontier::Save save,
+               const std::filesystem::path& directory) {
+  const auto path = directory / "long.json";
+  const int town = 1;
+  save.relations[town].discovered = false;
+  const auto founding =
+      frontier::RecordHistory(save, "marker", "Old crown marker", town);
+  Check(frontier::SearchCampaignHistory(save, "Old crown marker", -1, -1, -1, 0,
+                                        1, true)
+            .empty(),
+        "Undiscovered history is hidden");
+  save.relations[town].discovered = true;
+  for (int i = 0; i < 4100; ++i) {
+    frontier::RecordHistory(save, "record", "Public record");
+  }
+  const int former = save.owners[town];
+  frontier::ChangeOwner(save, town, 0, "Conquest");
+  frontier::SyncCitizens(save);
+  auto uninterrupted = save;
+  auto run = [&](frontier::Save& campaign, bool reload) {
+    frontier::Gameplay game;
+    for (int i = 0; i < 100; ++i) {
+      frontier::ApproveTowns(campaign, false);
+      Check(frontier::BeginStrategyTurn(campaign, nullptr, TestDay).ok,
+            "Begin long campaign turn");
+      if (reload && i % 19 == 0) {
+        frontier::AdvanceStrategyTurn(world, campaign, game, 11);
+        frontier::WriteSave(path, campaign);
+        campaign = frontier::LoadSave(path);
+      }
+      Finish(world, campaign, game, 300);
+    }
+  };
+  run(uninterrupted, false);
+  Terrain(world);
+  run(save, true);
+  const auto old =
+      frontier::SearchCampaignHistory(save, "Old crown marker", town, former);
+  Check(old.size() == 1 && old[0].id == founding && old[0].state == former &&
+            frontier::SearchCampaignHistory(save, "dissolution", town, former)
+                    .size() == 1,
+        "Extinct crown remains addressable after repeated mid-turn reloads");
+  Check(save.turn == 100 &&
+            save.history.back().id == uninterrupted.history.back().id &&
+            save.stocks == uninterrupted.stocks &&
+            save.treasury == uninterrupted.treasury &&
+            save.city_morale == uninterrupted.city_morale &&
+            frontier::WriteNation(save) == frontier::WriteNation(uninterrupted),
+        "100 turns with interrupted saves reproduce the uninterrupted economy "
+        "and government");
+}
+void Letters(frontier::Save save, const std::filesystem::path& directory) {
+  const int home = save.home_city;
+  const int town = 1;
+  save.relations[town] = {45, frontier::Treaty::kPeace, true};
+  save.stocks[home][2] = save.stocks[home][4] = 0;
+  save.stocks[town][2] = save.stocks[town][4] = 0;
+  save.city_tasks.clear();
+  frontier::RefreshCityTasks(save);
+  frontier::FinishPolitics(save);
+  uint64_t aid = 0, trade = 0, task = 0;
+  for (const auto& d : save.dispatches) {
+    if (d.kind == "aid" && d.city == home) {
+      aid = d.id;
+    }
+    if (d.kind == "trade" && d.city == town) {
+      trade = d.id;
+      task = d.task;
+    }
+  }
+  Check(aid && trade && frontier::AnswerDispatch(save, trade, "counter").ok,
+        "Local warning and foreign terms arrive without Council");
+  const auto path = directory / "offers.json";
+  frontier::WriteSave(path, save);
+  save = frontier::LoadSave(path);
+  const auto money = frontier::MoneySupply(save);
+  save.stocks[home][2] = 100;
+  Check(!frontier::AnswerDispatch(save, aid, "accept").ok,
+        "Recovered town cannot dispatch stale aid");
+  auto war = save;
+  war.relations[town].treaty = frontier::Treaty::kWar;
+  Check(!frontier::AnswerDispatch(war, trade, "accept").ok &&
+            frontier::MoneySupply(war) == money,
+        "War blocks a pending agreement");
+  Check(frontier::AnswerDispatch(save, trade, "accept").ok &&
+            !frontier::AnswerDispatch(save, trade, "accept").ok &&
+            frontier::CancelCityTask(save, task).ok &&
+            save.cabinets[town].broken == 1 &&
+            frontier::MoneySupply(save) == money,
+        "Saved terms reserve once and default refunds once");
+}
+void ForeignEconomy(frontier::Save save) {
+  const int town = 1;
+  const auto natives = frontier::MakeNpcs();
+  const auto home_stock = save.stocks[save.home_city];
+  save.relations[town].discovered = true;
+  save.relations[town].treaty = frontier::Treaty::kPeace;
+  save.relations[town].opinion = 40;
+  save.stocks[town][0] = 40;
+  save.stocks[town][3] = 20;
+  save.stocks[town][2] = save.stocks[town][4] = 0;
+  save.city_morale[town] = 35;
+  const auto total = frontier::MoneySupply(save);
+  const auto before = frontier::WriteNation(save);
+  const auto plan = frontier::PlanForeignEconomy(save, town, natives);
+  Check(
+      plan.unfed == 4 && plan.workers == 4 && plan.morale == 25 &&
+          frontier::WriteNation(save) == before,
+      "Foreign forecast excludes visitors and rulers and cannot feed the town");
+  frontier::FinishForeignEconomies(save);
+  Check(save.stocks[save.home_city] == home_stock &&
+            save.stocks[town][2] > plan.workers &&
+            save.city_morale[town] == 25 && save.stocks[town][0] == 39 &&
+            save.stocks[town][3] == 19,
+        "Hungry neighbors prioritize recovery while consuming local supplies");
+  const auto order = std::find_if(
+      save.city_tasks.begin(), save.city_tasks.end(), [&](const auto& task) {
+        return task.city == town && task.kind == "trade" && task.good == 2 &&
+               !task.completed;
+      });
+  Check(order != save.city_tasks.end() &&
+            frontier::AcceptCityTask(save, order->id).ok,
+        "Food shortages create funded supply orders");
+  const auto id = order->id;
+  const int escrow = order->escrow;
+  const auto council =
+      frontier::Convene(save, town, frontier::CouncilRole::kRuler);
+  const auto facts = nlohmann::json::parse(council.facts);
+  Check(facts.at("morale") == 25 && facts.at("food") == save.stocks[town][2] &&
+            facts.at("people") == 4,
+        "Foreign negotiations use the buyer's actual reserves and morale");
+  save.stocks[town][4] = 60;
+  save.stocks[town][0] = 70;
+  save.stocks[town][3] = 40;
+  save.turn = 3;
+  const int coins = save.treasury[town];
+  save.relations[town].treaty = frontier::Treaty::kWar;
+  const auto war = frontier::PlanForeignEconomy(save, town, natives);
+  Check(war.export_good == -1 && war.stock[0] == 69,
+        "Distressed towns suspend fortification to recover");
+  save.city_morale[town] = 70;
+  const auto supplied = frontier::PlanForeignEconomy(save, town, natives);
+  Check(supplied.export_good == -1 && supplied.stock[0] == 67,
+        "War uses timber and blocks exports");
+  save.relations[town].treaty = frontier::Treaty::kPeace;
+  const auto market = frontier::PlanForeignEconomy(save, town, natives);
+  frontier::FinishForeignEconomies(save);
+  Check(market.proceeds > 0 &&
+            save.treasury[town] == coins + market.proceeds - market.overhead &&
+            save.stocks[town][market.export_good] ==
+                market.stock[market.export_good] - 2 &&
+            frontier::MoneySupply(save) == total,
+        "Regional market pays from its budget and consumes surplus once");
+  Check(escrow > 0 &&
+            std::any_of(save.city_tasks.begin(), save.city_tasks.end(),
+                        [&](const auto& task) {
+                          return task.id == id && task.accepted &&
+                                 !task.completed && task.escrow == escrow;
+                        }),
+        "A recovered buyer honors its accepted contract");
+  save.region_fund = 0;
+  Check(frontier::PlanForeignEconomy(save, town, natives).export_good == -1,
+        "Empty regional budget cannot create export income");
+  Check(std::none_of(save.city_tasks.begin(), save.city_tasks.end(),
+                     [&](const auto& task) {
+                       return task.city == town && task.kind == "trade" &&
+                              !task.completed && !task.accepted;
+                     }),
+        "Covered deficits withdraw unaccepted offers");
+  const int port = 2;
+  save.stocks[port][2] = save.stocks[port][4] = 0;
+  const auto fishing = frontier::PlanForeignEconomy(save, port, natives);
+  Check(fishing.stock[4] > 0 && fishing.stock[2] == 0,
+        "Coastal workforce replenishes fish instead of berries");
+}
+void TownDecisions(frontier::Save save,
+                   const std::filesystem::path& directory) {
+  using frontier::CivicPlan;
+  const int home = save.home_city;
+  const auto money = frontier::MoneySupply(save);
+  const auto before = frontier::WriteNation(save);
+  Check(frontier::PendingTown(save) == home &&
+            !frontier::BeginStrategyTurn(save).ok &&
+            frontier::WriteNation(save) == before,
+        "Undecided towns block resolution without charging the player");
+  save.relations[1] = {40, frontier::Treaty::kPeace, true};
+  const auto independent =
+      frontier::PlanForeignEconomy(save, 1, frontier::MakeNpcs());
+  frontier::ChangeOwner(save, 1, 0, "Union");
+  frontier::SyncCitizens(save);
+  const auto joined = frontier::PreviewTown(save, 1, CivicPlan::kBalanced);
+  Check(independent.available == joined.available &&
+            independent.stock == joined.stock &&
+            independent.morale == joined.morale &&
+            independent.proceeds == joined.proceeds &&
+            independent.overhead == joined.overhead,
+        "Switching ownership alone does not change economic output");
+  Check(frontier::OrderResident(save, save.controlled_npc, "gather", 2).ok &&
+            frontier::PendingTown(save) == 1,
+        "Manual orders decide only their own town");
+  frontier::ApproveTowns(save, false);
+  Check(save.cabinets[home].plan == CivicPlan::kHold &&
+            save.cabinets[1].plan != CivicPlan::kReview,
+        "Bulk approval preserves manual plans");
+  Check(frontier::DecideTown(save, 1, CivicPlan::kReeds).ok &&
+            !frontier::DecideTown(save, 2, CivicPlan::kFood).ok,
+        "Edit an owned town only");
+  const auto quote = frontier::PreviewTown(save, 1, CivicPlan::kReeds);
+  ++save.stocks[1][0];
+  Check(
+      !frontier::BeginStrategyTurn(save).ok && frontier::PendingTown(save) == 1,
+      "Stale stock forecast needs a fresh decision");
+  --save.stocks[1][0];
+  Check(frontier::SetTownRestrictions(save, 1, false, 0).ok &&
+            frontier::DecideTown(save, 1, CivicPlan::kReeds).ok,
+        "Protect timber and prohibit investment");
+  Check(frontier::BeginStrategyTurn(save, nullptr, ClearDay).ok &&
+            !frontier::DecideTown(save, 1, CivicPlan::kHold).ok,
+        "Committed plans are locked");
+  const auto path = directory / "decisions.json";
+  frontier::WriteSave(path, save);
+  save = frontier::LoadSave(path);
+  Check(save.cabinets[1].plan == CivicPlan::kReeds &&
+            !save.cabinets[1].allow_mill &&
+            save.cabinets[1].protected_good == 0,
+        "Committed plan and restrictions survive a reload");
+  save.turn_steps = 1;
+  frontier::FinishTurnEconomy(save);
+  frontier::FinishTurnEconomy(save);
+  Check(frontier::PendingTown(save) == home && save.stocks[1] == quote.stock &&
+            frontier::MoneySupply(save) == money,
+        "Reload preserves an edited plan and applies food exactly once");
+  const auto stock = save.stocks[home];
+  save.game_time = 120;
+  frontier::TickNation(save, 30);
+  Check(save.stocks[home] == stock,
+        "No second automatic sale outside municipal approval");
+  save.stocks[1][10] = 0;
+  const auto shortage = frontier::MarketPrice(save, 1, 10, true);
+  save.stocks[1][10] = 40;
+  Check(frontier::MarketPrice(save, 1, 10, true) < shortage,
+        "Scarcity raises the ask");
+}
+void MunicipalProjects(frontier::Save save,
+                       const std::filesystem::path& directory) {
+  using frontier::Authority;
+  const int city = save.home_city;
+  const auto& bench = *std::find_if(
+      save.facilities.begin(), save.facilities.end(),
+      [&](const auto& f) { return f.city == city && f.kind == "workbench"; });
+  save.player = bench.position;
+  frontier::StoreControlled(save);
+  save.stocks[city].fill(40);
+  for (auto& c : save.citizens) {
+    c.workplace = c.npc == save.controlled_npc ? bench.id : 0;
+  }
+  auto rules = save.cabinets[city].rules;
+  rules.recipe = "specialty_village";
+  rules.until[static_cast<int>(Authority::kLabor)] = 1;
+  Check(frontier::SetDirectives(save, city, rules).ok &&
+            !frontier::Delegated(save, city) &&
+            !frontier::BeginStrategyTurn(save).ok,
+        "Labor mandate alone cannot reserve a workshop");
+  rules.until[static_cast<int>(Authority::kWorkshop)] = 1;
+  const auto money = frontier::MoneySupply(save);
+  Check(frontier::SetDirectives(save, city, rules).ok &&
+            frontier::Delegated(save, city) &&
+            frontier::BeginStrategyTurn(save, nullptr, ClearDay).ok,
+        "Covered plan can begin without a prompt");
+  const auto terms = save.cabinets[city].approved_terms;
+  Check(terms.order.artisan == save.controlled_npc &&
+            std::find(terms.crew.begin(), terms.crew.end(),
+                      save.controlled_npc) == terms.crew.end() &&
+            save.production.size() == 1 && save.stocks[city][0] == 36,
+        "Only the named craft worker reserves the inputs");
+  const auto path = directory / "mandate.json";
+  frontier::WriteSave(path, save);
+  save = frontier::LoadSave(path);
+  Check(save.cabinets[city].approved_terms == terms,
+        "Approved roster and reservation survive reload");
+  save.stocks[city][1] += 4;
+  save.turn_steps = 1;
+  frontier::FinishTurnEconomy(save);
+  const auto& office = save.cabinets[city];
+  Check(!frontier::Delegated(save, city) &&
+            !frontier::BeginStrategyTurn(save).ok &&
+            office.report.find("0/4") != std::string::npos &&
+            frontier::MoneySupply(save) == money,
+        "Expiry returns review to player and reports unplanned stock changes");
+  const int treasurer = office.advisers[0].npc;
+  Check(treasurer >= 0 && office.advisers[1].npc >= 0 &&
+            treasurer != office.advisers[1].npc,
+        "Active local residents hold distinct offices");
+  Check(frontier::StaffOffice(save, city, 0, -1).ok, "Dismiss treasurer");
+  frontier::FinishPolitics(save);
+  Check(office.advisers[0].npc == -1 &&
+            frontier::StaffOffice(save, city, 0, treasurer).ok,
+        "Deliberate vacancy persists until appointment");
+  rules.until.fill(save.turn + 5);
+  Check(frontier::SetDirectives(save, city, rules).ok &&
+            frontier::AppointGovernor(save, city, treasurer).ok &&
+            office.rules.until[0] == 0 && office.advisers[0].npc == -1,
+        "Promotion vacates previous office and cancels mandates");
+  frontier::GetCitizen(save, treasurer)->state = "dead";
+  frontier::FinishPolitics(save);
+  Check(office.governor >= 0 && office.governor != treasurer,
+        "Death triggers succession");
+  save.stocks[1][2] = save.stocks[1][4] = 0;
+  frontier::UpdateObjective(save, 1);
+  Check(save.cabinets[1].objective == "Food security",
+        "A food crisis interrupts long term investment");
+  save.stocks[1].fill(40);
+  frontier::UpdateObjective(save, 1);
+  Check(save.cabinets[1].objective == "Food security",
+        "Ruler retains the objective across a good harvest");
+}
+void RegionalCraft(frontier::Save save,
+                   const std::filesystem::path& directory) {
+  const int home = save.home_city;
+  const auto* local = frontier::Specialty("specialty:village");
+  Check(local && frontier::RequiredLevel(*local) == 1 &&
+            frontier::RequiredLevel(
+                *frontier::Specialty("specialty:ancients")) == 3,
+        "Regional recipes scale from apprentices to masters");
+  const int index = static_cast<int>(local - frontier::Recipes().data());
+  const auto& bench = *std::find_if(
+      save.facilities.begin(), save.facilities.end(), [&](const auto& site) {
+        return site.city == home && site.kind == "workbench";
+      });
+  save.player = bench.position;
+  frontier::StoreControlled(save);
+  save.stocks[home].fill(30);
+  for (auto& c : save.citizens) {
+    c.workplace = 0;
+  }
+  Check(!frontier::QueueProduction(save, index, home).ok,
+        "No automatic regional output without a local artisan");
+  auto* worker = frontier::GetCitizen(save, save.controlled_npc);
+  worker->workplace = bench.id;
+  Check(frontier::QueueProduction(save, index, home).ok &&
+            save.stocks[home][0] == 26 && save.stocks[home][3] == 28,
+        "Local specialty reserves town materials");
+  const auto path = directory / "specialty.json";
+  frontier::WriteSave(path, save);
+  save = frontier::LoadSave(path);
+  save.player.x += 200;
+  Check(frontier::TickProduction(save, 60) == 0,
+        "Absent artisan pauses the regional queue");
+  save.player.x -= 200;
+  Check(frontier::TickProduction(save, 60) == 1 &&
+            save.city_products[home].at(local->result) == 2,
+        "Staffed production adds exactly one warehouse piece");
+  const auto* foreign = frontier::Specialty("specialty:academy");
+  const auto status = frontier::CheckProduction(
+      save, static_cast<int>(foreign - frontier::Recipes().data()), home);
+  Check(std::any_of(status.missing.begin(), status.missing.end(),
+                    [](const auto& reason) {
+                      return reason.starts_with("Regional workshop:");
+                    }),
+        "An imported tradition cannot be crafted in an unrelated town");
+}
+void IndependentCraft(frontier::Save save,
+                      const std::filesystem::path& directory) {
+  auto guilds = save;
+  guilds.turn = 4;
+  for (int town = 1; town <= 8; ++town) {
+    guilds.relations[town].treaty = frontier::Treaty::kPeace;
+    guilds.stocks[town].fill(40);
+  }
+  frontier::PlanIndependentWorkshops(guilds);
+  for (int town = 1; town <= 8; ++town) {
+    const auto quote = frontier::InspectLocalCraft(guilds, town);
+    Check(quote.job && quote.artisan &&
+              quote.job->materials == quote.recipe->cost &&
+              frontier::Proficiency(*quote.artisan, quote.recipe->workshop) >=
+                  frontier::RequiredLevel(*quote.recipe),
+          "All eight traditions need their qualified local teacher and actual "
+          "inputs");
+  }
+  const int city = 2;
+  save.relations[city] = {-5, frontier::Treaty::kPeace, false};
+  save.turn = 4;
+  save.stocks[city].fill(40);
+  const auto initial = frontier::InspectLocalCraft(save, city);
+  Check(initial.ready && initial.artisan && initial.recipe->origin == "port",
+        "Local shipwright can make a tide clock before discovery");
+  const int npc = initial.artisan->npc;
+  const int crafted = save.crafted;
+  const auto money = frontier::MoneySupply(save);
+  frontier::PlanIndependentWorkshops(save);
+  frontier::PlanIndependentWorkshops(save);
+  const auto queued = frontier::InspectLocalCraft(save, city);
+  Check(queued.job && queued.job->artisan == npc &&
+            save.stocks[city][7] == 38 && save.stocks[city][0] == 37 &&
+            !frontier::CancelProduction(save, queued.job->id).ok,
+        "Independent order reserves materials once and cannot be cancelled by "
+        "player");
+  const auto labor =
+      frontier::PlanForeignEconomy(save, city, frontier::MakeNpcs());
+  Check(labor.available == labor.workers - 1,
+        "A named artisan cannot also harvest");
+  frontier::ApproveTowns(save, true);
+  Check(frontier::BeginStrategyTurn(save, nullptr, ClearDay).ok,
+        "Begin artisan shift");
+  auto outage = save;
+  outage.cabinets[city].day = {frontier::Hazard::kBreakdown, true};
+  frontier::TickProduction(outage, 300);
+  const auto paused = frontier::InspectLocalCraft(outage, city);
+  Check(paused.stock == 1 && paused.job &&
+            std::abs(paused.job->due - outage.production_time - 300) < .001,
+        "Breakdown preserves unfinished jobs, materials and remaining time");
+  frontier::TickProduction(save, 30);
+  const auto path = directory / "guild.json";
+  frontier::WriteSave(path, save);
+  save = frontier::LoadSave(path);
+  auto master =
+      std::find_if(save.local_artisans.begin(), save.local_artisans.end(),
+                   [&](const auto& c) { return c.npc == npc; });
+  Check(master != save.local_artisans.end(), "Saved local teacher exists");
+  const auto station = master->position;
+  master->position.x += 300;
+  frontier::TickProduction(save, 300);
+  master->position = station;
+  frontier::TickProduction(save, 269);
+  Check(frontier::InspectLocalCraft(save, city).stock == 1,
+        "Work pauses off site and preserves remaining time across reload");
+  frontier::TickProduction(save, 1);
+  Check(frontier::InspectLocalCraft(save, city).stock == 2 &&
+            save.crafted == crafted && master->practice.at("shipyard") == 1 &&
+            frontier::MoneySupply(save) == money,
+        "Only the local guild receives the piece and practice");
+  save.turn_steps = 0;
+  save.city_products[city]["specialty:port"] = 0;
+  save.stocks[city][7] = 0;
+  frontier::PlanIndependentWorkshops(save);
+  Check(frontier::InspectLocalCraft(save, city).missing == 7,
+        "No replacement from missing copper");
+  save.stocks[city][7] = 2;
+  frontier::PlanIndependentWorkshops(save);
+  frontier::ChangeOwner(save, city, 0, "Union");
+  frontier::SyncCitizens(save);
+  const auto* joined = frontier::GetCitizen(save, npc);
+  Check(joined && joined->practice.at("shipyard") == 1 &&
+            frontier::Length(joined->position - station) < .1f,
+        "Joining retains the teacher and workshop");
+  frontier::TickProduction(save, 300);
+  Check(save.city_products[city].at("specialty:port") == 1 &&
+            save.stocks[city][7] == 0,
+        "An annexed order finishes once with its original inputs");
+}
+void Conditions(frontier::Save save, const std::filesystem::path& directory) {
+  using frontier::Hazard;
+  const int home = save.home_city;
+  const auto spring = frontier::TownClimate(save, home);
+  save.turn = 270;
+  Check(frontier::TownClimate(save, home).food < spring.food,
+        "Winter reduces local capacity");
+  save.turn = 35;
+  auto service = save;
+  for (auto& worker : service.citizens) {
+    if (worker.city == home) {
+      worker.position = frontier::Settlements()[home].pos;
+    }
+  }
+  service.player = frontier::Settlements()[home].pos;
+  auto& warehouse = service.stocks[home];
+  warehouse[0] = 80;
+  warehouse[3] = 60;
+  warehouse[2] = 80;
+  auto& office = service.cabinets[home];
+  office.allow_exports = false;
+  office.allow_mill = false;
+  office.rules.product_target = 0;
+  office.rules.expand_housing = false;
+  auto trading = service;
+  trading.cabinets[home].allow_exports = true;
+  Check(!frontier::PreviewTown(trading, home, frontier::CivicPlan::kBalanced)
+             .repairs,
+        "Solvent exporters keep materials for trade");
+  trading.treasury[home] = 1;
+  Check(frontier::PreviewTown(trading, home, frontier::CivicPlan::kBalanced)
+                .repairs > 0,
+        "Exporters facing a shortfall can use spare pairs");
+  const auto forecast =
+      frontier::PreviewTown(service, home, frontier::CivicPlan::kBalanced);
+  Check(forecast.repairs > 0 && forecast.repairs * 2 <= forecast.available,
+        "Release spare pairs on a billing turn");
+  Check(frontier::DecideTown(service, home, frontier::CivicPlan::kBalanced).ok,
+        "Approve the repair quote");
+  frontier::ApproveTowns(service, false);
+  Check(frontier::BeginStrategyTurn(
+            service, nullptr,
+            [](const auto&, int) { return frontier::DayConditions{}; })
+            .ok,
+        "Commit local repairs");
+  const int due = office.maintenance;
+  service.turn_steps = 1;
+  frontier::FinishTurnEconomy(service);
+  const auto& statement = service.exchange.accounts[home].latest;
+  Check(statement.repairs == forecast.repairs &&
+            statement.billed == due - forecast.repairs &&
+            warehouse[0] == forecast.stock[0] &&
+            warehouse[3] == forecast.stock[3] &&
+            frontier::MoneySupply(service) == service.money_supply,
+        "Work and supplies settle against one bill");
+  const auto report_path = directory / "period.json";
+  frontier::WriteSave(report_path, service);
+  const auto restored = frontier::LoadSave(report_path);
+  Check(restored.exchange.accounts[home].latest.repairs == statement.repairs &&
+            restored.exchange.accounts[home].latest.cash == statement.cash,
+        "Keep closed statements across reload");
+  save.stocks[home][2] = 10;
+  save.stocks[home][4] = 0;
+  save.plots.push_back({home, 2, 20, false});
+  const auto balance = frontier::MoneySupply(save);
+  const auto upkeep = frontier::BuildingCost(save, home);
+  for (int city = 0; city < static_cast<int>(save.stocks.size()); ++city) {
+    Check(frontier::BuildingCost(save, city) ==
+              9 + frontier::Settlements()[city].rarity,
+          "Equal size towns start with equal upkeep regardless of ownership");
+  }
+  auto expanded = save;
+  expanded.facilities.push_back(
+      {home, "school", {}, expanded.next_entity++, true});
+  Check(frontier::BuildingCost(expanded, home) == upkeep + 1,
+        "New facilities cost extra outside the founding district");
+  const auto treasury = save.treasury[home];
+  frontier::ApproveTowns(save, false);
+  auto spared = save;
+  Check(frontier::BeginStrategyTurn(
+            spared, nullptr,
+            [](const auto&, int) { return frontier::ResolveExposure(0, true); })
+            .ok,
+        "Heads averts warning");
+  Check(
+      frontier::BeginStrategyTurn(
+          save, nullptr,
+          [](const auto&, int) { return frontier::ResolveExposure(0, false); })
+          .ok,
+      "Tails spoils harvest");
+  const auto path = directory / "weather.json";
+  frontier::WriteSave(path, save);
+  save = frontier::LoadSave(path);
+  Check(frontier::Interrupted(save, home, Hazard::kCropFailure) &&
+            !frontier::BeginStrategyTurn(save).ok,
+        "Reload cannot reroll the current day");
+  for (auto* world : {&save, &spared}) {
+    world->game_time += 30;
+    frontier::TickNation(*world, 30);
+    world->turn_steps = 1;
+    frontier::FinishTurnEconomy(*world);
+  }
+  Check(!save.plots.front().ready && spared.plots.front().ready &&
+            save.stocks[home][2] == 10 - frontier::CityPopulation(save, home) &&
+            spared.stocks[home][2] > save.stocks[home][2] &&
+            save.stocks[home][0] == spared.stocks[home][0],
+        "Lost food and delayed growth do not release extra labor");
+  Check(save.cabinets[home].paid == upkeep &&
+            frontier::MoneySupply(save) == balance &&
+            save.treasury[home] <= treasury - upkeep + 6,
+        "Upkeep goes to the regional account");
+  save.turn = 71;
+  save.region_fund += save.treasury[home] - 2;
+  save.treasury[home] = 2;
+  save.city_morale[home] = 60;
+  save.stocks[home][2] = 40;
+  frontier::ApproveTowns(save, true);
+  Check(frontier::BeginStrategyTurn(save, nullptr, ClearDay).ok,
+        "Hold still owes building upkeep");
+  save.turn_steps = 1;
+  frontier::FinishTurnEconomy(save);
+  frontier::FinishTurnEconomy(save);
+  Check(save.cabinets[home].paid == 2 && save.treasury[home] == 0 &&
+            save.city_morale[home] == 58 &&
+            frontier::MoneySupply(save) == balance,
+        "Short payment cannot overdraw or charge twice");
+}
+void Balance(frontier::DayRoll roll, int turns = 1000, bool holdout = false) {
+  std::vector<uint64_t> seeds{42, 742019, 814013, 12233, 90321, 503};
+  if (holdout) {
+    seeds.clear();
+    for (int i = 1; i <= 24; ++i) {
+      seeds.push_back(100000 + i);
+    }
+  }
+  for (uint64_t seed : seeds) {
+    frontier::Save save;
+    save.seed = seed;
+    frontier::ConfigureWorld(seed);
+    frontier::InitializeCampaign(save, false);
+    frontier::InitializeAdventure(save);
+    frontier::InitializeNation(save);
+    save.strategy_mode = true;
+    const auto money = frontier::MoneySupply(save);
+    const int count = static_cast<int>(save.stocks.size());
+    const auto opening = frontier::BuildingCost(save, save.home_city);
+    // The founding grant is a transfer from the home town, not a loss.
+    auto balances = save.treasury;
+    int shortages = 0;
+    int exhausted = 0;
+    int setbacks = 0, bills = 0, missed = 0;
+    int hungry = 0, low_food = 0, low_morale = 0, broke = 0, home_missed = 0;
+    std::vector<int> dry(count), longest(count), defaults(count);
+    std::vector<int> awards(count);
+    int total_awards = 0;
+    // This fixture has no migration. Use the same headcount as the economy,
+    // including the independent natives who are not in the owned roster.
+    const auto natives = frontier::MakeNpcs();
+    std::vector<int> mouths(count);
+    for (int city = 0; city < count; ++city) {
+      mouths[city] =
+          frontier::OwnsCity(save, city)
+              ? frontier::CityPopulation(save, city)
+              : frontier::PlanForeignEconomy(save, city, natives).workers;
+    }
+    std::vector<int> drought(count), worst(count);
+    int first_leader = -1;
+    int lead_changes = 0;
+    int previous = -1;
+    int lowest = -1;
+    for (int turn = 1; turn <= turns; ++turn) {
+      frontier::PlanExchange(save, save.home_city);
+      frontier::ApproveTowns(save, false);
+      Check(frontier::BeginStrategyTurn(save, nullptr, roll).ok,
+            "Economy fixture plan approval");
+      save.game_time += 30;
+      frontier::TickNation(save, 30);
+      frontier::TickProduction(save, 30);
+      for (int city = 0; city < count; ++city) {
+        const auto& stock = save.stocks[city];
+        const int food = stock[2] + stock[4];
+        shortages += food == 0;
+        hungry += food < mouths[city];
+        low_food += food < 3 * mouths[city];
+      }
+      save.turn_steps = 1;
+      frontier::FinishTurnEconomy(save);
+      Check(frontier::MoneySupply(save) == money,
+            "Economic simulation must conserve money");
+      int64_t inflow = 0;
+      for (const auto& account : save.exchange.accounts) {
+        inflow += account.trade + account.financing;
+      }
+      Check(inflow + frontier::OutsideCash(save) == frontier::kOutsideCapital,
+            "Domestic cash flows must reconcile with the outside ledger");
+      for (const auto& buyer : save.exchange.houses) {
+        Check(buyer.cash >= 0 && buyer.inventory >= 0, "No external overdraft");
+        Check(buyer.manufactured ==
+                  buyer.local_sales + buyer.overseas_sales + buyer.kits,
+              "Count finished stock once");
+      }
+      if (save.exchange.award.city >= 0 && turn % 120 == 12) {
+        ++total_awards;
+        ++awards[save.exchange.award.city];
+      }
+      for (int city = 0; city < count; ++city) {
+        Check(*std::min_element(save.stocks[city].begin(),
+                                save.stocks[city].end()) >= 0 &&
+                  save.treasury[city] >= 0,
+              "No negative stocks or treasury");
+        exhausted += save.city_morale[city] == 0;
+        drought[city] = save.city_morale[city] == 0 ? drought[city] + 1 : 0;
+        worst[city] = std::max(worst[city], drought[city]);
+        const auto& office = save.cabinets[city];
+        setbacks += office.day.hit;
+        bills += office.paid;
+        missed += office.paid < office.maintenance;
+        defaults[city] += office.paid < office.maintenance;
+        home_missed +=
+            city == save.home_city && office.paid < office.maintenance;
+        low_morale += save.city_morale[city] < 30;
+        broke += save.treasury[city] == 0;
+        dry[city] = save.treasury[city] == 0 ? dry[city] + 1 : 0;
+        longest[city] = std::max(longest[city], dry[city]);
+      }
+      balances = save.treasury;
+      balances[save.home_city] += save.coins;
+      const auto leader =
+          std::max_element(balances.begin(), balances.end()) - balances.begin();
+      if (previous >= 0 && balances[previous] < balances[leader]) {
+        ++lead_changes;
+      }
+      previous = static_cast<int>(leader);
+      if (turn != 100 && turn != 500 && turn != 1000 && turn != 5000 &&
+          turn % 5000 != 0 && turn != turns) {
+        continue;
+      }
+      if (turn == 100) {
+        first_leader = previous;
+        lowest = static_cast<int>(
+            std::min_element(balances.begin(), balances.end()) -
+            balances.begin());
+      }
+      int total = 0, poor = 0, mills = 0;
+      for (int city = 0; city < count; ++city) {
+        if (turn == turns && (worst[city] > 30 || save.treasury[city] == 0)) {
+          auto plan =
+              frontier::OwnsCity(save, city)
+                  ? frontier::PreviewTown(save, city,
+                                          frontier::GovernorChoice(save, city))
+                  : frontier::PlanForeignEconomy(save, city,
+                                                 frontier::MakeNpcs());
+          const auto& stock = save.stocks[city];
+          std::cout << seed << " distressed=" << city << " "
+                    << frontier::BiomeName(
+                           frontier::TownClimate(save, city).biome)
+                    << " labor=" << plan.available << "/" << plan.workers
+                    << " wood=" << stock[0] << " reeds=" << stock[3]
+                    << " food=" << stock[2] + stock[4]
+                    << " mill=" << save.cabinets[city].sawmill
+                    << " coins=" << save.treasury[city] << " war="
+                    << (save.relations[city].treaty == frontier::Treaty::kWar)
+                    << " dry=" << dry[city] << " worst=" << worst[city] << " "
+                    << plan.priority << '\n';
+        }
+        total += balances[city];
+        poor += save.treasury[city] <= 40;
+        mills += save.cabinets[city].sawmill;
+      }
+      int64_t imported = 0, overseas = 0;
+      for (const auto& house : save.exchange.houses) {
+        imported += house.local_sales;
+        overseas += house.overseas_sales;
+      }
+      std::cout << seed << " T" << turn << " towns=" << count
+                << " home=" << balances[save.home_city] << " bill=" << opening
+                << " inflow=" << inflow
+                << " buyers=" << save.exchange.houses[0].cash << "/"
+                << save.exchange.houses[1].cash << "/"
+                << save.exchange.houses[2].cash << " awards=" << total_awards
+                << " imported=" << imported << " overseas=" << overseas
+                << " wallet=" << save.exchange.port_wages << " winners="
+                << count - std::count(awards.begin(), awards.end(), 0)
+                << " most=" << *std::max_element(awards.begin(), awards.end())
+                << " loan=" << save.exchange.accounts[save.home_city].financing
+                << " workers=" << mouths[save.home_city]
+                << " mean=" << total / count << " empty_food=" << shortages
+                << " hungry=" << hungry << " low_food=" << low_food
+                << " low_morale=" << low_morale << " broke_days=" << broke
+                << " longest_broke="
+                << *std::max_element(longest.begin(), longest.end())
+                << " broke_now="
+                << std::count(save.treasury.begin(), save.treasury.end(), 0)
+                << " defaults="
+                << count - std::count(defaults.begin(), defaults.end(), 0)
+                << " home_missed=" << home_missed
+                << " home_cash=" << save.treasury[save.home_city]
+                << " total=" << total << " home_rank="
+                << 1 + std::count_if(
+                           balances.begin(), balances.end(),
+                           [&](int n) { return n > balances[save.home_city]; })
+                << " setbacks=" << setbacks << " upkeep=" << bills
+                << " short_bills=" << missed << " leader="
+                << frontier::GetContent()
+                       .towns[frontier::Settlements()[leader].type]
+                       .id
+                << " max=" << balances[leader]
+                << " share=" << 100. * balances[leader] / std::max(1, total)
+                << "% at_floor=" << poor << " mills=" << mills
+                << " zero_morale_turns=" << exhausted
+                << " region=" << save.region_fund
+                << " lead_changes=" << lead_changes
+                << " T100_high/low_now=" << balances[first_leader] << "/"
+                << balances[lowest] << '\n';
+    }
+  }
+}
+void Turns(frontier::World& world, const frontier::Save& initial,
+           const std::filesystem::path& directory) {
+  auto save = initial;
+  const int npc = save.controlled_npc;
+  const auto before = frontier::WriteNation(save);
+  const auto move =
+      frontier::QuoteResidentAt(world, save, npc, "move", {190, 90});
+  Check(move.ok && frontier::WriteNation(save) == before,
+        "Command quotes validate without changing orders or inventory");
+  Check(frontier::OrderResidentAt(world, save, npc, "move", {190, 90}).ok,
+        "Selected resident accepts autonomous movement");
+  const auto planned = frontier::WriteNation(save);
+  frontier::Gameplay game;
+  Check(frontier::AdvanceStrategyTurn(world, save, game) &&
+            save.game_time == 0 && frontier::WriteNation(save) == planned,
+        "Planning and render updates cannot advance the world");
+  Check(frontier::BeginStrategyTurn(save, nullptr, ClearDay).ok &&
+            !frontier::BeginStrategyTurn(save).ok,
+        "A single input cannot start two turns");
+  Check(!frontier::OrderResidentAt(world, save, npc, "move", {210, 90}).ok,
+        "Commands are locked while resolving a turn");
+  frontier::AdvanceStrategyTurn(world, save, game, 17);
+  Check(save.stocks[1] == initial.stocks[1],
+        "Partial turns grant no foreign production or market refill");
+  Check(save.turn_steps == frontier::kStrategyTurnSteps - 17 && save.turn == 0,
+        "Partial turn has exact persisted remaining steps");
+  const auto path = directory / "partial.json";
+  frontier::WriteSave(path, save);
+  auto loaded = frontier::LoadSave(path);
+  Check(loaded.turn_steps == save.turn_steps && loaded.strategy_mode,
+        "An interrupted turn resumes without granting another full turn");
+  frontier::Gameplay resumed;
+  Finish(world, loaded, resumed, 7);
+  const auto neighbor =
+      frontier::PlanForeignEconomy(initial, 1, frontier::MakeNpcs());
+  Check(loaded.stocks[1] == neighbor.stock &&
+            loaded.city_morale[1] == neighbor.morale,
+        "Resuming a turn resolves even an undiscovered neighbor exactly once");
+  Check(loaded.turn == 1 && std::abs(loaded.game_time - 30) < .001 &&
+            std::abs(loaded.production_time - 30) < .001,
+        "World and production clocks advance exactly thirty seconds per turn");
+  Check(frontier::Length(loaded.player - frontier::Vec{190, 90}) < 8 &&
+            frontier::Length(frontier::GetCitizen(loaded, npc)->position -
+                             loaded.player) < .01f,
+        "Selected resident walks automatically and updates its selected view");
+  const auto ended = frontier::WriteNation(loaded);
+  frontier::AdvanceStrategyTurn(world, loaded, resumed, 999);
+  Check(frontier::WriteNation(loaded) == ended &&
+            loaded.stocks[1] == neighbor.stock,
+        "A finished turn cannot repeat food consumption or production");
+  for (int version = 1; version < 20; ++version) {
+    auto obsolete = nlohmann::json::parse(std::ifstream(path));
+    obsolete["version"] = version;
+    const auto old_path = directory / "obsolete.json";
+    std::ofstream(old_path) << obsolete;
+    frontier::testing::ExpectObsoleteSaveRejected(old_path);
+  }
+}
+void TargetedWork(frontier::World& world, const frontier::Save& initial) {
+  auto save = initial;
+  const int npc = save.controlled_npc;
+  const frontier::Resource berry{
+      891234, {155, 95}, frontier::ResourceKind::kBerry, 0};
+  world.chunks.at({0, 0}).resources = {berry};
+  auto target = frontier::PickCommandTarget(world, save, berry.pos);
+  Check(target.kind == "resource" && target.resource == berry.id,
+        "Map object selection preserves the exact persistent resource ID");
+  const auto stock = save.stocks[0][2];
+  Check(frontier::OrderResidentAt(world, save, npc, "harvest", target.position,
+                                  target.resource)
+            .ok,
+        "Harvest command does not require manual approach");
+  int other = -1;
+  for (const auto& resident : save.citizens) {
+    if (resident.npc != npc) {
+      other = resident.npc;
+      break;
+    }
+  }
+  Check(other >= 0 && frontier::SelectResident(save, other).ok &&
+            frontier::GetCitizen(save, npc)->order.exact,
+        "Changing selected residents preserves their existing commands");
+  Check(frontier::SelectResident(save, npc).ok &&
+            !frontier::OrderResidentAt(world, save, npc, "harvest", {155, 95},
+                                       berry.id + 1)
+                 .ok &&
+            frontier::GetCitizen(save, npc)->order.target == berry.id,
+        "Invalid replacement leaves the valid exact command intact");
+  frontier::Gameplay game;
+  frontier::BeginStrategyTurn(save, nullptr, [](const auto&, int) {
+    return frontier::DayConditions{frontier::Hazard::kCropFailure, true};
+  });
+  Finish(world, save, game);
+  Check(!save.harvested.contains(berry.id) &&
+            frontier::GetCitizen(save, npc)->order.target == berry.id,
+        "Weather preserves the exact resource until a later turn");
+  frontier::ApproveTowns(save, true);
+  frontier::BeginStrategyTurn(save, nullptr, ClearDay);
+  Finish(world, save, game);
+  const int upkeep = frontier::CityPopulation(save, 0);
+  Check(save.harvested.contains(berry.id) &&
+            save.stocks[0][2] == stock + 2 - 2 * upkeep &&
+            frontier::GetCitizen(save, npc)->cargo.berries == 0 &&
+            frontier::GetCitizen(save, npc)->order.kind == "idle",
+        "One harvest delivers exactly its yield then stops; food upkeep is "
+        "separate");
+  save.explored.clear();
+  const auto hidden = frontier::PickCommandTarget(world, save, berry.pos);
+  Check(hidden.resource == 0 && hidden.npc == -1 && hidden.city == -1,
+        "Inspecting the fog never reveals hidden object IDs");
+  world.chunks.at({0, 0}).resources.clear();
+}
+void PlantAndUnload(frontier::World& world, frontier::Save save) {
+  const int npc = save.controlled_npc;
+  const int wood = save.stocks[0][0], berries = save.stocks[0][2];
+  const auto wallet = frontier::MoneySupply(save);
+  Check(frontier::OrderResidentAt(world, save, npc, "plant_tree", {310, 0}).ok,
+        "Plant command accepts an explicit clear site");
+  frontier::Gameplay game;
+  frontier::BeginStrategyTurn(save, nullptr, ClearDay);
+  Finish(world, save, game);
+  Check(save.plots.size() == 1 &&
+            frontier::Length(save.plots[0].resource.pos -
+                             frontier::Vec{310, 0}) < 1 &&
+            save.stocks[0][0] == wood - 2 &&
+            save.stocks[0][2] ==
+                berries - 2 - frontier::CityPopulation(save, 0) &&
+            frontier::MoneySupply(save) == wallet,
+        "Resident fetches real supplies, plants once at the exact site and "
+        "conserves money");
+  save.inventory.wood = 7;
+  save.inventory.stone = 3;
+  frontier::StoreControlled(save);
+  Check(frontier::OrderResidentAt(world, save, npc, "unload", {55, 55}).ok,
+        "Warehouse accepts return and unload order");
+  frontier::BeginStrategyTurn(save);
+  Finish(world, save, game);
+  Check(save.inventory.wood == 0 && save.inventory.stone == 0 &&
+            save.stocks[0][0] == wood - 2 + 7,
+        "Unloading moves carried goods only after the resident physically "
+        "arrives");
+}
+void Economy(frontier::Save save) {
+  const auto coins = frontier::MoneySupply(save);
+  save.stocks[0][2] = 0;
+  save.stocks[0][4] = 0;
+  save.city_morale[0] = 30;
+  frontier::ResolveStrategyUpkeep(save);
+  Check(save.city_morale[0] == 20 && frontier::MoneySupply(save) == coins,
+        "Food shortage lowers morale without minting or spending money");
+  save.stocks[0][4] = frontier::CityPopulation(save, 0);
+  frontier::ResolveStrategyUpkeep(save);
+  Check(save.city_morale[0] == 23 && save.stocks[0][4] == 0,
+        "Fish can feed the actual city population exactly once");
+  save.city_products[0]["axe"] = 2;
+  Check(frontier::CommissionEquipment(save, 0, "axe").ok,
+        "A real commission can be posted");
+  const auto commission = save.city_tasks.back().id;
+  Check(frontier::AcceptCityTask(save, commission).ok &&
+            frontier::FinishCityTask(save, commission).ok &&
+            save.completed_commissions == 1 &&
+            !frontier::FinishCityTask(save, commission).ok &&
+            save.completed_commissions == 1,
+        "Charter counts only an actual successful commission, once");
+  const auto goals = frontier::StrategyObjectives(save);
+  Check(goals.size() == 5 && !save.charter_victory,
+        "Charter victory has explicit, unmet goals in a starting town");
+}
+void GuardTactics(frontier::World& world, frontier::Save save) {
+  auto* guard = frontier::GetCitizen(save, save.controlled_npc);
+  guard->trained = true;
+  guard->job = "guard";
+  guard->weapon = "wood_sword";
+  guard->weapons[guard->weapon] = 1;
+  ++save.weapon_copies[guard->weapon];
+  frontier::RefreshControlled(save);
+  auto& enemies = world.chunks.at({0, 0}).enemies;
+  frontier::Gameplay game;
+  frontier::ApproveTowns(save, true);
+  frontier::BeginStrategyTurn(save);
+  auto interval = [&]() {
+    frontier::AdvanceStrategyTurn(world, save, game, 14);
+  };
+  interval();
+  auto spawn = [&](uint64_t id, float distance) {
+    const frontier::Vec p = save.player + frontier::Vec{distance, 0};
+    enemies.push_back({id, p, p, p});
+  };
+  spawn(16001, 120);
+  frontier::AdvanceStrategyTurn(world, save, game, 1);
+  Check(enemies[0].hp == 60, "An idle sword guard cannot hit across a street");
+  enemies.clear();
+  interval();
+  spawn(16002, 24);
+  spawn(16003, 39);
+  enemies[1].windup = .4f;
+  frontier::AdvanceStrategyTurn(world, save, game, 1);
+  Check(enemies[0].hp == 60 && enemies[1].hp < 60 && enemies[1].windup == 0,
+        "An imminent attack takes priority over a closer idle wolf");
+  enemies.clear();
+  spawn(16004, 100);
+  game.projectiles.push_back(
+      {save.player, {650, 0}, .15f, 7, save.controlled_npc});
+  game.Combat(world, save, .1f);
+  Check(enemies[0].hp == 60,
+        "Arrow has not reached the target on its first step");
+  game.Combat(world, save, .1f);
+  Check(enemies[0].hp == 53 && game.projectiles.empty(),
+        "Arrow collides during the last fractional step exactly once");
+  enemies.clear();
+  Finish(world, save, game);
+  for (const auto& node : frontier::ResearchNodes()) {
+    save.technologies.insert(node.id);
+  }
+  spawn(16005, 39);
+  spawn(16006, 24);
+  save.visible_surface.insert(frontier::MapCell(enemies[0].pos));
+  Check(frontier::OrderResidentAt(world, save, save.controlled_npc, "attack",
+                                  enemies[0].pos, enemies[0].id)
+            .ok,
+        "A melee guard accepts an explicit target");
+  frontier::Gameplay duel;
+  frontier::BeginStrategyTurn(save);
+  frontier::AdvanceStrategyTurn(world, save, duel, 14);
+  enemies[0].pos = save.player + frontier::Vec{39, 0};
+  enemies[1].pos = save.player + frontier::Vec{24, 0};
+  enemies[1].windup = .4f;
+  frontier::AdvanceStrategyTurn(world, save, duel, 1);
+  Check(enemies[0].hp < 60 && enemies[1].hp == 60,
+        "A commanded guard stays on target even during another enemy's windup");
+}
+void Voyage(frontier::World& world, frontier::Save save,
+            const std::filesystem::path& directory) {
+  const frontier::Vec beach{1100, -360}, lake{1100, -690};
+  save.player = beach;
+  save.inventory.boat = true;
+  save.inventory.submarine = true;
+  save.inventory.sonar = true;
+  for (const auto& skill : frontier::Skills()) {
+    save.skills.insert(skill.id);
+  }
+  save.technologies.insert("submarine");
+  save.technologies.insert("crystallurgy");
+  const int id = save.controlled_npc;
+  Check(frontier::SelectVessel(save, 1).ok, "Rowboat can be selected ashore");
+  save.skills.erase("fishing");
+  Check(!frontier::QuoteResidentAt(world, save, id, "sail", lake).ok,
+        "Sailing needs its complete skill branch");
+  save.skills.insert("fishing");
+  Check(frontier::SelectVessel(save, 3).ok &&
+            frontier::OrderResidentAt(world, save, id, "sail", lake).ok &&
+            frontier::Length(save.player - beach) == 0,
+        "Launch is a plan until next turn");
+  frontier::Gameplay game;
+  save.inventory.wood = 7;
+  frontier::BeginStrategyTurn(save, nullptr, [](const auto&, int) {
+    return frontier::DayConditions{frontier::Hazard::kGale, true};
+  });
+  Finish(world, save, game);
+  Check(frontier::Length(save.player - beach) == 0 &&
+            save.inventory.wood == 7 &&
+            frontier::GetCitizen(save, id)->order.phase == "sail",
+        "Storm holds the ship, course and cargo for the day");
+  frontier::ApproveTowns(save, true);
+  frontier::BeginStrategyTurn(save, nullptr, ClearDay);
+  frontier::AdvanceStrategyTurn(world, save, game, 12);
+  Check(save.player.y < beach.y && save.player.y > lake.y,
+        "Submarine physically launches");
+  frontier::WriteSave(directory / "voyage.json", save);
+  save = frontier::LoadSave(directory / "voyage.json");
+  frontier::Gameplay resumed;
+  Finish(world, save, resumed);
+  Check(frontier::Length(save.player - lake) < .1f &&
+            !frontier::SelectVessel(save, 1).ok &&
+            !frontier::OrderResidentAt(world, save, id, "move", beach).ok,
+        "Resume to anchor; no walking or switching at sea");
+  Check(frontier::OrderResidentAt(world, save, id, "survey", lake).ok &&
+            save.explored_underwater.empty(),
+        "Survey waits for turn");
+  frontier::BeginStrategyTurn(save, nullptr, ClearDay);
+  Finish(world, save, resumed);
+  Check(!save.explored_underwater.empty() &&
+            frontier::OrderResidentAt(world, save, id, "sail", beach).ok,
+        "Sonar maps contacts before return");
+  frontier::BeginStrategyTurn(save, nullptr, ClearDay);
+  Finish(world, save, resumed);
+  Check(frontier::Length(save.player - beach) < .1f, "Vessel returns to shore");
+}
+void CombatOrders(frontier::World& world, frontier::Save save,
+                  const std::filesystem::path& directory) {
+  for (const auto& node : frontier::ResearchNodes()) {
+    save.technologies.insert(node.id);
+  }
+  const auto weapon =
+      std::find_if(frontier::GetContent().weapons.begin(),
+                   frontier::GetContent().weapons.end(),
+                   [](const auto& entry) { return entry.kind == "bow"; });
+  Check(weapon != frontier::GetContent().weapons.end(),
+        "Content supplies a ranged weapon");
+  auto* resident = frontier::GetCitizen(save, save.controlled_npc);
+  resident->trained = true;
+  resident->job = "guard";
+  resident->weapon = weapon->id;
+  resident->weapons[weapon->id] = 1;
+  ++save.weapon_copies[weapon->id];
+  resident->cargo.ammo = 4;
+  frontier::RefreshControlled(save);
+  {
+    auto patrol = save;
+    const int id = patrol.controlled_npc;
+    Check(frontier::OrderResidentAt(world, patrol, id, "patrol", {240, 90}).ok,
+          "A Militia guard can patrol between two town posts");
+    frontier::Gameplay drill;
+    frontier::BeginStrategyTurn(patrol);
+    frontier::AdvanceStrategyTurn(world, patrol, drill, 10);
+    Check(patrol.player.x > 100 && patrol.player.x < 240,
+          "Patrol physically moves toward its first post");
+    frontier::WriteSave(directory / "patrol.json", patrol);
+    patrol = frontier::LoadSave(directory / "patrol.json");
+    frontier::Gameplay resumed;
+    bool returning = false, looped = false;
+    while (patrol.turn_steps > 0) {
+      Check(frontier::AdvanceStrategyTurn(world, patrol, resumed, 4),
+            "Patrol terrain stays ready");
+      const auto& order = frontier::GetCitizen(patrol, id)->order;
+      returning |= order.waypoint == 1;
+      looped |= returning && order.waypoint == 0 && order.phase == "patrol";
+    }
+    Check(looped, "Patrol resumes and repeats after returning home");
+  }
+  const uint64_t enemy_id = 892349;
+  const frontier::Vec position{210, 90};
+  world.chunks.at({0, 0}).enemies.push_back(
+      {enemy_id, position, position, position});
+  save.visible_surface.insert(frontier::MapCell(position));
+  {
+    auto team = save;
+    auto& enemy = world.chunks.at({0, 0}).enemies.back();
+    enemy.kind = 1;
+    enemy.city = 1;
+    team.relations[1].treaty = frontier::Treaty::kWar;
+    for (const auto& skill : frontier::Skills()) {
+      team.skills.insert(skill.id);
+    }
+    const int leader = team.controlled_npc;
+    auto siege = [&] {
+      return frontier::OrderResidentAt(world, team, leader, "siege", position,
+                                       enemy_id)
+          .ok;
+    };
+    Check(!siege() && frontier::GetCitizen(team, leader)->order.kind == "idle",
+          "No partial siege without another archer");
+    auto support = std::find_if(
+        team.citizens.begin(), team.citizens.end(), [&](const auto& c) {
+          return c.npc != leader && c.city == resident->city &&
+                 c.state == "active";
+        });
+    Check(support != team.citizens.end(), "Fixture has a second defender");
+    support->position = {90, 105};
+    support->job = "guard";
+    support->trained = true;
+    support->weapon = weapon->id;
+    support->weapons[weapon->id] = 1;
+    ++team.weapon_copies[weapon->id];
+    support->cargo.ammo = 2;
+    auto march = team;
+    enemy.pos = {710, 710};
+    Check(frontier::CommissionUnit(march, leader, {leader, support->npc}).ok,
+          "Form a persistent company");
+    auto& stock = march.stocks[resident->city];
+    stock[2] = stock[4] = 0;
+    Check(!frontier::MarchUnit(world, march, leader, {160, 140}, true).ok &&
+              frontier::GetCitizen(march, leader)->order.kind == "idle",
+          "No unfunded partial march");
+    stock[2] = 2;
+    const auto departure =
+        frontier::MarchUnit(world, march, leader, {160, 140}, true);
+    Check(departure.ok, departure.message.c_str());
+    Check(stock[2] == 0 &&
+              frontier::GetCitizen(march, support->npc)->order.kind == "route",
+          "Company spends two rations to move together");
+    enemy.pos = position;
+    Check(frontier::QuoteResidentAt(world, team, leader, "volley", position,
+                                    enemy_id)
+                  .ok &&
+              siege() && support->order.phase == "siege",
+          "Both archers accept the garrison target");
+    frontier::Gameplay fight;
+    frontier::BeginStrategyTurn(team);
+    frontier::AdvanceStrategyTurn(world, team, fight, 20);
+    Check(team.inventory.ammo == 4, "No early siege shot");
+    frontier::AdvanceStrategyTurn(world, team, fight, 35);
+    Check(team.inventory.ammo == 2 && support->cargo.ammo == 0,
+          "Each archer spends two personal arrows");
+    enemy = {enemy_id, position, position, position};
+  }
+  Check(frontier::OrderResidentAt(world, save, resident->npc, "attack",
+                                  position, enemy_id)
+            .ok,
+        "A trained owned guard accepts a visible hostile target");
+  auto invalid = save;
+  invalid.skills.erase("gathering");
+  Check(!frontier::QuoteResidentAt(world, invalid, invalid.controlled_npc,
+                                   "attack", position, enemy_id)
+             .ok,
+        "Attack cannot bypass full Militia ancestor requirements");
+  frontier::Gameplay game;
+  frontier::BeginStrategyTurn(save);
+  frontier::AdvanceStrategyTurn(world, save, game, 20);
+  Check(save.inventory.ammo < 4 &&
+            save.inventory.ammo ==
+                frontier::GetCitizen(save, save.controlled_npc)->cargo.ammo,
+        "Selected ranged defender spends the same personal ammo as its "
+        "selected view");
+  Check(!game.projectiles.empty() ||
+            world.chunks.at({0, 0}).enemies.front().hp < 60,
+        "Commanded ranged combat uses physical projectiles");
+  frontier::WriteSave(directory / "attack.json", save);
+  auto loaded = frontier::LoadSave(directory / "attack.json");
+  Check(frontier::GetCitizen(loaded, loaded.controlled_npc)->order.kind ==
+                "attack" &&
+            loaded.turn_steps == save.turn_steps &&
+            loaded.inventory.ammo == save.inventory.ammo,
+        "An attack order and spent ammo persist during turn resolution");
+}
+void SettlementAndVictory(frontier::Save save) {
+  const auto coins = frontier::MoneySupply(save);
+  save.owners[1] = 0;
+  save.housing[1] = 100;
+  save.player = frontier::Settlements()[1].pos + frontier::Vec{55, 55};
+  const int npc = save.controlled_npc;
+  Check(frontier::ResettleResident(save, npc, 1).ok &&
+            frontier::GetCitizen(save, npc)->city == 1 &&
+            frontier::MoneySupply(save) == coins,
+        "Physical relocation changes home city without creating belongings or "
+        "coins");
+  save.owners[2] = 0;
+  frontier::SyncCitizens(save);
+  save.roads = {
+      {0, 1, {frontier::Settlements()[0].pos, frontier::Settlements()[1].pos}},
+      {1, 2, {frontier::Settlements()[1].pos, frontier::Settlements()[2].pos}}};
+  save.technologies.insert("ironworking");
+  for (int i = 0; i < 5; ++i) {
+    frontier::CityTask task{};
+    task.id = save.next_entity++;
+    task.city = 0;
+    task.kind = "project";
+    task.accepted = task.completed = true;
+    save.city_tasks.push_back(task);
+  }
+  Check(!save.charter_victory && save.completed_commissions == 0,
+        "Synthetic completed/accepted rows cannot grant commission credit");
+  save.completed_commissions = 5;
+  frontier::ResolveStrategyUpkeep(save);
+  Check(save.charter_victory,
+        "Meeting all Charter objectives records a campaign victory");
+  frontier::ResolveStrategyUpkeep(save);
+  Check(std::count_if(
+            save.history.begin(), save.history.end(),
+            [](const auto& event) { return event.kind == "victory"; }) == 1,
+        "Victory is recorded only once");
+}
+void League(frontier::Save save) {
+  const int home = save.home_city;
+  save.roads.clear();
+  std::vector<int> allies;
+  for (int i = 0;
+       i < static_cast<int>(save.relations.size()) && allies.size() < 3; ++i) {
+    if (i == home) {
+      continue;
+    }
+    save.owners[i] = i + 1;
+    save.relations[i] = {69, frontier::Treaty::kAlliance, true};
+    const int from = allies.empty() ? home : allies.back();
+    save.roads.push_back(
+        {from,
+         i,
+         {frontier::Settlements()[from].pos, frontier::Settlements()[i].pos}});
+    allies.push_back(i);
+  }
+  Check(allies.size() == 3, "League fixture needs three independent towns");
+  save.skills.erase("gathering");
+  Check(!frontier::Diplomacy(save, allies[0], 0).ok,
+        "Diplomacy needs the complete skill branch");
+  frontier::ResolveStrategyUpkeep(save);
+  Check(save.relations[allies[0]].opinion == 69,
+        "Missing root disables road influence");
+  save.skills.insert("gathering");
+  save.relations[allies[1]].treaty = frontier::Treaty::kWar;
+  frontier::ResolveStrategyUpkeep(save);
+  Check(frontier::LeaguePartners(save) == 1 &&
+            save.relations[allies[2]].opinion == 69 && !save.charter_victory,
+        "Hostile transit cuts off downstream influence");
+  save.relations[allies[1]].treaty = frontier::Treaty::kAlliance;
+  frontier::ResolveStrategyUpkeep(save);
+  Check(save.charter_victory && frontier::LeaguePartners(save) == 3 &&
+            save.city_opinions[home][allies[2]] == 70 &&
+            save.city_opinions[allies[2]][home] == 70,
+        "Peaceful alliances can win without annexation");
+  save.owners[allies[2]] = 0;
+  frontier::ResolveStrategyUpkeep(save);
+  Check(
+      frontier::LeaguePartners(save) == 2 && save.charter_victory &&
+          std::count_if(save.history.begin(), save.history.end(),
+                        [](const auto& e) { return e.kind == "victory"; }) == 1,
+      "Annexation removes a partner without resetting victory");
+}
+void Biomes() {
+  std::set<frontier::Biome> biomes;
+  for (int y = -7000; y <= 7000; y += 225) {
+    for (int x = -7000; x <= 7000; x += 225) {
+      const frontier::Vec point{static_cast<float>(x), static_cast<float>(y)};
+      const auto first = frontier::BiomeAt(point, 742019);
+      Check(first == frontier::BiomeAt(point, 742019),
+            "Climate remains deterministic across queries");
+      biomes.insert(first);
+    }
+  }
+  Check(biomes.size() == 8,
+        "Seed contains six land climates, coasts and open water");
+}
+void Construction(frontier::World& world, frontier::Save save,
+                  const std::filesystem::path& directory) {
+  const int city = save.home_city;
+  const auto center = frontier::Settlements()[city].pos;
+  for (const auto& skill : frontier::Skills()) {
+    save.skills.insert(skill.id);
+  }
+  save.stocks[city][0] = 200;
+  save.stocks[city][1] = 200;
+  const int housing = save.housing[city];
+  const int gold = save.coins;
+  const auto supply = frontier::MoneySupply(save);
+  auto place = [&](const std::string& kind) {
+    for (int y = -250; y <= 250; y += 16) {
+      for (int x = -250; x <= 250; x += 16) {
+        const auto point = center + frontier::Vec{static_cast<float>(x),
+                                                  static_cast<float>(y)};
+        if (frontier::QuoteConstruction(world, save, city, kind, point).ok) {
+          return point;
+        }
+      }
+    }
+    throw std::runtime_error("No natural site for " + kind);
+  };
+  const auto house = place("house");
+  auto housing_plan = save;
+  housing_plan.housing[city] = frontier::CityPopulation(housing_plan, city);
+  housing_plan.cabinets[city].rules.expand_housing = true;
+  frontier::ProposeHousing(world, housing_plan);
+  Check(!housing_plan.cabinets[city].rules.building.empty() &&
+            housing_plan.buildings.empty() && housing_plan.coins == gold,
+        "Full housing suggests a real site without paying during planning");
+  auto town = save;
+  auto rules = town.cabinets[city].rules;
+  rules.building_allowed = true;
+  rules.building = "house";
+  rules.x = house.x;
+  rules.y = house.y;
+  Check(frontier::SetDirectives(town, city, rules).ok &&
+            frontier::DecideTown(town, city, frontier::CivicPlan::kBalanced).ok,
+        "Select an exact proposed site");
+  town.skills.erase("gathering");
+  Check(!frontier::BeginStrategyTurn(town, &world).ok && town.coins == gold &&
+            town.buildings.empty() && !town.turn_steps,
+        "Losing construction prerequisites rejects the entire plan");
+  town.skills.insert("gathering");
+  frontier::ApproveTowns(town, false);
+  Check(frontier::BeginStrategyTurn(town, &world).ok &&
+            town.coins == gold - 10 && town.buildings.size() == 1 &&
+            frontier::MoneySupply(town) == supply,
+        "Approved construction uses the same site, charge and footprint");
+  world.SyncInfrastructure(save);
+  auto crossing = save;
+  crossing.roads.push_back(
+      {city,
+       1,
+       {house - frontier::Vec{120, 0}, house + frontier::Vec{120, 0}}});
+  Check(
+      !frontier::StartConstruction(world, crossing, city, "house", house).ok &&
+          crossing.coins == gold,
+      "A footprint cannot occupy an existing road");
+  save.skills.erase("gathering");
+  Check(!frontier::StartConstruction(world, save, city, "house", house).ok,
+        "Construction checks ancestors");
+  save.skills.insert("gathering");
+  Check(!frontier::StartConstruction(world, save, city, "house", center).ok &&
+            save.coins == gold && save.stocks[city][0] == 200,
+        "Town hall cannot be built over or charged");
+  Check(
+      frontier::StartConstruction(world, save, city, "house", house).ok &&
+          !frontier::StartConstruction(world, save, city, "house", house).ok &&
+          !frontier::StartConstruction(world, save, city, "extension", house)
+               .ok &&
+          save.coins == gold - 10 && save.stocks[city][0] == 180 &&
+          !world.Clear(house, save, 10),
+      "Paid site reserves the footprint immediately, not the beds");
+  const auto forge = place("forge");
+  Check(frontier::StartConstruction(world, save, city, "forge", forge).ok &&
+            !frontier::FacilityAccess(save, city, "forge"),
+        "Scaffolding cannot produce items");
+  frontier::Gameplay game;
+  auto turn = [&] {
+    frontier::ApproveTowns(save, true);
+    Check(frontier::BeginStrategyTurn(save, nullptr, ClearDay).ok,
+          "Begin building turn");
+    Finish(world, save, game);
+  };
+  turn();
+  Check(save.housing[city] == housing && save.buildings.front().remaining == 1,
+        "Single turn does not finish buildings");
+  const auto path = directory / "construction.json";
+  frontier::WriteSave(path, save);
+  save = frontier::LoadSave(path);
+  turn();
+  Check(
+      save.housing[city] == housing + 4 &&
+          frontier::FacilityAccess(save, city, "forge") &&
+          frontier::PickCommandTarget(world, save, forge).structure == "forge",
+      "Resume finishes the house and turns the worksite into a selectable "
+      "forge");
+  Check(frontier::PickCommandTarget(world, save, house).structure == "house",
+        "Finished housing is selectable");
+  Check(frontier::StartConstruction(world, save, city, "extension", house).ok,
+        "Extend a completed house");
+  turn();
+  turn();
+  turn();
+  frontier::WriteSave(path, save);
+  save = frontier::LoadSave(path);
+  Check(save.housing[city] == housing + 6 &&
+            !frontier::StartConstruction(world, save, city, "extension", house)
+                 .ok &&
+            frontier::MoneySupply(save) == supply,
+        "Extensions and fees apply once, including after reload");
+}
+void NaturalOnboarding(const std::filesystem::path& directory) {
+  const auto path =
+      frontier::CreateSaveSlot(directory / "natural", "Starter", 742019);
+  auto save = frontier::LoadSave(path);
+  frontier::World world(save.seed);
+  world.Request(save.player, 1);
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  while (world.Pending() && std::chrono::steady_clock::now() < deadline) {
+    world.Integrate(32);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  Check(world.Pending() == 0,
+        "Natural starting terrain loads on the generation worker");
+  world.SyncInfrastructure(save);
+  frontier::Gameplay game;
+  game.Explore(save, 900, 650, 1, &world);
+  Check(frontier::TrainSkill(save, 0).ok &&
+            frontier::OrderResident(save, save.controlled_npc, "gather", 0).ok,
+        "A new state learns Gathering and gives its first real work order");
+  const auto money = frontier::MoneySupply(save);
+  for (int turn = 0; turn < 4 && save.gathered < 5; ++turn) {
+    frontier::ApproveTowns(save, true);
+    frontier::BeginStrategyTurn(save, nullptr, ClearDay);
+    Finish(world, save, game);
+    game.Explore(save, 900, 650, 1, &world);
+  }
+  Check(save.gathered >= 5 && frontier::TrainSkill(save, 2).ok &&
+            frontier::TrainSkill(save, 3).ok,
+        "Natural town geometry supports the first five gathering sites and "
+        "Tools unlock");
+  int axe = -1;
+  for (int i = 0; i < static_cast<int>(frontier::Recipes().size()); ++i) {
+    if (frontier::Recipes()[i].result == "axe") {
+      axe = i;
+      break;
+    }
+  }
+  const auto bench = std::find_if(
+      save.facilities.begin(), save.facilities.end(), [&](const auto& f) {
+        return f.city == save.home_city && f.kind == "workbench";
+      });
+  Check(bench != save.facilities.end() && axe >= 0,
+        "Starter has a workbench and an axe recipe");
+  const auto site = bench->id;
+  Check(frontier::CancelResidentOrder(save, save.controlled_npc).ok &&
+            frontier::ReportToWork(world, save, save.controlled_npc, site).ok,
+        "Gatherer can walk to the bench");
+  for (int turn = 0;
+       turn < 3 &&
+       frontier::GetCitizen(save, save.controlled_npc)->order.kind != "idle";
+       ++turn) {
+    frontier::ApproveTowns(save, true);
+    frontier::BeginStrategyTurn(save, nullptr, ClearDay);
+    Finish(world, save, game);
+  }
+  Check(frontier::QueueProduction(save, axe, save.home_city).ok,
+        "A carpenter at the starter workbench can queue an axe");
+  for (int turn = 0; turn < 3 && save.city_products[save.home_city]["axe"] == 0;
+       ++turn) {
+    frontier::ApproveTowns(save, true);
+    frontier::BeginStrategyTurn(save, nullptr, ClearDay);
+    Finish(world, save, game);
+  }
+  Check(save.city_products[save.home_city]["axe"] == 1 &&
+            frontier::MoneySupply(save) == money,
+        "Explicit turns complete the first axe and preserve the closed money "
+        "ledger");
+  Construction(world, save, directory);
+}
+void Benchmark(frontier::World& world, const frontier::Save& initial) {
+  using Clock = std::chrono::steady_clock;
+  std::vector<double> samples;
+  const auto deadline = Clock::now() + std::chrono::seconds(5);
+  auto save = initial;
+  frontier::Gameplay game;
+  while (Clock::now() < deadline) {
+    if (save.turn_steps == 0) {
+      save = initial;
+      game = frontier::Gameplay{};
+      frontier::OrderResident(save, save.controlled_npc, "gather", 0);
+      frontier::BeginStrategyTurn(save);
+    }
+    const auto start = Clock::now();
+    frontier::AdvanceStrategyTurn(world, save, game, 8);
+    samples.push_back(
+        std::chrono::duration<double, std::milli>(Clock::now() - start)
+            .count());
+  }
+  std::sort(samples.begin(), samples.end());
+  std::cout << "CPU-only strategy resolution: samples=" << samples.size()
+            << " p95_ms=" << samples[samples.size() * 95 / 100]
+            << " max_ms=" << samples.back()
+            << " (8 steps, excludes rendering)\n";
+}
+}  // namespace
+int main(int argc, char** argv) {
+  const auto directory =
+      std::filesystem::temp_directory_path() /
+      ("forest-strategy-" +
+       std::to_string(
+           std::chrono::steady_clock::now().time_since_epoch().count()));
+  try {
+    if (argc == 2 && std::string(argv[1]) == "--balance-stress") {
+      Balance(TestDay, 40000);
+      return 0;
+    }
+    if (argc == 2 && (std::string(argv[1]) == "--balance-paired" ||
+                      std::string(argv[1]) == "--balance-holdout")) {
+      Balance(TestDay, 10000, std::string(argv[1]) == "--balance-holdout");
+      return 0;
+    }
+    if (argc == 2 && (std::string(argv[1]) == "--balance-long" ||
+                      std::string(argv[1]) == "--balance-calm")) {
+      Balance(std::string(argv[1]) == "--balance-long" ? frontier::RollDay
+                                                       : ClearDay,
+              10000);
+      return 0;
+    }
+    if (argc == 2 && (std::string(argv[1]) == "--balance" ||
+                      std::string(argv[1]) == "--balance-live")) {
+      Balance(std::string(argv[1]) == "--balance-live" ? frontier::RollDay
+                                                       : TestDay);
+      return 0;
+    }
+    std::filesystem::create_directories(directory);
+    const auto save = Initial();
+    TownDecisions(save, directory);
+    Conditions(save, directory);
+    MunicipalProjects(save, directory);
+    RegionalCraft(save, directory);
+    IndependentCraft(save, directory);
+    CouncilDecisions(save);
+    ForeignEconomy(save);
+    frontier::World world(save.seed);
+    Letters(save, directory);
+    Terrain(world);
+    Chronicle(world, save, directory);
+    Terrain(world);
+    Turns(world, save, directory);
+    Terrain(world);
+    TargetedWork(world, save);
+    Terrain(world);
+    PlantAndUnload(world, save);
+    Economy(save);
+    Terrain(world);
+    Voyage(world, save, directory);
+    Terrain(world);
+    CombatOrders(world, save, directory);
+    Terrain(world);
+    GuardTactics(world, save);
+    SettlementAndVictory(save);
+    League(save);
+    Biomes();
+    NaturalOnboarding(directory);
+    if (argc == 2 && std::string(argv[1]) == "--benchmark") {
+      Terrain(world);
+      Benchmark(world, save);
+    }
+    std::filesystem::remove_all(directory);
+    std::cout << "Strategy turns, exact orders, cargo, upkeep, climate and "
+                 "clean schema passed\n";
+  } catch (const std::exception& error) {
+    std::filesystem::remove_all(directory);
+    std::cerr << error.what() << '\n';
+    return 1;
+  }
+}

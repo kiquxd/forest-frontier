@@ -4,10 +4,13 @@
 #include <cmath>
 #include <limits>
 #include <queue>
+#include <utility>
 
 #include "adventure.hpp"
+#include "careers.hpp"
 #include "geometry.hpp"
 #include "nation.hpp"
+#include "politics.hpp"
 #include "progress.hpp"
 #include "vessels.hpp"
 
@@ -54,7 +57,7 @@ Vec FacilitySite(const Save& save, int city) {
       occupied =
           occupied ||
           std::any_of(save.walls.begin(), save.walls.end(), [&](const auto& w) {
-            return w.hp > 0 && SegmentDistance(point, w.a, w.b) < 70;
+            return WallSolid(w) && SegmentDistance(point, w.a, w.b) < 70;
           });
       if (dry && !occupied) {
         return point;
@@ -117,6 +120,11 @@ void InitializeTowns(Save& save) {
           : tech == "ironworking" || tech == "steelworking" ? "forge"
           : tech == "crystallurgy"                          ? "alchemy"
                                                             : "tailor");
+      const auto& type = GetContent().towns[Settlements()[city].type];
+      const auto* local = Specialty("specialty:" + type.id);
+      if (local && !HasFacility(save, city, local->workshop)) {
+        add(local->workshop);
+      }
     }
   }
   save.urban = true;
@@ -127,9 +135,9 @@ float CityRadius(const Save& save, int city) {
              : 350;
 }
 int CityAt(const Save& save, Vec point) {
-  if (save.submerged) {
-    return -1;
-  }
+  return save.submerged ? -1 : SurfaceCityAt(save, point);
+}
+int SurfaceCityAt(const Save& save, Vec point) {
   int found = -1;
   float best = std::numeric_limits<float>::max();
   for (int i = 0; i < static_cast<int>(Settlements().size()); ++i) {
@@ -197,6 +205,9 @@ bool FacilityAccess(const Save& save, int city, const std::string& kind) {
   return false;
 }
 std::string RecipeFacility(const Recipe& recipe) {
+  if (!recipe.origin.empty()) {
+    return recipe.workshop;
+  }
   const auto& result = recipe.result;
   if (result.starts_with("outfit:") || result == "armor") {
     return "tailor";
@@ -216,6 +227,9 @@ std::string RecipeFacility(const Recipe& recipe) {
   return "workbench";
 }
 int RecipeRarity(const Recipe& recipe) {
+  if (!recipe.origin.empty()) {
+    return GetContent().towns[TownType(recipe.origin)].rarity;
+  }
   if (recipe.result.starts_with("weapon:")) {
     return Weapon(recipe.result.substr(7)).rarity;
   }
@@ -244,6 +258,9 @@ double CraftWait(const Save& save) {
   return std::max(0.0, save.craft_ready_at - save.game_time);
 }
 Action BuildFacility(Save& save, int city, const std::string& kind) {
+  if (save.strategy_mode) {
+    return {false, "Choose a building site in State / Growth"};
+  }
   InitializeTowns(save);
   if (!ValidCity(city)) {
     return {false, "Invalid town"};
@@ -328,7 +345,7 @@ Action ExpandCity(Save& save, int city) {
                     std::to_string(static_cast<int>(save.city_radii[city]))};
 }
 RoadQuote QuoteRoad(const Save& save, int from, int to,
-                    const std::vector<Vec>& points) {
+                    const std::vector<Vec>& points, int replacing) {
   RoadQuote out;
   auto fail = [&](const std::string& message) {
     out.message = message;
@@ -342,7 +359,9 @@ RoadQuote QuoteRoad(const Save& save, int from, int to,
   if (!HasSkill(save, "construction")) {
     return fail("Learn Construction first");
   }
-  if (points.size() < 2 || points.size() > 64 || save.roads.size() >= 128) {
+  if (replacing < -1 || replacing >= static_cast<int>(save.roads.size()) ||
+      points.size() < 2 || points.size() > 64 ||
+      (replacing < 0 && save.roads.size() >= 128)) {
     return fail("A road needs 2–64 points; maximum 128 roads");
   }
   for (Vec p : points) {
@@ -355,7 +374,11 @@ RoadQuote QuoteRoad(const Save& save, int from, int to,
       Length(points.back() - Settlements()[to].pos) > 1) {
     return fail("The full road must connect both town centres");
   }
-  for (const auto& r : save.roads) {
+  for (size_t index = 0; index < save.roads.size(); ++index) {
+    if (static_cast<int>(index) == replacing) {
+      continue;
+    }
+    const auto& r = save.roads[index];
     if ((r.from == from && r.to == to) || (r.from == to && r.to == from)) {
       return fail("These towns already have a road");
     }
@@ -366,6 +389,20 @@ RoadQuote QuoteRoad(const Save& save, int from, int to,
     total_length += length;
     if (length < 1 || total_length > 50000) {
       return fail("Route segments must be nonzero; maximum length 50000");
+    }
+    for (const auto& site : save.buildings) {
+      if (site.kind != "extension" &&
+          SegmentDistance(site.position + Unproject({0, -21}), points[i - 1],
+                          points[i]) < 76) {
+        return fail("Route around homes and construction sites");
+      }
+    }
+    for (const auto& facility : save.facilities) {
+      if (facility.placed &&
+          SegmentDistance(facility.position + Unproject({0, -21}),
+                          points[i - 1], points[i]) < 76) {
+        return fail("Route around constructed workshops");
+      }
     }
     int steps = static_cast<int>(std::ceil(length / 24));
     double land = 0, bridge = 0;
@@ -415,6 +452,118 @@ Action BuildRoad(Save& save, int from, int to, const std::vector<Vec>& points) {
       "Connected " + Settlements()[from].name + " to " + Settlements()[to].name,
       from);
   return {true, "Complete road built; connected buildings are available"};
+}
+Action ReplaceRoad(Save& save, size_t index, const std::vector<Vec>& points) {
+  if (!save.nation || index >= save.roads.size() ||
+      !MissingSkillPrerequisites(save, "construction").empty()) {
+    return {false, "Choose a road and learn the complete Construction branch"};
+  }
+  const auto road = save.roads[index];
+  const auto quote =
+      QuoteRoad(save, road.from, road.to, points, static_cast<int>(index));
+  if (!quote.ok) {
+    return {false, quote.message};
+  }
+  Save staged = save;
+  const auto allowed = RemoveRoad(staged, index);
+  if (!allowed.ok) {
+    return allowed;
+  }
+  // The probe enforces active-trip and supporting-bridge safety. Commit at the
+  // original index so unrelated carts retain every saved road reference.
+  staged = save;
+  if (staged.stocks[road.from][0] < quote.wood ||
+      staged.stocks[road.from][1] < quote.stone) {
+    return {false, "Rebuild pays the full construction cost, without refund: " +
+                       quote.message};
+  }
+  staged.stocks[road.from][0] -= quote.wood;
+  staged.stocks[road.from][1] -= quote.stone;
+  staged.roads[index].points = points;
+  RecordHistory(staged, "road_rebuilt",
+                "Rebuilt an existing road without refund", road.from);
+  save = std::move(staged);
+  return {
+      true,
+      "Road rebuilt in place; full cost paid, freight references preserved"};
+}
+Action RemoveWall(Save& save, size_t index) {
+  if (!save.nation || index >= save.walls.size() ||
+      !OwnsCity(save, save.walls[index].city)) {
+    return {false, "Choose a wall belonging to your town"};
+  }
+  const int city = save.walls[index].city;
+  save.walls.erase(save.walls.begin() + index);
+  RecordHistory(save, "wall_removed", "Dismantled a wall segment", city);
+  return {true, "Wall dismantled without a material refund"};
+}
+Action RemoveRoad(Save& save, size_t index) {
+  if (!save.nation || index >= save.roads.size()) {
+    return {false, "Choose an existing state road"};
+  }
+  const auto& road = save.roads[index];
+  if (!OwnsCity(save, road.from) && !OwnsCity(save, road.to)) {
+    return {false, "You must own at least one road endpoint"};
+  }
+  for (const auto& cart : save.freight_carts) {
+    if (std::any_of(cart.route.begin(), cart.route.end(),
+                    [&](const auto& point) {
+                      return point.road == static_cast<int>(index);
+                    })) {
+      return {
+          false,
+          "Active freight uses this road; finish or return its cargo first"};
+    }
+  }
+  auto loses_bridge = [&](Vec point) {
+    if (!BridgeAt(save, point, 12)) {
+      return false;
+    }
+    for (size_t other = 0; other < save.roads.size(); ++other) {
+      if (other == index) {
+        continue;
+      }
+      const auto& points = save.roads[other].points;
+      for (size_t step = 1; step < points.size(); ++step) {
+        if (SegmentDistance(point, points[step - 1], points[step]) <= 10) {
+          return false;
+        }
+      }
+    }
+    return true;
+  };
+  for (const auto& resident : save.citizens) {
+    const bool selected = resident.npc == save.controlled_npc;
+    if (resident.state == "active" &&
+        !(selected ? save.submerged : resident.underwater) &&
+        loses_bridge(selected ? save.player : resident.position)) {
+      return {false,
+              "Move surface residents off this bridge before dismantling"};
+    }
+  }
+  for (const auto& cart : save.freight_carts) {
+    if (loses_bridge(cart.position)) {
+      return {false, "Move the cart off this bridge before dismantling"};
+    }
+  }
+  const int from = road.from, to = road.to;
+  save.roads.erase(save.roads.begin() + index);
+  // Road references in persisted cart routes are vector indices. Rebase all
+  // surviving references together, without moving carts or touching cargo.
+  for (auto& cart : save.freight_carts) {
+    for (auto& point : cart.route) {
+      if (point.road > static_cast<int>(index)) {
+        --point.road;
+      }
+    }
+  }
+  RecordHistory(save, "road_removed",
+                "Dismantled road: " + Settlements()[from].name + " to " +
+                    Settlements()[to].name,
+                from);
+  return {true,
+          "Road dismantled without material refund; connected access updates "
+          "immediately"};
 }
 Action LoseResident(Save& save, int npc, bool captured, int captor) {
   StoreControlled(save);
@@ -466,7 +615,7 @@ Action LoseResident(Save& save, int npc, bool captured, int captor) {
   RecordHistory(save, captured ? "capture" : "loss",
                 captured ? "Resident taken captive; equipment held"
                          : "Resident died; assigned equipment lost",
-                c->city);
+                c->city, npc);
   return {true, captured ? "Resident captured; pay ransom in the town roster"
                          : "Resident died; assigned gear was destroyed"};
 }
@@ -489,7 +638,8 @@ Action RansomResident(Save& save, int npc) {
     c->position = Settlements()[c->city].pos + Vec{120, 140};
     c->underwater = false;
   }
-  RecordHistory(save, "ransom", "Resident returned with equipment", c->city);
+  RecordHistory(save, "ransom", "Resident returned with equipment", c->city,
+                npc);
   return {true, "Resident returned with their weapon and clothes"};
 }
 void DestroyPlayerWeapon(Save& save) {
@@ -539,7 +689,8 @@ Action BuyIndependence(Save& save, int city, bool restore_previous) {
   }
   save.coins -= it->buyout;
   save.treasury[it->patron] += it->buyout;
-  save.owners[city] = restore_previous ? it->previous_owner : 0;
+  ChangeOwner(save, city, restore_previous ? it->previous_owner : 0,
+              "Independence");
   save.tributes.erase(it);
   RecordHistory(save, "independence",
                 restore_previous ? "Returned to the previous ruler"
@@ -547,6 +698,49 @@ Action BuyIndependence(Save& save, int city, bool restore_previous) {
                 city);
   return {true, restore_previous ? "Previous allegiance restored; tribute ended"
                                  : "Independent again; tribute ended"};
+}
+uint64_t TownGuardId(int city, int guard, uint64_t seed) {
+  // Preserve the existing generated IDs: defeated guards stay dead in old
+  // saves.
+  return ObjectId(city, guard, seed ^ 0xbcbcULL);
+}
+int RemainingTownGuards(const Save& save, int city) {
+  int remaining = 0;
+  for (int guard = 0; guard < kTownGuards; ++guard) {
+    if (!save.defeated.contains(TownGuardId(city, guard, save.seed))) {
+      ++remaining;
+    }
+  }
+  return remaining;
+}
+Action CaptureTown(Save& save, int city) {
+  if (!save.nation || !ValidCity(city) || !HasControlled(save) ||
+      OwnsCity(save, city) || save.submerged ||
+      !save.relations[city].discovered ||
+      save.relations[city].treaty != Treaty::kWar) {
+    return {false,
+            "Capture requires a hostile foreign town and a free resident"};
+  }
+  if (Length(save.player - (Settlements()[city].pos + Vec{55, 55})) > 90) {
+    return {false, "Reach the hostile town hall entrance to claim the town"};
+  }
+  if (RemainingTownGuards(save, city) != 0) {
+    return {false, "Defeat both town guards before claiming the town hall"};
+  }
+  StoreControlled(save);
+  save.previous_owners[city] = save.owners[city];
+  ChangeOwner(save, city, 0, "Conquest");
+  save.relations[city].treaty = Treaty::kTruce;
+  save.relations[city].opinion = -20;
+  std::erase_if(save.tributes,
+                [&](const auto& tribute) { return tribute.city == city; });
+  SyncCitizens(save);
+  RecordHistory(save, "conquest", "Captured " + Settlements()[city].name, city,
+                save.controlled_npc, save.previous_owners[city]);
+  CreditDeed(save, save.controlled_npc, "Captured " + Settlements()[city].name,
+             5);
+  return {true,
+          "Town captured; warehouses and living residents join your state"};
 }
 void TickTowns(Save& save, float dt) {
   if (!std::isfinite(dt) || dt <= 0) {

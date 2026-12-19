@@ -12,6 +12,7 @@
 #include "adventure.hpp"
 #include "freight.hpp"
 #include "nation.hpp"
+#include "obsolete_save.hpp"
 #include "resident_orders.hpp"
 #include "settlement_system.hpp"
 #include "work_scheduler.hpp"
@@ -224,14 +225,7 @@ void ScheduleAndPersistence(const frontier::Save& initial,
     std::ofstream output(path);
     output << legacy;
   }
-  auto migrated = frontier::LoadSave(path);
-  Check(frontier::GetCitizen(migrated, worker)->order.next_update == -1 &&
-            frontier::GetCitizen(migrated, worker)->order.progress == .3f,
-        "v13 loads with no invented offline deadline and preserves earned work "
-        "progress");
-  frontier::WriteSave(path, migrated);
-  Check(std::filesystem::exists(path.string() + ".v13.bak"),
-        "v14 migration preserves the original v13 save");
+  frontier::testing::ExpectObsoleteSaveRejected(path);
   std::unordered_set<frontier::Coord, frontier::CoordHash> excessive;
   for (size_t i = 0; i <= frontier::World::kMaxWorkChunks; ++i) {
     excessive.insert({static_cast<int>(i), 0});

@@ -8,6 +8,7 @@
 
 #include "adventure.hpp"
 #include "json.hpp"
+#include "obsolete_save.hpp"
 #include "settlement_system.hpp"
 
 namespace {
@@ -283,13 +284,7 @@ int main() {
       std::ofstream out(path);
       out << legacy;
     }
-    auto old = frontier::LoadSave(path);
-    auto skills = old.skills;
-    frontier::InitializeAdventure(old);
-    frontier::WriteSave(path, old);
-    Check(std::filesystem::exists(path.string() + ".v7.bak") &&
-              old.skills == skills && old.urban,
-          "v7 migration preserves progress and backup");
+    frontier::testing::ExpectObsoleteSaveRejected(path);
     std::filesystem::remove_all(folder);
     std::cout << "Town construction, roads, cooldowns, captivity, tribute and "
                  "v8 migration passed\n";

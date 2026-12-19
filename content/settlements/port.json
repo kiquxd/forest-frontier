@@ -1,5 +1,6 @@
 {
   "id": "port",
+  "specialty": {"name": "Tide clock", "workshop": "shipyard", "cost": {"0": 3, "7": 2}, "effect": "A copper dial follows the harbor tides."},
   "name": "Shipyard",
   "weight": 22,
   "rarity": 1,

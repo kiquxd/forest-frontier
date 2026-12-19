@@ -10,6 +10,7 @@
 
 #include "gameplay.hpp"
 #include "json.hpp"
+#include "obsolete_save.hpp"
 
 namespace {
 
@@ -219,14 +220,7 @@ int main() {
       std::ofstream out(save_path);
       out << R"({"version":1,"seed":742019,"player":[120,140],"wood":9,"stone":5,"berries":2,"harvested":[18446744073709551615]})";
     }
-    loaded = frontier::LoadSave(save_path);
-    Check(loaded.inventory.wood == 9 &&
-              loaded.harvested.contains(0xffffffffffffffffULL) &&
-              loaded.health == 100,
-          "Old save migration");
-    frontier::WriteSave(save_path, loaded);
-    Check(std::filesystem::exists(save_path.string() + ".v1.bak"),
-          "Migration keeps original backup");
+    frontier::testing::ExpectObsoleteSaveRejected(save_path);
     std::filesystem::remove_all(temp);
     std::cout << "Craft, trade, harvest, terrain, collision, navigation, "
                  "combat, healing and migration checks passed\n";

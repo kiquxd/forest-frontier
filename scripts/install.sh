@@ -11,7 +11,7 @@ while (($#)); do
 Usage: ./scripts/install.sh [--with-model]
 
 Download game dependencies, build Release, and run tests.
---with-model also builds the CPU llama-server and downloads Qwen3-1.7B
+--with-model also builds llama-server and downloads Qwen3-1.7B
 Q4_K_M (approximately 1.11 GB). Internet access is needed for uncached files.
 Existing saves/settings and completed downloads are preserved.
 Prerequisites and Linux packages: README.md / Installation.

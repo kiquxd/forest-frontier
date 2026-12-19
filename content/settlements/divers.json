@@ -1,5 +1,6 @@
 {
   "id": "divers",
+  "specialty": {"name": "Moonpearl mosaic", "workshop": "workbench", "cost": {"9": 3, "1": 4}, "effect": "A reef inlaid with hand-cut mother-of-pearl."},
   "name": "Depth Guild",
   "weight": 7,
   "rarity": 2,

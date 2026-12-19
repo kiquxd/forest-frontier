@@ -218,6 +218,7 @@ std::filesystem::path CreateSaveSlot(const std::filesystem::path& directory,
   save.coins += Character(background).coins;
   InitializeAdventure(save);
   InitializeNation(save);
+  save.strategy_mode = true;
   RecordHistory(save, "created",
                 "Founded " + Settlements()[save.home_city].name,
                 save.home_city);

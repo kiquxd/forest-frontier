@@ -9,12 +9,16 @@
 #include <vector>
 
 #include "audio.hpp"
+#include "council.hpp"
 #include "gameplay.hpp"
 #include "raylib.h"
+#include "strategy.hpp"
 #include "summary.hpp"
+#include "terrain_art.hpp"
 #include "world.hpp"
 
 namespace frontier {
+struct SaveSlot;
 struct SummaryView {
   int tab{};
   int selected_node{-1};
@@ -37,6 +41,48 @@ struct SummaryView {
   std::string status;
 };
 struct Ui {
+  std::string build_kind;
+  int build_city{-1};
+  Vec build_point{};
+  bool build_pinned{};
+  Rectangle build_panel{};
+  Action build_quote{};
+  CommandTarget command_target;
+  std::string strategy_quote_key;
+  std::unordered_map<std::string, Action> strategy_quotes;
+  double strategy_explored_time{-1};
+  size_t strategy_explored_chunks{};
+  int strategy_explored_npc{-1};
+  bool strategy_goals{};
+  bool shortcuts_open{};
+  bool shortcuts_used{};
+  double shortcut_start{};
+  bool realm_open{};
+  int vessel_preview{};
+  int realm_city{-1};
+  bool roster_folded{};
+  bool work_picker{};
+  Rectangle roster_bounds{};
+  Rectangle order_bounds{};
+  Rectangle dock_bounds{};
+  Rectangle work_bounds{};
+  Rectangle subject_bounds{};
+  Rectangle turn_bounds{};
+  std::array<Rectangle, 3> header_bounds{};
+  Rectangle report_bounds{};
+  bool strategy_camera_ready{};
+  Vec strategy_camera;
+  Vec strategy_cursor;
+  bool strategy_cursor_ready{};
+  int strategy_roster_page{};
+  std::string strategy_status;
+  int report_city{-1};
+  int last_stock_city{-1};
+  std::array<int, 3> stock_change{};
+  std::array<int, 3> turn_combat{};
+  std::string battle_report;
+  std::array<int, 3> opening_stock{};
+  std::string strategy_hint;
   int wood{};
   int stone{};
   int berries{};
@@ -47,6 +93,13 @@ struct Ui {
   std::string pending_notice;
   std::string input;
   std::string reply;
+  bool npc_chat{true};
+  bool chat_editing{true};
+  bool chat_send{};
+  bool chat_enabled{true};
+  bool chat_other_busy{};
+  float chat_scroll{};
+  std::vector<std::pair<std::string, std::string>> chat_messages;
   bool busy{};
   bool online{};
   bool debug{true};
@@ -65,14 +118,61 @@ struct Ui {
   bool government{};
   bool town_hall{};
   int gov_tab{};
+  std::array<Rectangle, 8> state_tabs{};
+  Rectangle council_button{};
   int gov_city{-1};
+  Council council;
+  bool council_open{};
+  bool council_send{};
+  bool council_pending{};
+  bool model_busy{};
   int gov_page{};
   int gov_amount{1};
   int gov_good{};
+  int civic_good{};
+  int civic_authority{};
+  int civic_building{};
   uint64_t gov_facility{};
   std::string gov_status;
   std::string production_search;
-  bool production_search_focus{};
+  std::string resident_search;
+  std::string warehouse_search;
+  std::string board_search;
+  int board_filter{};
+  std::string regional_search;
+  int news_article{-1};
+  std::string expanded_offer;
+  std::string offer_anchor;
+  Rectangle first_offer{};
+  int board_sort{};
+  bool board_local{true};
+  std::string history_search;
+  int history_scope{};
+  int history_person{-1};
+  size_t history_offset{};
+  std::string history_key;
+  std::vector<int> selected_residents;
+  int compare_resident{-1};
+  int group_weapon{};
+  int group_outfit{};
+  int group_priority{1};
+  int group_product{};
+  int custom_kit{};
+  ResidentKit kit_draft;
+  ResidentKit kit_original;
+  bool kit_draft_active{};
+  bool kit_name_mode{};
+  int kit_edit_index{-1};
+  int kit_delete_candidate{-1};
+  int freight_product{};
+  size_t specialty_market{};
+  int dismiss_candidate{-1};
+  int group_kit{};
+  int commission_product{};
+  int remove_plant_candidate{-1};
+  std::string remove_wall_candidate;
+  std::string remove_road_candidate;
+  bool state_search_focus{};
   int request_control{-1};
   int resident_order_choice{};
   bool crafting{};
@@ -94,6 +194,11 @@ struct Ui {
   bool map_journal{};
   bool map_keyboard_cursor{};
   bool road_edit{};
+  int road_replacing{-1};
+  int road_point_index{1};
+  int resident_route_npc{-1};
+  int planting_good{-1};
+  std::vector<Vec> resident_route_points;
   int road_from{-1};
   int road_to{-1};
   std::vector<Vec> road_points;
@@ -114,9 +219,12 @@ struct Ui {
   int resident_job{};
   int resident_weapon{};
   int resident_outfit{};
+  bool RouteEditing() const {
+    return road_edit || resident_route_npc >= 0 || planting_good >= 0;
+  }
   bool Blocked() const {
     return !discovered_towns.empty() || settings_open || map_journal ||
-           road_edit || government || paused || npc >= 0 || crafting ||
+           RouteEditing() || government || paused || npc >= 0 || crafting ||
            trading || civic || equipment || cartography || progression ||
            wardrobe || journal;
   }
@@ -124,6 +232,7 @@ struct Ui {
   float map_range{4000};
   int map_layer_override{-1};
 };
+void RequestEndTurn(World& world, Save& save, Ui& ui);
 class Renderer {
  public:
   Renderer();
@@ -134,8 +243,23 @@ class Renderer {
   void DrawLabels(const World& world, const Save& save, const Ui& ui,
                   const Camera2D& camera) const;
   static Rectangle MenuBounds(int rows);
+  static Rectangle ConversationBounds();
+  void DrawNpcChat(const World& world, Ui& ui);
   static Rectangle PauseBounds();
   static Rectangle PauseButton(int choice);
+  void DrawPause(const Save& save, const Ui& ui);
+  int DrawHome(int scene, const SaveSlot* slot, int& choice);
+  enum class MenuMark {
+    kPlay,
+    kWorlds,
+    kNew,
+    kSettings,
+    kQuit,
+    kSave,
+    kReturn
+  };
+  void DrawMenuEntry(Rectangle box, MenuMark mark, const std::string& label,
+                     bool selected, bool enabled = true) const;
   static Rectangle PauseSummaryBounds();
   static Rectangle ProgressSummaryBounds();
   static Rectangle ProgressCloseButton();
@@ -144,7 +268,7 @@ class Renderer {
   static constexpr float kMenuListTop = 102;
   static constexpr float kMenuFooterHeight = 155;
   static float TextSize(float size);
-  void DrawUi(const World& world, Save& save, Ui& ui, const Camera2D& camera);
+  void DrawUi(World& world, Save& save, Ui& ui, const Camera2D& camera);
   bool AudioReady() const {
     return audio_.Ready();
   }
@@ -152,8 +276,38 @@ class Renderer {
                    bool paused = false, const World* world = nullptr) {
     audio_.Update(save, game, paused, world);
   }
-  void DrawMapJournal(Save& save, Ui& ui);
-  void DrawNationPanel(Save& save, Ui& ui);
+  void DrawMapJournal(const World& world, Save& save, Ui& ui);
+  void DrawNationPanel(World& world, Save& save, Ui& ui);
+  void DrawCouncil(Save& save, Ui& ui, const std::vector<int>& cities);
+  void DrawStrategyHud(World& world, Save& save, Ui& ui,
+                       const Camera2D& camera);
+  struct ShortcutAnchors {
+    enum Destination {
+      kState,
+      kResidents,
+      kResources,
+      kProduction,
+      kProjects,
+      kHall,
+      kGrowth,
+      kHistory,
+      kKnowledge,
+      kAtlas,
+      kRealm,
+      kFleet,
+      kGoals,
+      kOrders,
+      kWork,
+      kTalk,
+      kCount
+    };
+    std::array<Rectangle, kCount> boxes{};
+  };
+  void DrawShortcuts(Save& save, Ui& ui, const ShortcutAnchors& layout);
+  void DrawStrategyOverlay(const World& world, const Save& save, const Ui& ui,
+                           const Camera2D& camera) const;
+  void UpdateStrategy(World& world, Save& save, Gameplay& game, Ui& ui,
+                      Camera2D& camera, float dt);
   void DrawDiscovery(const World& world, const Save& save, const Ui& ui);
   void DrawSavedMap(const Save& save, Rectangle box, int layer = -1);
   void SummaryInput(SummaryView& view, Rectangle box,
@@ -169,10 +323,14 @@ class Renderer {
   float Measure(const std::string& s, float size) const;
 
  private:
+  int biome_sprite_start_{};
+  GroundMesh ground_;
   Texture2D atlas_{};
   Texture2D icons_{};
   std::unordered_map<std::string, int> icon_ids_;
   void Icon(const std::string& id, Rectangle box, Color tint = WHITE) const;
+  void LedgerText(const std::string& text, Rectangle box, float size,
+                  Color color, bool centered = true) const;
   struct SizedFont {
     int size;
     Font font;
@@ -189,6 +347,7 @@ class Renderer {
     bool flip{};
     int worker{-1};
     int freight{-1};
+    const Building* building{};
   };
   std::vector<Item> items_;
   struct GroundDetail {
@@ -196,13 +355,15 @@ class Renderer {
     uint64_t id;
     Terrain terrain;
     bool path;
+    Biome biome;
+    Color tint;
   };
   std::vector<GroundDetail> ground_details_;
   void Sprite(int index, Vec position, Color tint = WHITE,
               bool flip = false) const;
   bool Visible(Vec position, const Camera2D& c, float margin = 180) const;
-  void Vehicle(const Save& save, const Gameplay& game, Vec position,
-               double time) const;
+  void Vehicle(const Save& save, int type, Vec facing, bool moving,
+               Vec position, double time) const;
   struct MapCache {
     Texture2D texture{};
     int pixels{256};

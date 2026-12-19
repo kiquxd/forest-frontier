@@ -6,6 +6,7 @@
 
 #include "controls.hpp"
 #include "json.hpp"
+#include "obsolete_save.hpp"
 #include "progress.hpp"
 #include "save_slots.hpp"
 namespace {
@@ -172,11 +173,7 @@ int main() {
       std::ofstream out(old);
       out << legacy;
     }
-    auto migrated = frontier::LoadSave(old);
-    frontier::WriteSave(old, migrated);
-    Check(std::filesystem::exists(old.string() + ".v5.bak") &&
-              frontier::LoadSave(old).skills.contains("gathering"),
-          "v5 migration preserves backup and skills");
+    frontier::testing::ExpectObsoleteSaveRejected(old);
     for (int i = 0; i < 520; ++i) {
       frontier::RecordHistory(save, "test", std::to_string(i), save.home_city);
     }

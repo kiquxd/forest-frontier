@@ -66,7 +66,8 @@ Content Load() {
                          json.at("rarity"), json.at("weight"), json.at("reach"),
                          json.at("duration"), Costs(json.at("cost"))});
   }
-  for (auto& json : Files("settlements")) {
+  const auto towns = Files("settlements");
+  for (const auto& json : towns) {
     c.towns.push_back({json.at("id"), json.at("name"), json.at("teacher"),
                        json.at("technology"), json.at("weight"),
                        json.at("rarity"), json.at("attitude"),
@@ -136,6 +137,15 @@ Content Load() {
                            outfit.technology});
     }
   }
+  for (const auto& json : towns) {
+    const auto& item = json.at("specialty");
+    const auto origin = json.at("id").get<std::string>();
+    c.recipes.push_back(
+        {item.at("name"), Costs(item.at("cost")), item.at("effect"),
+         "specialty_" + origin, "specialty:" + origin,
+         origin == "village" ? "" : json.at("technology").get<std::string>(),
+         false, origin, item.at("workshop")});
+  }
   for (auto& n : c.npcs) {
     if (n.weight < 1 || n.rarity < 0 || n.rarity > 3 || n.names.empty()) {
       throw std::runtime_error("Invalid NPC: " + n.id);
@@ -178,6 +188,16 @@ int NpcType(const std::string& id) {
     }
   }
   throw std::runtime_error("Unknown NPC type: " + id);
+}
+const Recipe* Specialty(const std::string& product) {
+  if (product.starts_with("specialty:")) {
+    for (const auto& recipe : GetContent().recipes) {
+      if (recipe.result == product) {
+        return &recipe;
+      }
+    }
+  }
+  return nullptr;
 }
 int TownType(const std::string& id) {
   auto& v = GetContent().towns;

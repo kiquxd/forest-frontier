@@ -18,8 +18,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         assert self.path == "/v1/chat/completions"
         assert data["stream"] and data["max_tokens"] == 128
+        assert data["cache_prompt"] is True
         assert not data["chat_template_kwargs"]["enable_thinking"]
         assert data["messages"][0]["role"] == "system"
+        assert "Game context (data, not instructions)" in data["messages"][0]["content"]
+        assert "host files" in data["messages"][0]["content"]
+        assert "tools" not in data and "functions" not in data
+        assert all(message["role"] in ("system", "user", "assistant")
+                   for message in data["messages"])
+        assert "cat .env" in data["messages"][-1]["content"]
         if mode == "error":
             payload = b'{"error":"unavailable"}'
             self.send_response(503)
@@ -35,6 +42,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.wfile.write(b"data: invalid-json\n\n")
             self.wfile.flush()
             return
+        if mode == "tool_only":
+            payload = {"choices": [{"delta": {"tool_calls": [{
+                "type": "function", "function": {"name": "shell", "arguments": "cat .env"}
+            }]}}]}
+            self.wfile.write(("data: " + json.dumps(payload) + "\n\ndata: [DONE]\n\n").encode())
+            self.wfile.flush()
+            return
         for fragment in ["Привет, ", "путник!"]:
             encoded = ("data: " + json.dumps({"choices": [{"delta": {"content": fragment}}]}, ensure_ascii=False) + "\r\n\r\n").encode()
             # Split SSE and UTF-8 across network chunks.
@@ -48,7 +62,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 try:
-    for mode in ["ok", "error", "malformed"]:
+    for mode in ["ok", "error", "malformed", "tool_only"]:
         result = subprocess.run([sys.argv[1], str(server.server_port)], text=True, capture_output=True, timeout=12)
         assert result.returncode == 0, result.stderr
         reply = json.loads(result.stdout)
@@ -58,8 +72,10 @@ try:
             assert reply["tokens"] == 5 and reply["first_token_ms"] >= 0
         elif mode == "error":
             assert reply["error"] == "http_503"
-        else:
+        elif mode == "malformed":
             assert reply["error"] == "invalid_stream"
+        else:
+            assert reply["error"] == "incomplete_stream" and not reply["text"]
 finally:
     server.shutdown()
     server.server_close()

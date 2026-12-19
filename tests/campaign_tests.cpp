@@ -11,6 +11,7 @@
 
 #include "gameplay.hpp"
 #include "json.hpp"
+#include "obsolete_save.hpp"
 #include "settlement_system.hpp"
 
 namespace {
@@ -216,15 +217,8 @@ int main() {
       std::ofstream out(legacy_path);
       out << json;
     }
-    auto migrated = frontier::LoadSave(legacy_path);
-    frontier::InitializeCampaign(migrated, true);
-    frontier::WriteSave(legacy_path, migrated);
-    Check(std::filesystem::exists(legacy_path.string() + ".v3.bak") &&
-              migrated.inventory.boat &&
-              migrated.skills.size() == frontier::Skills().size(),
-          "Old slot backed up without relocking equipment");
+    frontier::testing::ExpectObsoleteSaveRejected(legacy_path);
     std::filesystem::remove(legacy_path);
-    std::filesystem::remove(legacy_path.string() + ".v3.bak");
     // Reception policy changes an actual visitor's position, rather than only
     // text.
     frontier::World world(save.seed);

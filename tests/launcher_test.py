@@ -37,6 +37,7 @@ with tempfile.TemporaryDirectory(prefix='frontier launcher ') as directory:
     server.write_text('''#!/usr/bin/env python3
 import http.server, json, os, pathlib, signal, sys, time
 pathlib.Path(os.environ['SERVER_PID']).write_text(str(os.getpid()))
+pathlib.Path(os.environ['SERVER_PID'] + '.args').write_text(json.dumps(sys.argv))
 def stop(*args):
     pathlib.Path(os.environ['SERVER_STOPPED']).touch()
     sys.exit(0)
@@ -71,17 +72,33 @@ sys.exit(int(os.environ.get('GAME_EXIT', '0')))
                     SERVER_STOPPED=str(temp / (name + '.stopped')),
                     GAME_RECORD=str(temp / (name + '.game')), **extra)
 
-    def run(env, *args):
-        return subprocess.run([str(LAUNCHER), '--model', str(model), *args],
+    def run(env, *args, model_path=model):
+        return subprocess.run([str(LAUNCHER), '--model', str(model_path), *args],
                               cwd=temp, env=env, capture_output=True, text=True, timeout=20)
 
-    env = environment('normal', GAME_EXIT='7')
+    env = environment('normal', GAME_EXIT='7', LLM_GPU_LAYERS='0')
     result = run(env, '--', '--save', 'a world.json')
     assert result.returncode == 7, result.stderr
     record = json.loads(Path(env['GAME_RECORD']).read_text())
     assert record['args'] == ['--llm-port', env['LLM_PORT'], '--save', 'a world.json']
     assert record['cwd'] == str(ROOT)
     assert Path(env['SERVER_STOPPED']).exists(), 'Owned model leaked after game exit'
+    args = json.loads(Path(env['SERVER_PID'] + '.args').read_text())
+    assert args[args.index('-ngl') + 1] == '0' and '--swa-full' not in args
+
+    gemma = temp / 'gemma-3-4b-it-Q4_K_M.gguf'
+    gemma.touch()
+    env = environment('gemma', LLM_GPU_LAYERS='12')
+    result = run(env, model_path=gemma)
+    assert result.returncode == 0, result.stderr
+    args = json.loads(Path(env['SERVER_PID'] + '.args').read_text())
+    assert args[args.index('-ngl') + 1] == '12' and '--swa-full' in args
+    assert args[args.index('-ub') + 1] == '64'
+
+    env = environment('invalid', LLM_GPU_LAYERS='-1')
+    result = run(env)
+    assert result.returncode and 'LLM_GPU_LAYERS' in result.stderr
+    assert not Path(env['SERVER_PID']).exists()
 
     # Game-only sessions work without any model files or server executable.
     env = environment('game-only', GAME_EXIT='4')
