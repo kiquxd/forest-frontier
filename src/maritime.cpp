@@ -119,7 +119,7 @@ int Draft(int model) {
 }
 namespace {
 // Berths are append-only in save order. Even a wreck leaves its slot in
-// place. Incoming routes always terminate at the original public quay.
+// place. The first pier remains the town's public freight office.
 template <typename State>
 auto FindPort(State& s, int city, int berth) -> decltype(s.ports.data()) {
   if (berth < 0 || berth >= kMaxBerths) {
@@ -530,6 +530,177 @@ void TurnSurveyHome(Save& s, Port& p, const std::string& reason) {
   --p.leg;
   RecordHistory(s, "exploration", reason, p.city, p.captain);
 }
+bool AtPier(const Save& s, const Port& pier, Vec point) {
+  if (Length(point - pier.dock) <= 1) {
+    return true;
+  }
+  for (Vec slot : GuestBerths(s, pier)) {
+    if (Length(point - slot) <= 1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool BerthBusy(const Save& s, const Port& arriving, Vec slot) {
+  for (const auto& other : s.ports) {
+    if (&other == &arriving || !other.hull) {
+      continue;
+    }
+    if (Length(other.position - slot) < 52) {
+      return true;
+    }
+    if (other.phase != "outbound" || other.course.empty()) {
+      continue;
+    }
+    // A wide channel may need several legs to reach the allotted berth.
+    const int pickup =
+        other.freight.rounds ? other.freight.pickup : other.contract.pickup;
+    if (Length(other.course.back() - slot) < 1 ||
+        (pickup > 0 && other.leg <= pickup &&
+         Length(other.course.at(pickup) - slot) < 1)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Reserve on approach, not at departure. The actual stop is part of the
+// saved course, including the intermediate stop on a hired freight route.
+bool ApproachHarbor(const Save& s, Port& p) {
+  int& pickup = p.freight.rounds ? p.freight.pickup : p.contract.pickup;
+  const bool collecting = p.leg == pickup;
+  const int city = collecting ? (p.freight.rounds ? p.freight.terms.source
+                                                  : p.contract.client)
+                              : p.destination;
+  const auto* public_pier = Harbor(s, city, collecting ? p.contract.berth : 0);
+  if (!public_pier || Length(p.course[p.leg] - public_pier->dock) > 1) {
+    return true;
+  }
+  for (const auto& pier : s.ports) {
+    if (pier.city != city || pier.construction ||
+        ((collecting || p.works.to_store) && &pier != public_pier)) {
+      continue;
+    }
+    for (Vec slot : GuestBerths(s, pier)) {
+      if (BerthBusy(s, p, slot)) {
+        continue;
+      }
+      auto approach = Course(s, p.course[p.leg - 1], slot, p.model);
+      if (approach.size() < 2 || p.course.size() + approach.size() - 2 > 3002 ||
+          !ClearLeg(s, p.position, approach[1], Vessel(p.model).width / 2,
+                    Draft(p.model))) {
+        continue;
+      }
+      if (collecting) {
+        auto onward = Course(s, slot, p.course[p.leg + 1], p.model);
+        if (onward.size() < 2 ||
+            p.course.size() + approach.size() + onward.size() - 5 > 3002) {
+          continue;
+        }
+        pickup += int(approach.size()) - 2;
+        approach.insert(approach.end(), onward.begin() + 1, onward.end() - 1);
+      }
+      p.course.erase(p.course.begin() + p.leg);
+      p.course.insert(p.course.begin() + p.leg, approach.begin() + 1,
+                      approach.end());
+      return true;
+    }
+  }
+  return false;
+}
+
+// Keep short steps even for a whole-turn simulation. Test the swept beam
+// against nearby hulls; prefer starboard when both headings are clear.
+bool Steer(const Save& s, Vec& position, Vec goal, int model, float& budget) {
+  const auto radius = Vessel(model).width / 2;
+  const int draft = Draft(model);
+  while (budget > 0) {
+    const float distance = Length(goal - position);
+    if (distance == 0) {
+      return true;
+    }
+    const float step = std::min({8.f, distance, budget});
+    const Vec forward = Normalized(goal - position);
+    Vec side{-forward.y, forward.x};
+    struct Contact {
+      Vec offset;
+      float clearance;
+    };
+    std::vector<Contact> nearby;
+    auto consider = [&](const Vec& point, int type) {
+      if (&point == &position || Length(point - position) > 140) {
+        return;
+      }
+      nearby.push_back({point - position, radius + Vessel(type).width / 2 + 3});
+    };
+    for (const auto& other : s.ports) {
+      if (other.hull && other.model && other.phase != "distress") {
+        consider(other.position, other.model);
+      }
+    }
+    for (const auto& coast : s.coasts) {
+      const auto& fleet = coast.fleet;
+      for (const CoastalShip* ship :
+           {static_cast<const CoastalShip*>(&fleet), &fleet.second}) {
+        if (ship->destination >= 0 && !ship->lost) {
+          consider(ship->position, 1);
+        }
+      }
+    }
+    // Pass on the clear side rather than oscillating across the bow of
+    // a crossing ship. Head-on ships both prefer their own starboard.
+    float nearest = 100;
+    for (const auto& [offset, clearance] : nearby) {
+      const auto along = offset.x * forward.x + offset.y * forward.y;
+      const auto lateral = offset.y * forward.x - offset.x * forward.y;
+      if (along > 0 && along < nearest && std::abs(lateral) < clearance) {
+        nearest = along;
+        side = Vec{-forward.y, forward.x} * (lateral > 1 ? -1.f : 1.f);
+      }
+    }
+    bool moved = false;
+    // On the last few metres yield instead of swinging broadside twice
+    // around a vessel that is already clearing the waypoint.
+    const int headings = distance < 60 ? 8 : 10;
+    for (int i = 0; i <= headings; ++i) {
+      const float angle = (i % 2 ? 1 : -1) * ((i + 1) / 2) * .26179939f;
+      const Vec heading = forward * std::cos(angle) + side * std::sin(angle);
+      const Vec next =
+          !i && step == distance ? goal : position + heading * step;
+      bool blocked = false;
+      for (const auto& [offset, clearance] : nearby) {
+        const float along = offset.x * heading.x + offset.y * heading.y;
+        if (along <= 0) {
+          continue;
+        }
+        const float look = std::min({along, distance, 48.f});
+        if (Length(offset - heading * look) < clearance) {
+          blocked = true;
+          break;
+        }
+      }
+      if (blocked ||
+          (i && (distance < step + 1 || Length(goal - next) >= distance ||
+                 !ClearLeg(s, position, next, radius, draft) ||
+                 !ClearLeg(s, next, goal, radius, draft)))) {
+        continue;
+      }
+      position = next;
+      budget -= step;
+      if (!i && step == distance) {
+        return true;
+      }
+      moved = true;
+      break;
+    }
+    if (!moved) {
+      break;
+    }
+  }
+  return false;
+}
+
 void Sail(Save& s, Port& p) {
   if (p.sail_turn == s.turn && p.stopped) {
     return;
@@ -664,6 +835,13 @@ void Sail(Save& s, Port& p) {
       float(kStrategyTurnSteps + 1 - s.turn_steps) / kStrategyTurnSteps;
   float remaining = p.allowance * progress - p.sailed;
   while (remaining > 0) {
+    if (outbound && p.destination >= 0 && p.leg > 0 &&
+        (p.leg + 1 == int(p.course.size()) || p.leg == p.contract.pickup ||
+         p.leg == p.freight.pickup) &&
+        !ApproachHarbor(s, p)) {
+      p.sailed = p.allowance * progress;
+      return;
+    }
     const auto waypoint = p.course.at(p.leg);
     // Both chart edges represent the same meridian. Switch coordinates
     // only at the exact boundary, in either direction (including recall).
@@ -676,10 +854,9 @@ void Sail(Save& s, Port& p) {
     if (!ClearLeg(s, p.position, waypoint, model.width / 2, Draft(p.model))) {
       return;
     }
-    const float distance = Length(waypoint - p.position);
     const auto before = p.position;
-    const bool reached = MoveToward(p.position, waypoint, remaining);
-    p.sailed += std::min(distance, remaining);
+    const bool reached = Steer(s, p.position, waypoint, p.model, remaining);
+    p.sailed = p.allowance * progress - (reached ? remaining : 0);
     if (Length(p.position - before) > 0) {
       ReleaseAdvance(s, p);
     }
@@ -818,7 +995,6 @@ void Sail(Save& s, Port& p) {
       p.stopped = true;
       break;
     }
-    remaining -= distance;
     p.leg += outbound ? 1 : -1;
     if (remaining <= 0) {
       return;
@@ -1061,7 +1237,18 @@ bool RepeatFreight(Save& s, Port& p) {
   if (job.rounds <= 1) {
     return false;
   }
-  int fish = 2 + int(p.course.size()) / 3;
+  // Drop the previous round's guest reservations before sailing again.
+  const auto source = Harbor(s, job.terms.source)->dock;
+  auto route = Course(s, p.dock, source, p.model);
+  const auto onward =
+      Course(s, source, Harbor(s, p.destination)->dock, p.model);
+  if (route.size() < 2 || onward.size() < 2 ||
+      route.size() + onward.size() > 3003) {
+    return false;
+  }
+  const int pickup = int(route.size()) - 1;
+  route.insert(route.end(), onward.begin() + 1, onward.end());
+  int fish = 2 + int(route.size()) / 3;
   // A second island crossing exposes the captain to two more storm legs.
   if (p.hull < 60 || !CanFund(s, job.terms) ||
       !CanExport(s, p.city, 4, 0, fish) ||
@@ -1073,6 +1260,8 @@ bool RepeatFreight(Save& s, Port& p) {
     return false;
   }
   --job.rounds;
+  job.pickup = pickup;
+  p.course = std::move(route);
   FundFreight(s, p);
   s.stocks[p.city][4] -= fish;
   p.rations = fish;
@@ -1119,11 +1308,16 @@ bool RepeatLine(Save& s, Port& p) {
       (p.sailor >= 0 && !Attending(s, *GetCitizen(s, p.sailor)))) {
     return false;
   }
-  const int fish = 2 + int(p.course.size()) / 3;
+  auto route = Course(s, p.dock, destination->dock, p.model);
+  if (route.size() < 2 || route.size() > 3002) {
+    return false;
+  }
+  const int fish = 2 + int(route.size()) / 3;
   if (!CanExport(s, p.city, p.line.good, p.line.amount, fish)) {
     return false;
   }
   --p.line.trips;
+  p.course = std::move(route);
   p.good = p.line.good;
   p.cargo = p.line.amount;
   p.rations = fish;
@@ -1716,6 +1910,30 @@ int BerthCount(const Save& s, int city) {
   return std::count_if(s.ports.begin(), s.ports.end(),
                        [city](const Port& p) { return p.city == city; });
 }
+bool NavigateTraffic(const Save& s, CoastalShip& ship, Vec goal,
+                     float& budget) {
+  return Steer(s, ship.position, goal, 1, budget);
+}
+
+std::vector<Vec> GuestBerths(const Save& s, const Port& pier) {
+  std::vector<Vec> slots;
+  const Vec out = Normalized(pier.dock - FreightDepot(pier.city));
+  const Vec side{-out.y, out.x};
+  // Append in a fixed order: an upgrade cannot move a moored ship.
+  for (float angle : {0.f, .78539816f, -.78539816f, 1.57079633f, -1.57079633f,
+                      2.35619449f, -2.35619449f, 3.14159265f}) {
+    const Vec point =
+        pier.dock + (out * std::cos(angle) + side * std::sin(angle)) * 104;
+    if (Wet(s, point, 22)) {
+      slots.push_back(point);
+      if (int(slots.size()) >= 1 + pier.works.level) {
+        break;
+      }
+    }
+  }
+  return slots;
+}
+
 const Port* Harbor(const Save& s, int city, int berth) {
   return FindPort(s, city, berth);
 }
@@ -3145,7 +3363,7 @@ void ValidatePorts(const Save& s) {
           freight.rounds > 5 || !valid_terms(t) || p.destination != t.buyer ||
           p.city == t.source || freight.pickup < 1 ||
           freight.pickup >= int(p.course.size()) - 1 ||
-          Length(p.course[freight.pickup] - Harbor(s, t.source)->dock) > 1 ||
+          !AtPier(s, *Harbor(s, t.source), p.course[freight.pickup]) ||
           (freight.returning && !t.back.quantity) ||
           (p.phase != "collect" && p.phase != "handoff" &&
            p.phase != "loading" && p.phase != "outbound" &&
@@ -3237,7 +3455,7 @@ void ValidatePorts(const Save& s) {
           (!returning &&
            (!job.pickup || p.phase == "unloading" ||
             (p.phase == "outbound" && p.leg > job.pickup)) != bool(p.cargo)) ||
-          (job.pickup && Length(p.course[job.pickup] - source->dock) > 1)) {
+          (job.pickup && !AtPier(s, *source, p.course[job.pickup]))) {
         throw std::runtime_error("Invalid sea contract");
       }
       if (job.pickup && (job.escrow || p.cargo)) {
@@ -3339,9 +3557,15 @@ void ValidatePorts(const Save& s) {
     }
     if (underway) {
       const auto* destination = Harbor(s, p.destination);
+      const bool guest =
+          destination &&
+          std::any_of(s.ports.begin(), s.ports.end(), [&](const Port& pier) {
+            return pier.city == p.destination &&
+                   AtPier(s, pier, p.course.back());
+          });
       if ((!destination && p.destination >= 0) ||
           Length(p.course.front() - p.dock) > 1 ||
-          (p.destination != -6 &&
+          (!guest && p.destination != -6 &&
            Length(p.course.back() -
                   (destination ? destination->dock
                                : SurveyPoint(s, -p.destination))) > 1)) {

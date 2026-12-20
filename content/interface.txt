@@ -150,6 +150,7 @@ Shipwright|Корабел|Charpentier de marine|Carpintero naval|Maestro d’asc
 Captain|Капитан|Capitaine|Capitán|Capitano|Capitão
 Sailor|Матрос|Matelot|Marinero|Marinaio|Marinheiro
 Dockworker|Докер|Docker|Estibador|Portuale|Estivador
+Guest berths|Гостевые места|Places visiteurs|Amarres de visita|Ormeggi ospiti|Vagas de visita
 Move cargo between depot and pier.|Перевозит грузы между городом и причалом.|Transporte les marchandises entre le dépôt et le quai.|Transporta mercancías entre el depósito y el muelle.|Trasporta merci tra il deposito e il molo.|Transporta mercadorias entre o depósito e o cais.
 Port works|Обустройство порта|Aménagement du port|Obras del puerto|Opere portuali|Obras portuárias
 Hire carrier|Нанять перевозчика|Affréter|Contratar transporte|Noleggia nave|Contratar transporte

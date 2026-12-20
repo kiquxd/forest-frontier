@@ -173,6 +173,67 @@ bool Plan(const World& world, const Save& save, Citizen& c, Vec destination,
   c.order.route = std::move(route);
   return true;
 }
+// Reserve standing room, not a lane. A passer-by never blocks movement.
+bool Taken(const Save& save, int npc, Vec point) {
+  for (const auto& other : save.citizens) {
+    if (other.npc == npc || other.state != "active" || other.underwater) {
+      continue;
+    }
+    Vec end = other.position;
+    if (other.order.kind == "route" && other.order.phase == "travel" &&
+        !other.order.waypoints.empty()) {
+      end = other.order.waypoints.back();
+    } else if (!other.order.route.empty()) {
+      end = other.order.destination;
+    }
+    if (Length(end - point) < 30) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void SpreadArrival(const World& world, const Save& save, Citizen& c) {
+  auto& order = c.order;
+  const Vec target = order.waypoints.back();
+  if (!save.strategy_mode || !Taken(save, c.npc, target) ||
+      !std::any_of(
+          save.citizens.begin(), save.citizens.end(),
+          [&](const Citizen& other) {
+            return other.npc != c.npc && other.state == "active" &&
+                   !other.underwater &&
+                   ((other.order.phase == "travel" &&
+                     !other.order.waypoints.empty() &&
+                     Length(other.order.waypoints.back() - target) < 30) ||
+                    (other.order.kind == "idle" &&
+                     Length(other.position - target) < 8 &&
+                     Length(other.order.site - target) < 1));
+          })) {
+    return;
+  }
+  // Only adjust the last walking stop. Keep the requested point reachable
+  // on foot, on the same side of any wall, and within workshop attendance.
+  const auto approach = c.position - target;
+  const float angle = std::atan2(approach.y, approach.x);
+  for (int i = 0; i < 12; ++i) {
+    const float a = angle + (i % 2 ? 1 : -1) * ((i + 1) / 2) * .52359878f;
+    const Vec point = target + Vec{std::cos(a), std::sin(a)} * 36;
+    if (!world.ActiveAt(point) || Taken(save, c.npc, point) ||
+        !world.WalkableSegment(target, point, save) ||
+        std::any_of(save.facilities.begin(), save.facilities.end(),
+                    [&](const auto& site) {
+                      return site.city == c.city &&
+                             Length(site.position - target) <= 90 &&
+                             Length(site.position - point) > 104;
+                    })) {
+      continue;
+    }
+    if (PlanWalk(world, save, c, point)) {
+      order.waypoints.back() = point;
+      return;
+    }
+  }
+}
 bool Approach(const World& world, const Save& save, Citizen& c, Vec target,
               bool retry = false) {
   static const std::array<Vec, 8> kOffsets = {
@@ -189,9 +250,15 @@ bool Approach(const World& world, const Save& save, Citizen& c, Vec target,
       }
     }
   }
-  for (size_t i = 0; i < kOffsets.size(); ++i) {
+  const bool depot =
+      save.strategy_mode && Length(target - WarehousePosition(c.city)) < 1;
+  // Prefer an unused side of the depot, but never block a delivery for it.
+  for (size_t i = 0; i < kOffsets.size() * (depot ? 2 : 1); ++i) {
     const auto offset = kOffsets[(first + i) % kOffsets.size()];
     Vec point = target + offset;
+    if (depot && Taken(save, c.npc, point) != (i >= kOffsets.size())) {
+      continue;
+    }
     if ((FreeMovement(save, c) || InTown(save, c.city, point)) &&
         Land(save, point) &&
         (c.order.kind == "attack" || Safe(world, save, point)) &&
@@ -272,9 +339,11 @@ void Sail(World& world, Save& save, Citizen& c, float dt) {
 }
 bool Walk(World& world, const Save& save, Citizen& c, float dt,
           const Vec* work_site = nullptr) {
-  const bool intermediate = c.order.kind == "route" &&
-                            c.order.waypoint + 1 < c.order.waypoints.size();
-  if (Length(c.position - c.order.destination) < (intermediate ? .1f : 8.f)) {
+  const bool precise = c.order.kind == "route" &&
+                       (c.order.waypoint + 1 < c.order.waypoints.size() ||
+                        (c.order.phase == "travel" &&
+                         Length(c.order.destination - c.order.site) > 1));
+  if (Length(c.position - c.order.destination) < (precise ? .1f : 8.f)) {
     c.order.route.clear();
     return true;
   }
@@ -805,8 +874,9 @@ Action OrderResidentRoute(const World& world, Save& save, int npc,
   resident->order = {};
   resident->order.kind = "route";
   resident->order.phase = "travel";
-  resident->order.waypoints = waypoints;
-  resident->order.destination = waypoints.front();
+  resident->order.waypoints = std::move(candidate.order.waypoints);
+  resident->order.site = waypoints.back();
+  resident->order.destination = resident->order.waypoints.front();
   resident->order.status = npc == save.controlled_npc && !save.strategy_mode
                                ? "Switch resident to start this route"
                                : "Following planned route";
@@ -968,6 +1038,13 @@ void TickResidentOrder(World& world, Save& save, Citizen& c, float dt) {
     }
     order.destination = target;
     order.status = patrol ? "Patrolling" : "Following planned route";
+    // Let walkers swap places. Only look for standing room on the final
+    // approach, after passers-by have had a chance to move on. Keep site
+    // as the original point so a crowded stop cannot drift on later ticks.
+    if (!patrol && order.waypoint + 1 == order.waypoints.size() &&
+        Length(target - order.site) < .1f && Length(target - c.position) < 48) {
+      SpreadArrival(world, save, c);
+    }
     if (Walk(world, save, c, dt)) {
       ++order.waypoint;
       order.route.clear();
@@ -975,7 +1052,9 @@ void TickResidentOrder(World& world, Save& save, Citizen& c, float dt) {
         order.waypoint %= order.waypoints.size();
         order.destination = order.waypoints[order.waypoint];
       } else if (order.waypoint == order.waypoints.size()) {
+        const Vec stop = order.site;
         order = {};
+        order.site = stop;
       } else {
         order.destination = order.waypoints[order.waypoint];
       }

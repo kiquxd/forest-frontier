@@ -532,6 +532,8 @@ void PortImprovements(frontier::Save s, int other, int receiver, bool stress) {
   };
   for (int level = 0; level < 4; ++level) {
     const auto plan = frontier::NextPierPlan(s.ports.front());
+    const auto slots = frontier::GuestBerths(s, s.ports.front());
+    Check(int(slots.size()) == level + 1, "Missing guest berth");
     if (level == 2) {
       const auto before = s.stocks;
       Check(!frontier::UpgradePier(s, home, 0).ok && before == s.stocks,
@@ -549,12 +551,21 @@ void PortImprovements(frontier::Save s, int other, int receiver, bool stress) {
     frontier::AdvancePorts(s);
     Check(s.ports.front().construction == plan.turns,
           "Planning advanced upgrade");
+    Check(frontier::GuestBerths(s, s.ports.front()).size() == slots.size(),
+          "Guest berth opened before construction finished");
     tick();
     reload();
     for (int i = 1; i < plan.turns; ++i) {
       tick();
     }
     const auto& p = s.ports.front();
+    const auto expanded = frontier::GuestBerths(s, p);
+    Check(expanded.size() == slots.size() + 1 &&
+              std::equal(slots.begin(), slots.end(), expanded.begin(),
+                         [](auto a, auto b) {
+                           return frontier::Length(a - b) < .01f;
+                         }),
+          "Expansion moved an existing berth");
     Check(p.works.level == level + 1 && p.hull == 61 && p.ship_id == original &&
               p.voyages == 7 && s.stocks[home][0] == before[0] - plan.wood &&
               s.stocks[home][1] == before[1] - plan.stone &&
@@ -977,6 +988,44 @@ void ParallelShipping(frontier::Save s, int other, int second, bool stress) {
        std::to_string(
            std::chrono::steady_clock::now().time_since_epoch().count()) +
        ".json");
+  // Start both loaded ships on their last approach. At the first sailing
+  // step only one may reserve the original slot, even before either docks.
+  for (int level : {0, 1}) {
+    auto traffic = s;
+    for (auto& ship : traffic.ports) {
+      if (ship.city == other) {
+        ship.works.level = level;
+      } else if (ship.phase == "loading") {
+        ship.phase = "outbound";
+        ship.leg = int(ship.course.size()) - 1;
+        ship.position = ship.consignment = ship.course[ship.leg - 1];
+      }
+    }
+    traffic.turn_steps = frontier::kStrategyTurnSteps;
+    frontier::AdvanceSailing(traffic);
+    auto reservations = [&](const frontier::Save& state) {
+      const auto* pier = frontier::Harbor(state, other);
+      int count = 0;
+      for (auto slot : frontier::GuestBerths(state, *pier)) {
+        int used = 0;
+        for (const auto& ship : state.ports) {
+          if (ship.destination == other && !ship.course.empty() &&
+              frontier::Length(ship.course.back() - slot) < 1) {
+            ++used;
+          }
+        }
+        Check(used <= 1, "Guest berth double booked");
+        count += used;
+      }
+      return count;
+    };
+    Check(reservations(traffic) == level + 1,
+          "Wrong number of inbound ships admitted");
+    frontier::WriteSave(path, traffic);
+    Check(reservations(frontier::LoadSave(path)) == level + 1,
+          "Lost approach on reload");
+    std::filesystem::remove(path);
+  }
   frontier::WriteSave(path, s);
   s = frontier::LoadSave(path);
   std::filesystem::remove(path);

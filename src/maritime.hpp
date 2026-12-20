@@ -1,10 +1,17 @@
 #ifndef FOREST_FRONTIER_SRC_MARITIME_HPP_
 #define FOREST_FRONTIER_SRC_MARITIME_HPP_
 
+#include <vector>
+
 #include "gameplay.hpp"
 #include "world.hpp"
 
 namespace frontier {
+// Advance toward one immutable course point, spending the available distance
+// on travel, passing or waiting. Return true only on physical arrival.
+bool NavigateTraffic(const Save& save, CoastalShip& ship, Vec goal,
+                     float& budget);
+std::vector<Vec> GuestBerths(const Save& save, const Port& pier);
 std::string SurveySpecialty(int model);
 const Port* RescueTarget(const Save& save);
 struct CarrierOffer {

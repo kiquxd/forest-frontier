@@ -1,3 +1,7 @@
+# 2026-12-20 — Traffic and port expansion
+
+Strategy pedestrians fade on overlap and seek nearby standing room at shared stops. Commissioned ships and northern fleets steer around nearby hulls. Guest berths are shown at the pier and counted in Port works. Incoming ships use their persisted course for reservations, including intermediate freight pickups.
+
 # 2026-12-20 — Documentation
 
 Moved the long reference to `MANUAL.md`. README retains the seven screenshots and quick start. The 30 images linked by both documents live in `screens/`. `artifacts/` and `fix_issues.md` are local only; earlier experiment paths below are historical.

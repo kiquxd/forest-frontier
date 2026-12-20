@@ -1564,7 +1564,7 @@ void World::Tick(float dt, const Save& save, double time) {
     }
   }
   // Local disc contacts affect positions, not schedules or destinations.
-  for (size_t i = 0; i < npcs.size(); i++) {
+  for (size_t i = 0; !save.strategy_mode && i < npcs.size(); i++) {
     if (npcs[i].ruler || (save.nation && npcs[i].id == save.controlled_npc) ||
         !ResidentActive(save, npcs[i].id) || !ActiveAt(npcs[i].pos) ||
         Length(npcs[i].pos - save.player) > 1800) {
@@ -1834,7 +1834,8 @@ void World::ResolvePlayerContacts(Save& save) {
     return;
   }
   for (auto& npc : npcs) {
-    if (npc.ruler || (save.nation && npc.id == save.controlled_npc) ||
+    if (save.strategy_mode || npc.ruler ||
+        (save.nation && npc.id == save.controlled_npc) ||
         !ResidentActive(save, npc.id)) {
       continue;
     }

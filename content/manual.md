@@ -37,7 +37,9 @@ Learn Diplomacy before negotiating. End a war with a truce (25 gold). A gift cos
 
 **World → Fleet → Port & voyages** manages the selected resident's home port. Learn Seamanship, build a local shipyard and have a shipwright report there. **Build pier** takes four turns, 20 wood and 8 stone. The depot needs a clear northern approach to the coast within 3,900 units. Inland towns can supply a coastal town by road.
 
-Use **+** beside the town name to select the next pier, then **Build pier**. A town can support up to three piers if there is enough open coast. Finish each pier before building the next. The numbers switch between them. Visiting ships and incoming freight use pier 1, so check that it is open before sending supplies.
+Use **+** beside the town name to select the next pier, then **Build pier**. A town can support up to three piers if there is enough open coast. Finish each pier before building the next. The numbers switch between them.
+
+Each pier keeps a home berth and opens one guest berth. Each completed upgrade adds another guest berth where the water permits, up to five per pier. Check **Guest berths** in **Port works**. Visiting ships and town deliveries take an open berth on approach. If all suitable places are busy, ships wait offshore. Warehouse orders still use the designated pier. Ships steer around nearby hulls, so allow time for traffic.
 
 Build a surface hull through **Production**. Select an empty pier, choose a profile with the arrows, then **Commission**. This takes one warehouse copy and two shipwright turns. Each hull returns to its own pier. To sail two ships at once, report two captains and any required sailors to the yard. They draw from the same warehouse, but each voyage reserves its own cargo, provisions and crew. The separate personal sailing controls below use issued equipment.
 

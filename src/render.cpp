@@ -1926,6 +1926,15 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
       if (Visible(Project(port.dock), camera, 560)) {
         const auto axis = Normalized(FreightDepot(port.city) - port.dock);
         const Vec side{axis.y * 15, -axis.x * 15};
+        for (Vec stop : GuestBerths(save, port)) {
+          const Vec direction = Normalized(stop - port.dock);
+          const auto tip = ToVector2(Project(stop - direction * 32));
+          DrawLineEx(ToVector2(Project(port.dock)), tip, 9, {86, 55, 35, 255});
+          DrawLineEx(ToVector2(Project(port.dock)), tip, 6,
+                     {175, 126, 78, 255});
+          DrawCircleV(tip, 5, {79, 54, 39, 255});
+          DrawCircleV({tip.x, tip.y - 3}, 3, {237, 196, 126, 255});
+        }
         for (int i = 0; i < 24; ++i) {
           const auto a = port.dock + axis * (i * 7.f);
           const auto left = ToVector2(Project(a - side)),
@@ -2108,8 +2117,12 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
     if (!behind_mine && selected_a != selected_b) {
       return selected_b;
     }
+    if (a.pos.y == b.pos.y) {
+      return a.worker < b.worker;
+    }
     return a.pos.y < b.pos.y;
   });
+  std::vector<Vec> drawn_people;
   for (auto& item : items_) {
     if (item.summit >= 0) {
       DrawSummit(item.pos, save.seed + item.summit,
@@ -2192,8 +2205,20 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
     }
     if (item.worker >= 0) {
       DrawEllipse(item.pos.x, item.pos.y, 13, 5, {19, 36, 22, 100});
-      DrawResident(save, item.worker, item.pos, item.sprite, item.flip,
-                   item.tint, save.strategy_mode ? 53 : 68);
+      Color tint = item.tint;
+      if (save.strategy_mode) {
+        float opacity = 1;
+        for (const auto previous : drawn_people) {
+          const auto delta = item.pos - previous;
+          const float coverage = std::max(0.f, 1 - std::abs(delta.x) / 31) *
+                                 std::max(0.f, 1 - std::abs(delta.y) / 48);
+          opacity = std::min(opacity, 1 - .6f * coverage);
+        }
+        tint.a = static_cast<unsigned char>(tint.a * opacity);
+        drawn_people.push_back(item.pos);
+      }
+      DrawResident(save, item.worker, item.pos, item.sprite, item.flip, tint,
+                   save.strategy_mode ? 53 : 68);
     } else if ((item.sprite == 14 || (item.sprite >= 32 && item.sprite < 36)) &&
                save.strategy_mode) {
       auto source = sprites_[item.sprite];

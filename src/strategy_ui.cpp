@@ -2732,8 +2732,8 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
         label(jobs     ? Tr("Freight jobs") + " · " + Tr("Rating") + " " +
                              std::to_string(save.freight_rating)
               : hiring ? Tr("Hire carrier")
-              : works  ? Tr("Port works") + " · " +
-                             std::to_string(port->works.level) + "/4"
+              : works  ? Tr("Guest berths") + " · " +
+                             std::to_string(GuestBerths(save, *port).size())
                        : Tr(vessel.name),
               56, 134, 229, 19, kPaper, true);
         if (button(ui.port_open ? "Catalogue" : "Port & voyages",

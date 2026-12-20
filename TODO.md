@@ -160,7 +160,7 @@ Deferred. Local guard companies, formation destinations, rations, personal ammun
 - [ ] Allow site selection and incoming berth choice at multi-pier ports. Route port roads around obstacles and connect them to the road network. Extend single-lot storage and single-cart handling. Reconcile local personal vessels with commissioned hulls.
 - [ ] Extend fixed landings to free-roaming shore parties. Add general passenger service, custom freight courses and diversion around blocked lanes. Support strategic diving, underwater work and camp placement orders where appropriate.
 - [ ] Add town water supplies and archived chart trading. Extend captain-only raft rescues, ordinary fishing hulls and fixed seasonal pod migrations to multi-person recovery, dedicated fishing vessels and population dynamics.
-- [ ] Extend beam and draft checks with vessel traffic, inertia, steering and buoyancy while preserving local 2D collision geometry.
+- [ ] Extend local vessel avoidance to reroute around blocked channels. Add inertia and buoyancy while preserving local 2D collision geometry.
 - [ ] Investigate depth, ballast, pressure and camera presentation beyond the two current layers. Treat any change to the underlying geometry as a separate design decision.
 - [ ] Extend sonar beyond loaded contacts and straight unobstructed rays. Account for terrain availability, acoustic reach, energy and noise. Add wreck exploration and underwater encounters.
 

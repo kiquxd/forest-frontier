@@ -565,13 +565,9 @@ void SailCoastalShip(Save& s, int index, CoastalShip& f, CoastRole role) {
   f.sailed = budget;
   while (left > 0) {
     const auto point = f.course.at(f.leg);
-    const float distance = Length(point - f.position);
-    if (distance > left) {
-      f.position = f.position + Normalized(point - f.position) * left;
+    if (!NavigateTraffic(s, f, point, left)) {
       return;
     }
-    f.position = point;
-    left -= distance;
     if (!f.returning && f.leg + 1 == int(f.course.size())) {
       auto& buyer = s.coasts[f.destination];
       auto& visits = yard.visits[f.destination];

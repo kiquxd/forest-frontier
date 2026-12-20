@@ -1376,6 +1376,30 @@ void Turns(frontier::World& world, const frontier::Save& initial,
         "Command quotes validate without changing orders or inventory");
   Check(frontier::OrderResidentAt(world, save, npc, "move", {190, 90}).ok,
         "Selected resident accepts autonomous movement");
+  {
+    auto pair = save;
+    auto other = std::find_if(pair.citizens.begin(), pair.citizens.end(),
+                              [&](const auto& c) {
+                                return c.npc != npc && c.city == pair.home_city;
+                              });
+    Check(other != pair.citizens.end(), "Missing second walker");
+    other->position = {290, 90};
+    const int second = other->npc;
+    Check(frontier::OrderResidentAt(world, pair, second, "move", {190, 90}).ok,
+          "Shared walking destination refused");
+    frontier::ApproveTowns(pair, true);
+    Check(frontier::BeginStrategyTurn(pair, nullptr, ClearDay).ok,
+          "Shared walk refused");
+    frontier::Gameplay shared;
+    Finish(world, pair, shared);
+    const auto* walker = frontier::GetCitizen(pair, second);
+    Check(walker->order.kind == "idle" &&
+              frontier::GetCitizen(pair, npc)->order.kind == "idle" &&
+              frontier::Length(pair.player - walker->position) >= 20 &&
+              frontier::Length(pair.player - frontier::Vec{190, 90}) < 45 &&
+              frontier::Length(walker->position - frontier::Vec{190, 90}) < 45,
+          "Residents stacked or abandoned the shared stop");
+  }
   const auto planned = frontier::WriteNation(save);
   frontier::Gameplay game;
   Check(frontier::AdvanceStrategyTurn(world, save, game) &&

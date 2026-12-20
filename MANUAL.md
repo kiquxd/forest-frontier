@@ -178,10 +178,10 @@ Development is ongoing. Combat is local, some trade is abstract and older save f
 #### Boats, ships and submarines
 
 - Local sailing and sonar still use resident equipment and shared personal hull health. Diving, underwater work and campfire placement lack strategic orders.
-- Towns can have up to three automatically sited piers where the coast permits. Incoming voyages use the first pier only. The port road improves the straight depot approach without routing around local obstacles or joining the intercity road network. Each pier handles one stored resource and one cart at a time. A dry dock holds one reserve ship. Shipwrights work at the town shipyard.
+- Towns can have up to three automatically sited piers. Each has one home berth and up to five guest berths as works progress. Water and draft constrain access. Incoming warehouse deliveries still use pier 1. Port roads do not route around obstacles or join the intercity network. Each pier handles one stored resource and one cart at a time. A dry dock holds one reserve ship.
 - Merchant lines run 1–10 round trips between owned depots, with one resource per leg. Hiring a foreign carrier is a single order on one rowboat per eligible shipyard town. Paid jobs for your ships link two known foreign island ports for 1–5 rounds. Return loads use the same pair; no mixed cargo or pickups on unrelated routes. No player-to-player networking, general passenger service, custom freight courses or free-roaming shore parties. A blocked course waits without a diversion.
 - Custom surveys cover northern waters only. Water tanks refill without a town water supply. Only the World circuit uses a wrapping sea lane. Archived charts cannot be sold. Only the captain of a timed-out expedition can escape on a raft. Fishing uses ordinary hulls. Whale and dolphin pods follow fixed seasonal paths without breeding or population loss.
-- Wind, currents, soundings and storm damage affect commissioned vessels. There is no inertia, buoyancy, vessel traffic simulation or wreck recovery.
+- Ships steer around nearby hulls and wait for suitable berths. Local avoidance cannot guarantee passage through a blocked channel. There is no inertia, buoyancy or wreck recovery.
 
 #### Underwater exploration and camera
 

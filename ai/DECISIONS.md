@@ -1,5 +1,9 @@
 # Decisions
 
+### 2026-12-20 — Harbor traffic
+
+Keep home berths separate from visitor capacity. Each pier improvement adds a guest position where water permits. Reserve the actual course stop on approach and keep warehouse ownership separate from physical mooring. Passing is a navigation cost, not collision damage. Residents can pass through each other; only standing room is shared out.
+
 ### 2026-12-20 — Short illustrated README
 
 Keep the gallery and quick start in README. Maintain detailed player guidance in the field manual and game; the illustrated reference, complete limitations, setup and developer notes live in `MANUAL.md`. Track documentation screenshots in `screens/`; ignore `artifacts/`.
