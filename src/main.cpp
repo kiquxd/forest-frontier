@@ -28,9 +28,11 @@
 #endif
 
 #include "adventure.hpp"
+#include "alpine.hpp"
 #include "atlas_notes.hpp"
 #include "construction.hpp"
 #include "dialogue.hpp"
+#include "discoveries.hpp"
 #include "exchange.hpp"
 #include "freight.hpp"
 #include "gameplay.hpp"
@@ -40,6 +42,7 @@
 #include "menu.hpp"
 #include "nation.hpp"
 #include "npc_chat.hpp"
+#include "ocean.hpp"
 #include "perf.hpp"
 #include "progress.hpp"
 #include "raylib.h"
@@ -157,6 +160,9 @@ Options Parse(int argc, char** argv) {
       auto tab = std::find(tabs.begin(), tabs.end(), panel);
       if (tab != tabs.end()) {
         options.state_tab_smoke = static_cast<int>(tab - tabs.begin());
+      } else if (panel == "wardrobe") {
+        options.state_tab_smoke = 0;
+        options.panel_preview = panel;
       } else if (panel == "exchange" || panel == "imports" ||
                  panel == "tender" || panel == "priority" ||
                  panel == "gazette" || panel == "industry" ||
@@ -179,7 +185,16 @@ Options Parse(int argc, char** argv) {
                  panel == "carrier" || panel == "carrier-signed" ||
                  panel == "merchant-line" || panel.starts_with("freight-job") ||
                  panel == "survey-sail" || panel == "survey-map" ||
-                 panel == "survey-camp") {
+                 panel == "survey-camp" || panel == "survey-log" ||
+                 panel == "survey-report" || panel == "survey-raft" ||
+                 panel == "survey-world" || panel == "survey-partners" ||
+                 panel == "survey-evacuate" || panel == "survey-globe" ||
+                 panel == "survey-city" || panel == "survey-region" ||
+                 panel == "survey-ascent" || panel == "survey-summit" ||
+                 panel == "ridge" || panel == "ridge-camp" ||
+                 panel == "ridge-base" || panel == "discoveries" ||
+                 panel == "newspapers" || panel == "opening" ||
+                 panel == "navigation" || panel == "ledger-flow") {
         options.panel_preview = panel;
       } else if (panel != "cover" && panel != "knowledge" &&
                  panel != "manual" && panel != "shortcuts" &&
@@ -194,7 +209,13 @@ Options Parse(int argc, char** argv) {
             "island-union, berths, port-works, carrier, carrier-signed, "
             "merchant-line, "
             "freight-job, freight-job-terms, freight-job-signed, survey-sail, "
-            "survey-map, survey-camp, home, "
+            "survey-map, survey-camp, survey-log, survey-report, survey-raft, "
+            "survey-world, survey-partners, survey-evacuate, survey-ascent, "
+            "survey-summit, survey-globe, ridge, ridge-camp, ridge-base, "
+            "discoveries, "
+            "newspapers, "
+            "survey-city, survey-region, "
+            "home, "
             "continue, pause, "
             "council or "
             "shortcuts");
@@ -202,6 +223,10 @@ Options Parse(int argc, char** argv) {
       options.hidden = true;
       options.panel_smoke =
           panel == "resources" ? 1
+          : panel == "ridge" || panel == "ridge-camp" ||
+                  panel == "ridge-base" || panel == "discoveries" ||
+                  panel == "newspapers"
+              ? 17
           : panel == "fleet" || panel == "fleet-map" || panel == "submarine" ||
                   panel == "science-fleet" || panel == "science-map"
               ? 16
@@ -214,13 +239,22 @@ Options Parse(int argc, char** argv) {
           : panel == "foreign"                      ? 9
           : panel == "directives"                   ? 10
           : panel == "manual" || panel == "turning" ? 11
+          : panel == "ledger-flow"                  ? 20
+          : panel == "navigation"                   ? 19
+          : panel == "opening"                      ? 18
           : panel == "knowledge"                    ? 12
           : panel == "cover"                        ? 13
           : panel == "island" || panel == "island-union" || panel == "berths" ||
                   panel == "port-works" || panel == "carrier" ||
                   panel == "carrier-signed" || panel == "merchant-line" ||
                   panel.starts_with("freight-job") || panel == "survey-sail" ||
-                  panel == "survey-map" || panel == "survey-camp"
+                  panel == "survey-map" || panel == "survey-camp" ||
+                  panel == "survey-log" || panel == "survey-report" ||
+                  panel == "survey-raft" || panel == "survey-world" ||
+                  panel == "survey-partners" || panel == "survey-evacuate" ||
+                  panel == "survey-globe" || panel == "survey-city" ||
+                  panel == "survey-region" || panel == "survey-ascent" ||
+                  panel == "survey-summit"
               ? 15
           : panel == "language" || panel == "settings-flow" ? 14
                                                             : 4;
@@ -317,7 +351,11 @@ Options Parse(int argc, char** argv) {
     options.frames =
         !options.town_smoke.empty()
             ? (options.town_smoke == "preview" ? 60 : 135)
+        : options.panel_preview == "ledger-flow"                          ? 80
         : options.panel_preview == "chat"                                 ? 26
+        : options.panel_preview == "survey-globe"                         ? 310
+        : options.panel_preview == "discoveries"                          ? 310
+        : options.panel_preview == "survey-city"                          ? 310
         : options.panel_preview == "settings-flow"                        ? 78
         : options.panel_smoke == 11 && options.panel_preview != "turning" ? 64
         : options.panel_smoke == 3                                        ? 74
@@ -388,6 +426,73 @@ std::string CpuName() {
 }
 // raylib 5 automation IDs update the process-local input state only. Never
 // synthesize system events or move the desktop pointer for background tests.
+void LedgerSmokeInput(int frame, const frontier::Ui& ui,
+                      const frontier::Save& save) {
+  auto click = [&](int start, const std::string& id) {
+    if (frame == start) {
+      const auto box = frontier::UiTargetBounds(id);
+      if (!box.width) {
+        throw std::runtime_error("Unreachable widget: " + id);
+      }
+      PlayAutomationEvent(
+          {0, 7, {int(box.x + box.width / 2), int(box.y + box.height / 2)}});
+      PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+    } else if (frame == start + 1) {
+      PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+    }
+  };
+  auto key = [&](int start, int code) {
+    if (frame == start || frame == start + 1) {
+      PlayAutomationEvent({0, frame == start ? 2u : 1u, {code}});
+    }
+  };
+  click(5, "strategy:opening-guide");
+  click(8, "section:Economy");
+  click(11, "destination:Production");
+  click(14, "inspect:recipe:axe");
+  if (frame == 17 &&
+      (ui.catalogue_selection != "recipe:axe" || !save.production.empty())) {
+    throw std::runtime_error("Inspection changed production");
+  }
+  click(17, "recipe:axe");
+  key(20, KEY_N);
+  click(23, "topic:Workforce");
+  click(26, "topic:Turn plan");
+  click(29, "topic:Town policy");
+  if (frame == 32 &&
+      (!ui.town_topics.at("Workforce") || !ui.town_topics.at("Town policy") ||
+       ui.town_topics.at("Turn plan") || save.production.size() != 1)) {
+    throw std::runtime_error("Independent town topics or queue failed");
+  }
+  key(32, KEY_PAGE_DOWN);
+  key(35, KEY_PAGE_UP);
+  key(38, KEY_Y);
+  if (frame == 41 && (!ui.government || ui.gov_tab != 1)) {
+    throw std::runtime_error("Warehouse hotkey failed");
+  }
+  key(41, KEY_C);
+  if (frame == 44 &&
+      (ui.gov_tab != 2 || ui.catalogue_selection != "recipe:axe")) {
+    throw std::runtime_error("Lost catalogue selection");
+  }
+  click(44, "ready-filter");
+  click(47, "ready-filter");
+  key(50, KEY_ESCAPE);
+  if (frame == 53 || frame == 58) {
+    PlayAutomationEvent({0, frame == 53 ? 2u : 1u, {KEY_LEFT_ALT}});
+  }
+  key(55, KEY_G);
+  if (frame == 60 &&
+      (!ui.government || ui.gov_tab != 6 || !ui.shortcut_tip_seen)) {
+    throw std::runtime_error("Tutorial shortcut failed");
+  }
+  key(60, KEY_ESCAPE);
+  key(63, KEY_SPACE);
+  if (frame == 67 && (!ui.plan_button.width || !ui.finish_plan_button.width ||
+                      save.turn || save.turn_steps)) {
+    throw std::runtime_error("Turn review did not restore the decision");
+  }
+}
 void StrategySmokeInput(int frame, const frontier::Ui& ui) {
   constexpr unsigned kKeyUp = 1, kKeyDown = 2, kMouseUp = 5, kMouseDown = 6,
                      kPosition = 7;
@@ -414,9 +519,11 @@ void StrategySmokeInput(int frame, const frontier::Ui& ui) {
   click(30, right, h - 150);
   click(35, right, h - 372);
   key(42, KEY_SPACE);
-  key(133, KEY_TAB);
+  const auto nav = ui.header_bounds[2];
+  click(130, nav.x + 10 + (nav.width - 20) * .7f, 35);
+  key(132, KEY_DOWN);
+  key(134, KEY_DOWN);
   key(136, KEY_ENTER);
-  click(139, 159, 93);
   for (int index = 0; index < 8; ++index) {
     click(143 + index * 3, 302, 134);
   }
@@ -472,6 +579,7 @@ void ShortcutSmokeInput(int frame, const frontier::Ui& ui) {
   if (frame == 42 && ui.realm_open) {
     throw std::runtime_error("Normal HUD input did not resume");
   }
+  hold(KEY_ESCAPE, 42, 43);
   hold(KEY_LEFT_ALT, 44, 47);
   hold(KEY_R, 45, 46);
   if (frame == 48 && !ui.realm_open) {
@@ -536,7 +644,9 @@ void TownSmokeInput(int frame, frontier::World& world, frontier::Save& save,
         }
       }
     }
-    click(GetScreenWidth() - 120, 96);
+    PlayAutomationEvent({0, 2, {KEY_ESCAPE}});
+  } else if (frame == 25 || frame == 35) {
+    PlayAutomationEvent({0, 1, {KEY_ESCAPE}});
   } else if (frame == 30) {
     for (const auto& f : save.facilities) {
       if (f.city == city && f.kind == "workbench") {
@@ -550,9 +660,14 @@ void TownSmokeInput(int frame, frontier::World& world, frontier::Save& save,
     if (!ui.government || !ui.town_hall) {
       throw std::runtime_error("Hall click failed");
     }
-    click(50 + (GetScreenWidth() - 100) * 6.5f / 8, 211);
+    const auto box = ui.state_tabs[6];
+    click(box.x + box.width / 2, box.y + box.height / 2);
+  } else if (frame == 46) {
+    const auto box = ui.state_tabs[6];
+    click(box.x + box.width / 2, box.y + box.height / 2);
   } else if (frame == 48) {
-    click(GetScreenWidth() - 120, 280);
+    const auto box = ui.housing_button;
+    click(box.x + box.width / 2, box.y + box.height / 2);
   } else if (frame == 54) {
     if (ui.build_kind != "house") {
       throw std::runtime_error("Housing placement failed");
@@ -570,6 +685,8 @@ void TownSmokeInput(int frame, frontier::World& world, frontier::Save& save,
     throw std::runtime_error("No clear housing site");
   } else if (frame == 61) {
     click(GetScreenWidth() / 2 + 90, GetScreenHeight() - 40);
+  } else if (frame == 62) {
+    PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
   } else if (frame == 65 || frame == 66) {
     PlayAutomationEvent({0, frame == 65 ? 2u : 1u, {KEY_SPACE}});
   } else if (frame == 125) {
@@ -685,7 +802,33 @@ void PrepareHarbor(frontier::Save& save, const std::string& panel) {
   };
   save.stocks[home][4] = 100;
   const bool survey = panel.starts_with("survey-");
-  const bool landfall = panel == "survey-camp";
+  const bool circuit = panel == "survey-world" || panel == "survey-globe" ||
+                       panel == "survey-city" || panel == "survey-region";
+  if (circuit) {
+    save.technologies.insert("shipbuilding");
+    for (const auto& tech : frontier::ResearchNodes()) {
+      save.technologies.insert(tech.id);
+    }
+    save.stocks[home][4] = 500;
+    captain->practice["captain"] = 100;
+    int assigned = 0;
+    for (auto& c : save.citizens) {
+      if (c.city != home || c.npc == captain->npc || c.job == "guard") {
+        continue;
+      }
+      c.position = captain->position;
+      c.workplace = captain->workplace;
+      c.practice[assigned ? "ship_doctor" : "sailor"] = 2;
+      if (++assigned == 2) {
+        break;
+      }
+    }
+  }
+  const bool landfall = panel == "survey-camp" || panel == "survey-log" ||
+                        panel == "survey-report" ||
+                        panel == "survey-partners" ||
+                        panel == "survey-evacuate" ||
+                        panel == "survey-ascent" || panel == "survey-summit";
   if (landfall) {
     save.technologies.insert("cartography");
     save.technologies.insert("astronomy");
@@ -703,18 +846,35 @@ void PrepareHarbor(frontier::Save& save, const std::string& panel) {
   if (survey) {
     save.technologies.insert("navigation_school");
   }
-  save.city_products[home][landfall ? "vessel:caravel"
-                           : survey ? "vessel:survey_cutter"
-                                    : "boat"] = 1;
+  save.city_products[home][circuit    ? "vessel:expedition_barque"
+                           : landfall ? "vessel:caravel"
+                           : survey   ? "vessel:survey_cutter"
+                                      : "boat"] = 1;
   require(frontier::BuildPort(save, home));
   for (int n = 0; n < 4; ++n) {
     tick();
   }
-  require(frontier::FitHull(save, home, landfall ? 11 : survey ? 10 : 1));
+  require(frontier::FitHull(save, home,
+                            circuit    ? 13
+                            : landfall ? 11
+                            : survey   ? 10
+                                       : 1));
   tick();
   tick();
   if (survey) {
     captain->practice["navigator"] = 2;
+    if (circuit) {
+      require(frontier::NameHull(save, home, 0, "Evening Star"));
+      require(frontier::SendMission(save, home, 0, 1,
+                                    frontier::Mission::kCircumnavigate));
+      for (int i = 0; i < 600 && save.reports.empty(); ++i) {
+        tick();
+      }
+      if (save.circumnavigator < 0) {
+        throw std::runtime_error(
+            save.reports.empty() ? "No report" : save.reports.back().result);
+      }
+    }
     if (landfall) {
       require(frontier::DispatchShip(save, home, -8, 0, 0));
       for (int n = 0; n < 200 && !save.survey_camps[1].y; ++n) {
@@ -723,6 +883,106 @@ void PrepareHarbor(frontier::Save& save, const std::string& panel) {
       if (!save.survey_camps[1].y ||
           save.discoverers[1] != save.controlled_npc) {
         throw std::runtime_error("No northern landfall");
+      }
+      if (panel != "survey-camp") {
+        for (int i = 0; i < 350 && save.reports.empty(); ++i) {
+          tick();
+        }
+        if (save.reports.empty()) {
+          throw std::runtime_error("No expedition report");
+        }
+        if (panel == "survey-ascent" || panel == "survey-summit") {
+          auto& ship = save.ports.front();
+          auto& coast = save.coasts[1];
+          coast.surveyed = true;
+          coast.summit = frontier::SurveySummit(save, 1);
+          save.skills.insert("geology");
+          save.stocks[home].fill(400);
+          ship.hull = 100;
+          for (auto& c : save.citizens) {
+            if (c.city == home && c.npc != save.controlled_npc &&
+                c.job != "guard" && !c.practice.contains("sailor")) {
+              c.position = captain->position;
+              c.workplace = captain->workplace;
+              c.cargo.pickaxe = true;
+              c.practice["climber"] = 8;
+              break;
+            }
+          }
+          require(frontier::SendMission(save, home, 0, 1,
+                                        frontier::Mission::kAscent));
+          for (int i = 0; i < 350 && !ship.log.acclimatization; ++i) {
+            tick();
+          }
+          if (ship.phase != "inland" || !ship.log.acclimatization) {
+            throw std::runtime_error("No climbing party");
+          }
+          if (panel == "survey-summit") {
+            for (int i = 0; i < 60 && !coast.ascents; ++i) {
+              tick();
+            }
+            if (!coast.ascents ||
+                frontier::Length(save.player - coast.summit) > 1) {
+              throw std::runtime_error("No summit");
+            }
+          }
+        }
+        if (panel == "survey-evacuate") {
+          auto& ship = save.ports.front();
+          ship.model = 9;
+          ship.hull = 100;
+          auto& coast = save.coasts[1];
+          coast.surveyed = coast.contact = true;
+          coast.trust = coast.stage = 1;
+          for (auto& c : save.citizens) {
+            if (c.city == home && c.npc != save.controlled_npc &&
+                c.job != "guard" && !c.practice.contains("sailor")) {
+              c.position = save.survey_camps[1];
+              c.workplace = 0;
+              c.cargo.axe = true;
+              c.practice["docker"] = 1;
+              coast.settlers.push_back(c.npc);
+              break;
+            }
+          }
+          if (coast.settlers.empty()) {
+            throw std::runtime_error("No evacuee");
+          }
+        }
+        if (panel == "survey-partners") {
+          save.stocks[home][4] = 500;
+          require(frontier::FitHull(save, home, 11));
+          tick();
+          tick();
+          require(frontier::SendMission(save, home, 0, 1,
+                                        frontier::Mission::kContact));
+          for (int i = 0; i < 350 && !save.coasts[1].contact; ++i) {
+            tick();
+          }
+          if (!save.coasts[1].contact) {
+            throw std::runtime_error("No contact");
+          }
+          for (int i = 0; i < 350 && !save.coasts[1].fleet.second.hull; ++i) {
+            tick();
+          }
+        }
+      }
+    }
+    if (panel == "survey-raft") {
+      require(frontier::DispatchShip(save, home, -3, 0, 0));
+      auto& ship = save.ports.front();
+      for (int i = 0; i < 120 && ship.phase != "unloading"; ++i) {
+        tick();
+      }
+      if (ship.phase != "unloading") {
+        throw std::runtime_error("No rescue station");
+      }
+      ship.phase = "distress";
+      ship.log.distress = 1;
+      ship.leg = int(ship.course.size()) - 2;
+      tick();
+      if (save.wrecks.empty() || save.wrecks.back().log.raft_turns != 180) {
+        throw std::runtime_error("Missing raft");
       }
     }
     if (panel == "survey-sail") {
@@ -889,9 +1149,109 @@ int Play(const Options& options) {
   frontier::InitializeCampaign(save, options.panel_smoke == 15);
   frontier::InitializeAdventure(save);
   frontier::InitializeNation(save);
+  if (!existing_world) {
+    frontier::FoundBerryGarden(save);
+  }
   save.strategy_mode = true;
+  if (options.panel_preview == "wardrobe") {
+    auto* model = frontier::GetCitizen(save, save.controlled_npc);
+    model->practice = {
+        {"workbench", 0}, {"farming", 0}, {"mining", 0}, {"school", 0}};
+  }
+  if (options.panel_smoke == 20) {
+    save.skills.insert({"gathering", "crafting", "tools"});
+  }
   if (options.panel_smoke == 15) {
     PrepareHarbor(save, options.panel_preview);
+  }
+  if (options.panel_smoke == 17) {
+    auto* c = frontier::GetCitizen(save, save.controlled_npc);
+    const int city = c->city;
+    c->position = save.player = frontier::Settlements()[city].pos;
+    save.inventory.pickaxe = true;
+    save.skills.insert({"gathering", "geology"});
+    c->practice["climber"] = 8;
+    c->practice["geology"] = 1;
+    c->practice["guide"] = 4;
+    std::vector<int> party{c->npc};
+    for (auto& resident : save.citizens) {
+      if (resident.city != city || resident.npc == c->npc ||
+          resident.state != "active") {
+        continue;
+      }
+      if (party.size() < (options.panel_preview == "ridge-camp" ||
+                                  options.panel_preview == "ridge-base"
+                              ? 6u
+                              : 2u)) {
+        resident.position = c->position;
+        resident.practice["porter"] = 1;
+        party.push_back(resident.npc);
+      } else {
+        resident.practice["reporter"] = 0;
+        resident.workplace = save.next_entity++;
+        save.facilities.push_back(
+            {city, "press", resident.position, resident.workplace});
+        break;
+      }
+    }
+    save.alpine.kits[city] = 2;
+    save.stocks[city][4] = 500;
+    for (int dir = 0; dir < 8 && save.alpine.teams.empty(); ++dir) {
+      frontier::StartClimb(save, frontier::LocalMountain(save, city, dir),
+                           party, 0);
+    }
+    if (save.alpine.teams.empty()) {
+      throw std::runtime_error("No ridge route");
+    }
+    for (int i = 0;
+         i < 100 && !save.alpine.teams.empty() &&
+         (options.panel_preview == "ridge-camp"
+              ? !save.alpine.teams.front().rest ||
+                    frontier::TeamProgress(save.alpine.teams.front()) < .49f
+              : frontier::TeamProgress(save.alpine.teams.front()) < .54f);
+         ++i) {
+      save.turn_steps = 1;
+      frontier::AdvanceAlpine(save);
+      ++save.turn;
+      save.turn_steps = 0;
+    }
+    if (save.alpine.teams.empty() || save.registry.entries.empty()) {
+      throw std::runtime_error("Ridge survey failed");
+    }
+    if (options.panel_preview == "ridge-base") {
+      for (int i = 0; i < 320 && frontier::Climbing(save, c->npc); ++i) {
+        save.turn_steps = 1;
+        frontier::AdvanceAlpine(save);
+        ++save.turn;
+        save.turn_steps = 0;
+      }
+      if (save.alpine.bases.empty() || frontier::Climbing(save, c->npc)) {
+        throw std::runtime_error("Base not established");
+      }
+    }
+    if (options.panel_preview == "discoveries" ||
+        options.panel_preview == "newspapers") {
+      save.stocks[city][3] = 16;
+      save.stocks[city][0] = 16;
+      for (auto& relation : save.relations) {
+        relation.discovered = true;
+      }
+      const auto it =
+          std::find_if(save.registry.entries.begin(),
+                       save.registry.entries.end(), [](const auto& pair) {
+                         return pair.second.subject.starts_with("Outcrop:");
+                       });
+      if (it == save.registry.entries.end() ||
+          !frontier::ReleaseFinding(save, it->first,
+                                    frontier::Disclosure::kHeadline)
+               .ok) {
+        throw std::runtime_error("Unable to publish outcrop");
+      }
+      save.turn_steps = 1;
+      frontier::AdvanceRegistry(save);
+      ++save.turn;
+      save.turn_steps = 0;
+    }
   }
   if (!IsWindowReady()) {
     SetTraceLogLevel(LOG_INFO);
@@ -977,15 +1337,49 @@ int Play(const Options& options) {
       }
     }
     ui.debug = options.debug;
+    const bool city_preview = options.panel_preview == "survey-city";
+    const bool region_preview = options.panel_preview == "survey-region";
+    const bool atlas_preview = city_preview || region_preview ||
+                               options.panel_preview == "survey-globe";
+    if (atlas_preview) {
+      ui.realm_open = ui.port_open = false;
+      ui.cartography = ui.globe = true;
+      ui.globe_angles = {-2.f, .26f};
+      if (city_preview || region_preview) {
+        ui.globe_angles = frontier::GlobeAngles(
+            save, frontier::Settlements()[save.home_city].pos);
+        ui.globe_zoom = region_preview ? 6.2f : 1;
+        world.SyncInfrastructure(save);
+      }
+      // Staged atlas: a surveyed northern continent and the real track
+      // of the completed voyage. Never reveal terrain in a live world.
+      for (int y = -475; y < 110; ++y) {
+        for (int x = -295; x < 295; ++x) {
+          if (std::hypot(x, y + 360) < 114 ||
+              std::hypot(x + 184, y + 355) < 97 ||
+              std::hypot(x, y + 45) < 156 ||
+              std::hypot(x + 35, y + 185) < 104) {
+            save.explored.insert({x, y});
+          }
+        }
+      }
+    }
     ui.temporary_session = options.no_save;
     ui.benchmark = options.benchmark_seconds > 0;
     ui.summary.caption = "Live world · includes current unsaved progress";
     Camera2D camera{};
     camera.zoom = options.zoom;
+    if (options.panel_preview == "survey-summit") {
+      ui.realm_open = ui.port_open = false;
+      ui.strategy_camera_ready = true;
+      ui.strategy_camera = save.player - frontier::Unproject({120, 95});
+      camera.zoom = 1.7f;
+    }
     if (options.panel_preview == "survey-camp") {
       camera.zoom = 1.6f;
     }
-    if (options.panel_preview == "survey-sail") {
+    if (options.panel_preview == "survey-sail" ||
+        options.panel_preview == "survey-raft") {
       camera.zoom = 3;
     }
     if (options.panel_preview == "port-works") {
@@ -1133,8 +1527,19 @@ int Play(const Options& options) {
         messages.erase(messages.begin(), messages.begin() + 2);
       }
       messages.push_back({"user", input});
-      if (dialogue.Ask(id, frontier::NpcChatPrompt(world.npcs[id], save),
+      std::string previous;
+      for (const auto& message : messages) {
+        if (message.role == "user") {
+          previous += "\n" + message.text;
+        }
+      }
+      std::string step;
+      if (dialogue.Ask(id,
+                       frontier::NpcChatPrompt(world.npcs[id], save, input,
+                                               previous, &step),
                        messages)) {
+        ui.advice_npc = id;
+        ui.advice_step = step;
         history[id].push_back({"user", input});
         replies[id].clear();
         ui.input.clear();
@@ -1216,6 +1621,93 @@ int Play(const Options& options) {
                  frame_count == 21) {
         PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
       }
+      if (city_preview) {
+        if (frame_count == 10 || frame_count == 11) {
+          PlayAutomationEvent({0, frame_count == 10 ? 2u : 1u, {KEY_ENTER}});
+        }
+        if (frame_count == 20 && ui.globe_zoom < 8) {
+          throw std::runtime_error("Town zoom failed");
+        }
+        const auto town = frontier::Settlements()[save.home_city].pos;
+        if (frame_count == 22 || frame_count == 23) {
+          PlayAutomationEvent({0, frame_count == 22 ? 2u : 1u, {KEY_T}});
+        }
+        if (frame_count == 26) {
+          if (frontier::Length(frontier::AtlasPoint(save, ui.globe_angles) -
+                               town) < 1) {
+            throw std::runtime_error("Next town did not change atlas focus");
+          }
+          ui.globe_angles = frontier::GlobeAngles(save, town);
+          ui.globe_zoom = 5.5f;
+        }
+        if (frame_count == 30) {
+          PlayAutomationEvent(
+              {0, 7, {GetScreenWidth() / 2, GetScreenHeight() / 2}});
+          PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+        } else if (frame_count == 31) {
+          PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+        } else if (frame_count == 35) {
+          if (ui.globe_zoom < 8 ||
+              frontier::Length(frontier::AtlasPoint(save, ui.globe_angles) -
+                               town) > 1) {
+            throw std::runtime_error("Atlas town click missed the town hall");
+          }
+          PlayAutomationEvent(
+              {0, 7, {GetScreenWidth() / 2, GetScreenHeight() / 2 - 28}});
+        }
+      }
+      if (options.panel_preview == "survey-globe") {
+        if (frame_count == 10 || frame_count == 16) {
+          PlayAutomationEvent({0, 2, {KEY_G}});
+        } else if (frame_count == 11 || frame_count == 17) {
+          PlayAutomationEvent({0, 1, {KEY_G}});
+        }
+        if ((frame_count == 14 && ui.globe) ||
+            (frame_count == 20 && !ui.globe)) {
+          throw std::runtime_error("Globe/local map switch failed");
+        }
+        if (frame_count == 24 || frame_count == 30) {
+          PlayAutomationEvent(
+              {0, 2, {frame_count == 24 ? KEY_EQUAL : KEY_MINUS}});
+        } else if (frame_count == 25 || frame_count == 31) {
+          PlayAutomationEvent(
+              {0, 1, {frame_count == 25 ? KEY_EQUAL : KEY_MINUS}});
+        }
+        if (frame_count == 28 && ui.globe_zoom <= 1) {
+          throw std::runtime_error("Globe zoom failed");
+        }
+        if (frame_count >= 40 && frame_count < 290) {
+          ui.globe_angles.x += .006f;
+        }
+      }
+      if (options.panel_preview == "survey-log" ||
+          options.panel_preview == "survey-ascent" ||
+          options.panel_preview == "survey-report" ||
+          options.panel_preview == "survey-world" ||
+          options.panel_preview == "survey-partners" ||
+          options.panel_preview == "survey-evacuate") {
+        if (frame_count == 12) {
+          PlayAutomationEvent({0, 7, {250, 202}});
+          PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+        } else if (frame_count == 13) {
+          PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+        }
+        if (options.panel_preview == "survey-ascent") {
+          ui.ocean_choice = 7;
+        } else if (options.panel_preview == "survey-evacuate") {
+          ui.ocean_choice = 3;
+        } else if (options.panel_preview != "survey-log" && frame_count == 22) {
+          PlayAutomationEvent(
+              {0,
+               7,
+               {GetScreenWidth() / 2 +
+                    (options.panel_preview == "survey-partners" ? 285 : 145),
+                GetScreenHeight() / 2 - 205}});
+          PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+        } else if (frame_count == 23) {
+          PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+        }
+      }
       if (options.panel_preview == "survey-sail") {
         if (frame_count == 12) {
           PlayAutomationEvent({0, 7, {80, 363}});
@@ -1274,24 +1766,109 @@ int Play(const Options& options) {
       } else if (options.panel_preview == "island-union" && frame_count == 26) {
         PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
       }
-      if (options.panel_smoke == 3) {
+      if (options.panel_preview == "discoveries") {
+        if (frame_count == 48 || frame_count == 49 || frame_count == 98 ||
+            frame_count == 99) {
+          PlayAutomationEvent(
+              {0,
+               frame_count % 2 ? 1u : 2u,
+               {frame_count < 90 ? KEY_PAGE_DOWN : KEY_PAGE_UP}});
+        }
+        if ((frame_count == 88 && ui.field_entry != 1) ||
+            (frame_count == 145 && ui.field_entry != 0)) {
+          throw std::runtime_error("Archive page turn failed");
+        }
+      }
+      if (options.panel_smoke == 18) {
+        // Raylib automation changes the hidden window's input state only.
+        if (frame_count == 10) {
+          const auto box = frontier::UiTargetBounds("strategy:farming-guide");
+          PlayAutomationEvent(
+              {0,
+               7,
+               {int(box.x + box.width / 2), int(box.y + box.height / 2)}});
+          PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+        } else if (frame_count == 11) {
+          PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+        } else if (frame_count == 15 || frame_count == 16) {
+          if (frame_count == 15 && (!ui.manual_open || ui.book_cover ||
+                                    ui.chapter != 7 || ui.book_page)) {
+            throw std::runtime_error("Tutorial did not open Farming");
+          }
+          PlayAutomationEvent({0, frame_count == 15 ? 2u : 1u, {KEY_F1}});
+        }
+        if (frame_count == 30 &&
+            !frontier::UnlockProgress(save, "gathering").ok) {
+          throw std::runtime_error("Cannot reach the Farmer lesson");
+        }
+        if (frame_count == 5 || frame_count == 6) {
+          const auto box = ui.advice_bounds;
+          PlayAutomationEvent({0, 7, {int(box.x + 60), int(box.y + 72)}});
+          PlayAutomationEvent(
+              {0, frame_count == 5 ? 6u : 5u, {MOUSE_BUTTON_LEFT}});
+        }
+        if (frame_count == 26 || frame_count == 27) {
+          if (frame_count == 26 && !ui.progression) {
+            throw std::runtime_error("Knowledge missing");
+          }
+          PlayAutomationEvent({0, 7, {GetScreenWidth() - 87, 45}});
+          PlayAutomationEvent(
+              {0, frame_count == 26 ? 6u : 5u, {MOUSE_BUTTON_LEFT}});
+        }
+      }
+      if (options.panel_smoke == 20) {
+        LedgerSmokeInput(frame_count, ui, save);
+      } else if (options.panel_smoke == 19) {
+        const auto bar = ui.header_bounds[2];
+        if (frame_count == 5 || frame_count == 6 || frame_count == 28 ||
+            frame_count == 29) {
+          const float part = frame_count < 10 ? .1f : .3f;
+          PlayAutomationEvent(
+              {0, 7, {int(bar.x + 10 + (bar.width - 20) * part), 35}});
+          PlayAutomationEvent({0,
+                               frame_count == 5 || frame_count == 28 ? 6u : 5u,
+                               {MOUSE_BUTTON_LEFT}});
+        }
+        if (frame_count >= 9 && frame_count <= 16) {
+          constexpr std::array keys{KEY_RIGHT, KEY_DOWN, KEY_ENTER, KEY_ESCAPE};
+          if (frame_count == 15 && (!ui.government || ui.gov_tab != 2)) {
+            throw std::runtime_error("Economy did not open Production");
+          }
+          PlayAutomationEvent(
+              {0, frame_count % 2 ? 2u : 1u, {keys[(frame_count - 9) / 2]}});
+        }
+      } else if (options.panel_smoke == 3) {
         ShortcutSmokeInput(frame_count, ui);
       } else if (options.panel_smoke && options.panel_smoke != 15 &&
                  (frame_count == 20 || frame_count == 21)) {
         PlayAutomationEvent(
             {0,
              frame_count == 20 ? 2u : 1u,
-             {options.panel_smoke == 1    ? KEY_Y
+             {options.panel_smoke == 1 ? KEY_Y
+              : options.panel_smoke == 17
+                  ? (options.panel_preview.starts_with("ridge") ? KEY_F6
+                                                                : KEY_F7)
               : options.panel_smoke == 2  ? KEY_C
               : options.panel_smoke == 6  ? KEY_ESCAPE
               : options.panel_smoke == 11 ? KEY_F1
-              : options.panel_smoke == 12 ? KEY_K
-              : options.panel_smoke == 13 ? KEY_F1
+              : options.panel_smoke == 12 || options.panel_smoke == 18 ? KEY_K
+              : options.panel_smoke == 13                              ? KEY_F1
               : options.panel_smoke == 14 ? KEY_ESCAPE
               : (options.panel_smoke == 4 || options.panel_smoke == 10) &&
                       options.state_tab_smoke == 5
                   ? KEY_SPACE
                   : KEY_N}});
+      }
+      if (options.panel_smoke == 4 && options.state_tab_smoke != 0 &&
+          options.state_tab_smoke != 5 &&
+          (frame_count == 21 || frame_count == 22)) {
+        const auto group = ui.state_tabs.at(options.state_tab_smoke);
+        PlayAutomationEvent({0,
+                             7,
+                             {int(group.x + group.width / 2),
+                              int(group.y + group.height / 2)}});
+        PlayAutomationEvent(
+            {0, frame_count == 21 ? 6u : 5u, {MOUSE_BUTTON_LEFT}});
       }
       if ((options.panel_smoke == 5 ||
            (options.panel_smoke == 4 && options.state_tab_smoke != 5)) &&
@@ -1307,6 +1884,40 @@ int Play(const Options& options) {
         }
         PlayAutomationEvent(
             {0, frame_count == 23 ? 6u : 5u, {MOUSE_BUTTON_LEFT}});
+      }
+      if (options.panel_preview == "wardrobe" && frame_count >= 27 &&
+          frame_count <= 36) {
+        if (frame_count % 2) {
+          const std::string id =
+              "appearance:" + std::to_string(save.controlled_npc);
+          const auto box = frontier::UiTargetBounds(
+              frame_count == 33   ? id + ":look:school"
+              : frame_count == 35 ? id + ":look:farming"
+              : frame_count == 31 ? id
+                                  : id + ":secondary");
+          if (!box.width) {
+            throw std::runtime_error("Missing appearance selector");
+          }
+          PlayAutomationEvent(
+              {0,
+               7,
+               {int(box.x + box.width / 2), int(box.y + box.height / 2)}});
+          PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+        } else {
+          PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+          const auto& skin =
+              frontier::GetCitizen(save, save.controlled_npc)->skin;
+          if (skin != (frame_count == 30   ? "mining"
+                       : frame_count == 34 ? "school"
+                                           : "farming") ||
+              save.turn || save.turn_steps) {
+            throw std::runtime_error("Appearance selection failed at frame " +
+                                     std::to_string(frame_count) + ": " + skin);
+          }
+        }
+      }
+      if (options.panel_preview == "wardrobe" && frame_count == 37) {
+        PlayAutomationEvent({0, 7, {1, 1}});
       }
       if (options.panel_smoke == 4 && options.state_tab_smoke == 4 &&
           frame_count == 25) {
@@ -1433,7 +2044,9 @@ int Play(const Options& options) {
         }
       }
       if (options.panel_smoke == 10 && frame_count == 25) {
-        ui.gov_page = 1;
+        ui.town_topics["Turn plan"] = false;
+        ui.town_topics["Governor"] = true;
+        ui.town_scroll = 350;
       }
       if (options.panel_smoke == 9 && frame_count == 25) {
         const int town = save.home_city == 2 ? 3 : 2;
@@ -1494,6 +2107,33 @@ int Play(const Options& options) {
               !ui.command_target.label.empty()) {
             throw std::runtime_error("Compact roster selection failed");
           }
+        }
+      }
+      // Personal orders now leave a town decision outstanding. Exercise
+      // the actual Approve control before returning to the planning map.
+      const int review_frame = options.strategy_smoke         ? 45
+                               : options.battle_smoke         ? 37
+                               : options.town_smoke == "site" ? 68
+                                                              : -1;
+      if (review_frame >= 0) {
+        const int offset = frame_count - review_frame;
+        const bool quick = options.strategy_smoke;
+        if (offset == 0) {
+          const auto box = quick ? ui.finish_plan_button : ui.plan_button;
+          if (!ui.government || !box.width) {
+            throw std::runtime_error("Town review missing after order");
+          }
+          PlayAutomationEvent(
+              {0,
+               7,
+               {int(box.x + box.width / 2), int(box.y + box.height / 2)}});
+          PlayAutomationEvent({0, 6u, {MOUSE_BUTTON_LEFT}});
+        } else if (offset == 1) {
+          PlayAutomationEvent({0, 5u, {MOUSE_BUTTON_LEFT}});
+        }
+        if (!quick && offset >= 2 && offset <= 5) {
+          PlayAutomationEvent(
+              {0, offset % 2 ? 1u : 2u, {offset < 4 ? KEY_ESCAPE : KEY_SPACE}});
         }
       }
       if (options.panel_smoke == 14 && frame_count >= 24 && frame_count <= 27) {
@@ -1669,13 +2309,67 @@ int Play(const Options& options) {
         }
         ui.shortcuts_open = save.strategy_mode && !save.turn_steps &&
                             !ui.Blocked() && ui.build_kind.empty();
+        if (ui.shortcuts_open && ui.opening_guide) {
+          ui.shortcut_tip_seen = true;
+        }
         ui.shortcuts_used = !ui.shortcuts_open;
       }
+      if (save.strategy_mode && !save.turn_steps && ui.GlobeVisible() &&
+          IsKeyPressed(KEY_F6)) {
+        const auto cursor = frontier::AtlasPoint(save, ui.globe_angles);
+        ui.field_peak = frontier::AtlasMountain(save, cursor);
+        if (const auto* base = frontier::AtlasBase(save, cursor)) {
+          ui.cartography = ui.globe = false;
+          ui.field_peak = base->peak;
+          ui.field_page = 5;
+          ui.field_follow = ui.field_camp = true;
+          ui.field_pan_x = 0;
+          ui.field_zoom = 3.5f;
+          ui.field_status.clear();
+        } else if (ui.field_peak.height) {
+          ui.cartography = ui.globe = false;
+          ui.field_page = 0;
+          ui.field_status = "Atlas target · return to local routes with Route";
+        } else {
+          notify("Center a mountain", now);
+        }
+      } else if (save.strategy_mode && !save.turn_steps && !ui.Blocked() &&
+                 !ui.shortcuts_open && ui.build_kind.empty() &&
+                 (IsKeyPressed(KEY_F6) || IsKeyPressed(KEY_F7))) {
+        const bool active =
+            std::any_of(save.alpine.teams.begin(), save.alpine.teams.end(),
+                        [](const auto& t) { return !t.state; }) ||
+            std::any_of(
+                save.ports.begin(), save.ports.end(), [](const auto& p) {
+                  return p.log.mission == frontier::Mission::kAscent &&
+                         (p.phase == "inland" || p.phase == "back to camp");
+                });
+        ui.field_page = IsKeyPressed(KEY_F7) ? 2 : active ? 1 : 0;
+        if (options.panel_preview == "ridge-base") {
+          ui.field_page = 5;
+          ui.field_peak = save.alpine.bases.begin()->second.peak;
+        }
+        if (options.panel_preview == "ridge-camp" ||
+            options.panel_preview == "ridge-base") {
+          ui.field_camp = true;
+          ui.field_zoom = 3.5f;
+        }
+        if (options.panel_preview == "newspapers") {
+          ui.field_page = 4;
+          ui.international = true;
+        }
+        ui.field_status.clear();
+      }
+      const bool modal_at_input = ui.Blocked();
       frontier::BeginUiNavigation(
-          ui.shortcuts_open ? "shortcuts"
+          ui.navigation_section >= 0
+              ? "navigation:" + std::to_string(ui.navigation_section)
+          : ui.field_page >= 0 ? "field:" + std::to_string(ui.field_page)
+          : ui.shortcuts_open  ? "shortcuts"
           : ui.settings_open
               ? "world-settings:" + std::to_string(settings_panel.controls)
           : ui.paused      ? "pause"
+          : ui.ocean_open  ? "ocean:" + std::to_string(ui.ocean_page)
           : ui.progression ? "knowledge"
           : ui.government && ui.gov_tab == 5 && ui.council_open
               ? "council:" + std::to_string(ui.gov_city) + ":" +
@@ -1688,15 +2382,17 @@ int Play(const Options& options) {
               ? "planting:" + std::to_string(ui.planting_good)
           : ui.resident_route_npc >= 0
               ? "resident-route:" + std::to_string(ui.resident_route_npc)
-          : ui.road_edit   ? "roads"
-          : ui.cartography ? "map"
-          : ui.npc >= 0    ? "conversation:" + std::to_string(ui.npc) +
-                                 (ui.npc_chat ? ":chat" : ":services")
-          : ui.Blocked()   ? "equipment-menu"
-                           : "world",
+          : ui.road_edit      ? "roads"
+          : ui.GlobeVisible() ? "globe"
+          : ui.cartography    ? "map"
+          : ui.npc >= 0       ? "conversation:" + std::to_string(ui.npc) +
+                                    (ui.npc_chat ? ":chat" : ":services")
+          : ui.Blocked()      ? "equipment-menu"
+                              : "world",
           !ui.settings_open || !settings_panel.capturing);
       const bool discovery_was_open = !ui.discovered_towns.empty();
       const bool text_entry_active =
+          ui.navigation_section >= 0 || ui.field_page >= 0 || ui.ocean_open ||
           ui.shortcuts_open || !ui.build_kind.empty() ||
           (ui.government &&
            ((ui.gov_tab >= 0 && ui.gov_tab <= 4) || ui.gov_tab == 7) &&
@@ -1753,8 +2449,9 @@ int Play(const Options& options) {
             notify("Approach a town hall entrance", now);
           } else {
             frontier::StoreControlled(save);
-            ui.government = !ui.government || resident_key || inventory_key ||
-                            projects_key || production_key || hall_key;
+            ui.government = !ui.government || ui.gov_tab != 5 || resident_key ||
+                            inventory_key || projects_key || production_key ||
+                            hall_key;
             ui.town_hall = hall_key;
             ui.council_open = false;
             ui.state_search_focus = false;
@@ -1782,6 +2479,15 @@ int Play(const Options& options) {
           perf.Event({{"event", "discovery_dismissed"},
                       {"city", ui.discovered_towns.front()}});
           ui.discovered_towns.erase(ui.discovered_towns.begin());
+        } else if (ui.navigation_section >= 0) {
+          ui.navigation_section = -1;
+          frontier::ClearUiFocus();
+        } else if (ui.field_page >= 0) {
+          ui.field_page = -1;
+          frontier::ClearUiFocus();
+        } else if (ui.ocean_open) {
+          ui.ocean_open = false;
+          frontier::ClearUiFocus();
         } else if (!ui.build_kind.empty()) {
           ui.build_kind.clear();
           ui.strategy_status = "Construction preview closed";
@@ -1821,6 +2527,7 @@ int Play(const Options& options) {
           ui.civic = false;
           ui.equipment = false;
           ui.cartography = false;
+          ui.globe = false;
           ui.progression = ui.wardrobe = ui.journal = false;
           world.talking_npc = -1;
         } else if (ui.work_picker) {
@@ -1865,7 +2572,11 @@ int Play(const Options& options) {
           !ui.settings_open && !ui.paused && !ui.map_journal &&
           !ui.RouteEditing() &&
           frontier::ActionPressed(frontier::InputAction::kMap)) {
-        ui.cartography = !ui.cartography;
+        if (ui.cartography) {
+          ui.cartography = ui.globe = false;
+        } else {
+          frontier::OpenAtlas(save, ui);
+        }
         ui.government = false;
         ui.progression = false;
         ui.map_center = ui.strategy_camera;
@@ -1970,8 +2681,9 @@ int Play(const Options& options) {
           }
         }
       }
-      if (ui.cartography && ui.discovered_towns.empty() && !ui.government &&
-          !ui.paused && !ui.settings_open && !ui.map_journal && !quit) {
+      if (ui.cartography && !ui.globe && ui.discovered_towns.empty() &&
+          !ui.government && !ui.paused && !ui.settings_open &&
+          !ui.map_journal && !quit) {
         ui.map_range = std::clamp(
             ui.map_range * (1 - GetMouseWheelMove() * .12f), 900.f, 18000.f);
         if (IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)) {
@@ -1984,7 +2696,9 @@ int Play(const Options& options) {
         }
       }
       const frontier::Resource* resource = nullptr;
-      if (!quit && !pause_was_active && !ui.shortcuts_open) {
+      // A closing click belongs to the old layer, including raw map input.
+      const bool exposed_world = modal_at_input && !ui.Blocked();
+      if (!quit && !pause_was_active && !ui.shortcuts_open && !exposed_world) {
         renderer.UpdateStrategy(world, save, game, ui, camera, dt);
       }
       if (!game.notice.empty()) {
@@ -2065,6 +2779,9 @@ int Play(const Options& options) {
       ui.chat_enabled = options.dialogues;
       ui.chat_other_busy = state.busy && state.npc_id != ui.npc;
       ui.chat_messages.clear();
+      if (ui.npc != ui.advice_npc) {
+        ui.advice_step.clear();
+      }
       if (ui.npc >= 0 && ui.npc < static_cast<int>(history.size())) {
         for (const auto& message : history[ui.npc]) {
           ui.chat_messages.push_back({message.role, message.text});
@@ -2099,7 +2816,7 @@ int Play(const Options& options) {
                       {"+ / -", "Zoom"},
                       {"Esc", "Cancel planting"}};
         ui.hint =
-            "Plant within reach on explored home-town land using carried "
+            "Plant within reach on home-town land using carried "
             "supplies.";
       } else if (ui.survey_city >= 0) {
         ui.actions = {{"Click / Enter", "Survey station"},
@@ -2114,9 +2831,9 @@ int Play(const Options& options) {
                       {"Esc", "Cancel plan"},
                       {"Middle mouse", "Pan"},
                       {"Wheel", "Zoom"}};
-        ui.hint = ui.road_edit ? "Construction requires an explored route and "
+        ui.hint = ui.road_edit ? "Construction requires a valid route and "
                                  "the full material cost."
-                               : "Resident routes require explored local land "
+                               : "Resident routes require local land "
                                  "in the active area.";
       }
       if (save.nation) {
@@ -2148,18 +2865,23 @@ int Play(const Options& options) {
         camera.target = {pos.x, pos.y - 22};
         camera.zoom = 3;
       }
-      BeginMode2D(camera);
-      ui.visible = renderer.DrawWorld(world, save, game, camera, now,
-                                      static_cast<float>(sim_accumulator / .1),
-                                      resource, ui.harvest_progress);
-      EndMode2D();
-      renderer.DrawStrategyOverlay(world, save, ui, camera);
-      renderer.DrawLabels(world, save, ui, camera);
+      if (!ui.GlobeVisible()) {
+        BeginMode2D(camera);
+        ui.visible =
+            renderer.DrawWorld(world, save, game, camera, now,
+                               static_cast<float>(sim_accumulator / .1),
+                               resource, ui.harvest_progress);
+        EndMode2D();
+        renderer.DrawStrategyOverlay(world, save, ui, camera);
+        renderer.DrawLabels(world, save, ui, camera);
+      }
       const bool government_was_open = ui.government;
       if (!ui.government || ui.gov_tab != 5) {
         ui.council_open = false;
       }
-      renderer.DrawUi(world, save, ui, camera);
+      if (!exposed_world) {
+        renderer.DrawUi(world, save, ui, camera);
+      }
       if (ui.shortcuts_used) {
         ui.shortcuts_open = false;
       }
@@ -2223,6 +2945,10 @@ int Play(const Options& options) {
          ui.government)) {
       throw std::runtime_error("Manual must capture planning input");
     }
+    if (options.panel_smoke == 18 &&
+        (!ui.opening_guide || ui.Blocked() || save.turn || save.turn_steps)) {
+      throw std::runtime_error("Tutorial or Knowledge close isolation failed");
+    }
     if (options.panel_smoke == 12 &&
         (!ui.progression || save.turn || save.turn_steps)) {
       throw std::runtime_error("Knowledge panel did not open");
@@ -2265,6 +2991,21 @@ int Play(const Options& options) {
          frontier::MoneySupply(save) != save.money_supply)) {
       throw std::runtime_error("Island union failed");
     }
+    if ((options.panel_preview == "survey-log" ||
+         options.panel_preview == "survey-ascent" ||
+         options.panel_preview == "survey-report" ||
+         options.panel_preview == "survey-world" ||
+         options.panel_preview == "survey-partners" ||
+         options.panel_preview == "survey-evacuate") &&
+        (!ui.ocean_open ||
+         ui.ocean_page != (options.panel_preview == "survey-log" ||
+                                   options.panel_preview == "survey-ascent" ||
+                                   options.panel_preview == "survey-evacuate"
+                               ? 0
+                           : options.panel_preview == "survey-partners" ? 4
+                                                                        : 3))) {
+      throw std::runtime_error("Ocean log navigation failed");
+    }
     if (options.panel_preview == "survey-sail" &&
         (!save.turn_steps || ui.follow_ship != save.ports.front().ship_id ||
          frontier::Length(ui.strategy_camera - save.ports.front().position) >
@@ -2277,9 +3018,17 @@ int Play(const Options& options) {
         (!ui.cartography || ui.survey_points.size() != 1)) {
       throw std::runtime_error("Survey station selection failed");
     }
-    if (options.panel_smoke == 15 &&
-        (!ui.realm_open || !ui.port_open || !ui.vessel_preview ||
-         (save.turn_steps && options.panel_preview != "survey-sail"))) {
+    if (atlas_preview && (!ui.globe || !ui.cartography || save.turn_steps)) {
+      throw std::runtime_error("Globe preview failed");
+    }
+    if (options.panel_preview == "survey-summit") {
+      if (ui.realm_open || save.turn_steps ||
+          save.coasts[1].first_climber < 0) {
+        throw std::runtime_error("Summit view failed");
+      }
+    } else if (options.panel_smoke == 15 && !atlas_preview &&
+               (!ui.realm_open || !ui.port_open || !ui.vessel_preview ||
+                (save.turn_steps && options.panel_preview != "survey-sail"))) {
       throw std::runtime_error("Island delegation not visible");
     }
     if (options.panel_smoke == 14 &&
@@ -2293,7 +3042,20 @@ int Play(const Options& options) {
          settings_panel.draft.music_volume == live_settings.music_volume)) {
       throw std::runtime_error("Settings category navigation lost the draft");
     }
+    if (options.panel_smoke == 17 &&
+        ui.field_page != (options.panel_preview == "ridge-base"        ? 5
+                          : options.panel_preview.starts_with("ridge") ? 1
+                          : options.panel_preview == "newspapers"      ? 4
+                                                                       : 2)) {
+      throw std::runtime_error("Field journal did not open");
+    }
+    if (options.panel_smoke == 19 && (ui.navigation_section != 1 || save.turn ||
+                                      save.turn_steps || ui.government)) {
+      throw std::runtime_error("Section navigation leaked input");
+    }
     if (options.panel_smoke && options.panel_smoke != 3 &&
+        options.panel_smoke != 20 && options.panel_smoke != 19 &&
+        options.panel_smoke != 18 && options.panel_smoke != 17 &&
         options.panel_smoke != 14 && options.panel_smoke != 12 &&
         options.panel_smoke != 13 && options.panel_smoke != 11 &&
         options.panel_smoke != 6 && options.panel_smoke != 15 &&

@@ -67,6 +67,7 @@ with tempfile.TemporaryDirectory(prefix='frontier-keyboard-') as temporary:
             ui.key(process, 'Escape')
             ui.key(process, 'Escape')
             ui.key(process, 'm')
+            ui.key(process, 'g')
             ui.key(process, 'Tab')
             ui.key(process, 'Tab')
             ui.key(process, 'Return')  # Road planner, without a mouse.

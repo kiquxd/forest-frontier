@@ -30,6 +30,23 @@ void ChatContext(const frontier::Save& original) {
   auto people = frontier::MakeNpcs();
   const auto before = frontier::WriteNation(save);
   auto prompt = frontier::NpcChatPrompt(people[save.controlled_npc], save);
+  std::string step;
+  const auto sea = frontier::NpcChatPrompt(people[save.controlled_npc], save,
+                                           "What stops us?",
+                                           "How do we explore water?", &step);
+  Check(step.find("Gathering") != std::string::npos,
+        "First missing sailing lesson shown independently of generated prose");
+  Check(sea.find("Build pier") != std::string::npos &&
+            sea.find("Seamanship") != std::string::npos &&
+            sea.find("PRIVATE_WORLD_LABEL") == std::string::npos,
+        "Water follow-up retrieves fleet rules and actual progression");
+  const auto food =
+      frontier::NpcChatPrompt(people[save.controlled_npc], save,
+                              "Why is morale falling?", "explore water");
+  Check(food.find("hunger costs ten") != std::string::npos &&
+            food.find("free_workers") != std::string::npos &&
+            food.find("Build pier") == std::string::npos,
+        "Advice follows current topic");
   const auto context = nlohmann::json::parse(prompt.substr(prompt.find('{')));
   Check(
       context.at("name") == people[save.controlled_npc].name &&

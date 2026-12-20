@@ -37,8 +37,7 @@ bool InConnector(const Save& save, int city, Vec position) {
 }
 bool LocalAccess(const Save& save, Vec point) {
   int city = SurfaceCityAt(save, point);
-  return (city < 0 || FreightCityAccess(save, city)) &&
-         ExploredAt(save.explored, point);
+  return city < 0 || FreightCityAccess(save, city);
 }
 bool LoadedAt(const World& world, Vec point) {
   for (float x : {-kCartRadius, kCartRadius}) {
@@ -449,7 +448,7 @@ int OnWay(const Save& save, int city, int good,
 int Cover(const Save& save, int city, int good, int workers) {
   const auto& office = save.cabinets[city];
   if (good == 2 || good == 4) {
-    return std::max({12, workers * office.reserve,
+    return std::max({12, FoodDemand(workers) * office.reserve,
                      office.rules.targets[2] + office.rules.targets[4]});
   }
   const int daily = good == 0 ? 1 + std::max(0, workers - 4) / 3 : 1;
@@ -858,7 +857,7 @@ Action DispatchCargo(Save& save, int from, int to, int good, int quantity,
   auto route = PlanRoadFreight(save, from, to);
   if (route.empty()) {
     return {false,
-            "Freight needs owned endpoints and an explored peaceful built-road "
+            "Freight needs owned endpoints and a peaceful built-road "
             "route"};
   }
   auto cart = std::find_if(save.freight_carts.begin(), save.freight_carts.end(),

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "adventure.hpp"
+#include "alpine.hpp"
 #include "careers.hpp"
 #include "conditions.hpp"
 #include "construction.hpp"
@@ -15,6 +16,7 @@
 #include "input.hpp"
 #include "maritime.hpp"
 #include "nation.hpp"
+#include "ocean.hpp"
 #include "politics.hpp"
 #include "progress.hpp"
 #include "render.hpp"
@@ -185,57 +187,6 @@ void Emblem(Mark mark, Vector2 c, float size, Color ink) {
   }
 }
 
-void Portrait(int npc, Vector2 center, float r, bool selected) {
-  static constexpr std::array<Color, 6> kCloaks = {{{49, 124, 111, 255},
-                                                    {166, 78, 56, 255},
-                                                    {71, 105, 145, 255},
-                                                    {139, 105, 60, 255},
-                                                    {114, 83, 117, 255},
-                                                    {80, 120, 75, 255}}};
-  static constexpr std::array<Color, 4> kHair = {{{70, 43, 35, 255},
-                                                  {171, 89, 43, 255},
-                                                  {50, 41, 38, 255},
-                                                  {210, 154, 73, 255}}};
-  const unsigned id = static_cast<unsigned>(npc);
-  const Color coat = kCloaks[id % kCloaks.size()];
-  const Color hair = kHair[id % kHair.size()];
-  const Color skin =
-      id % 3 == 1 ? Color{200, 134, 91, 255} : Color{245, 191, 137, 255};
-  Medallion(center, r, {57, 79, 77, 255}, selected ? kAccent : kBrass);
-  const float unit = (r - 3) / 16;
-  auto dot = [&](int x, int y, float radius, Color color) {
-    DrawCircleV({center.x + unit * x, center.y + unit * y}, unit * radius,
-                color);
-  };
-  dot(0, -3, 10, hair);
-  dot(0, 8, 7.8f, coat);
-  dot(0, 5, 5, kAccent);
-  for (int s : {-1, 1}) {
-    dot(8 * s, -1, 2, skin);
-    DrawLineEx({center.x + s * 6 * unit, center.y + 7 * unit},
-               {center.x, center.y + 11 * unit}, unit, kBrass);
-  }
-  dot(0, -1, 8, skin);
-  dot(-1, -2, 7, ColorBrightness(skin, .13f));
-  dot(-5, -7, 4.6f, hair);
-  dot(1, -9, 4.2f, hair);
-  if (id % 2 == 0) {
-    dot(6, -7, 3.8f, hair);
-  }
-  for (int x : {-3, 3}) {
-    DrawLineEx({center.x + (x - 1.6f) * unit, center.y - 4 * unit},
-               {center.x + (x + 1.6f) * unit, center.y - 4 * unit}, unit, hair);
-    dot(x, -2, 1.2f, kInk);
-    dot(x * 2, 1, 1.1f, {211, 110, 79, 165});
-  }
-  if (id % 4 == 0) {
-    dot(0, 4, 4, hair);
-  }
-  DrawLineEx({center.x - 1.6f * unit, center.y + 2.7f * unit},
-             {center.x + 1.6f * unit, center.y + 2.7f * unit}, unit,
-             {132, 62, 43, 255});
-  dot(0, 10, 1.4f, kAccent);
-}
 std::string ShortOrder(const Citizen& resident) {
   if (resident.state != "active") {
     return resident.state;
@@ -289,6 +240,7 @@ void EndTurn(World& world, Save& save, Ui& ui) {
       ui.government = true;
       ui.gov_tab = 5;
       ui.gov_city = PendingTown(save);
+      ui.ShowTurnPlan();
       ui.gov_page = 0;
       ui.gov_status = result.message;
       ClearUiFocus();
@@ -347,6 +299,7 @@ bool OnStrategyMap(Vector2 point, const Ui& ui) {
          !CheckCollisionPointRec(point, ui.roster_bounds) &&
          !CheckCollisionPointRec(point, ui.order_bounds) &&
          !CheckCollisionPointRec(point, ui.report_bounds) &&
+         !CheckCollisionPointRec(point, ui.advice_bounds) &&
          !CheckCollisionPointRec(point, ui.dock_bounds);
 }
 Vec GroundUnder(Vector2 point, const Camera2D& camera) {
@@ -363,8 +316,7 @@ Vec SpriteUnder(const World& world, const Save& save, Vec ground,
   auto test = [&](Vec base, float width, float height) {
     const Vec foot = Project(base);
     if (foot.y <= depth || foot.y - cursor.y > height ||
-        std::abs(foot.x - cursor.x) > width ||
-        !ExploredAt(save.explored, base)) {
+        std::abs(foot.x - cursor.x) > width) {
       return;
     }
     depth = foot.y;
@@ -372,15 +324,13 @@ Vec SpriteUnder(const World& world, const Save& save, Vec ground,
   };
   for (const auto& person : save.citizens) {
     if (person.state == "active" && !person.underwater &&
-        OwnsCity(save, person.city) &&
-        save.visible_surface.contains(MapCell(person.position))) {
+        OwnsCity(save, person.city)) {
       test(person.position, 14, 42);
     }
   }
   for (const auto& [coord, chunk] : world.chunks) {
     for (const auto& enemy : chunk.enemies) {
       if (!save.defeated.contains(enemy.id) && world.ActiveAt(enemy.pos) &&
-          save.visible_surface.contains(MapCell(enemy.pos)) &&
           (!enemy.kind || save.relations[enemy.city].treaty == Treaty::kWar)) {
         test(enemy.pos, enemy.kind ? 15 : 28, enemy.kind ? 44 : 32);
       }
@@ -407,7 +357,6 @@ Vec SpriteUnder(const World& world, const Save& save, Vec ground,
       const Vec foot = Project(b.pos);
       if (foot.y < depth || foot.y - cursor.y > (b.hall ? 130 : 86) ||
           std::abs(foot.x - cursor.x) > 43 || !world.ActiveAt(b.pos) ||
-          !ExploredAt(save.explored, b.pos) ||
           !OwnsCity(save, SurfaceCityAt(save, b.pos))) {
         continue;
       }
@@ -440,6 +389,7 @@ void RequestEndTurn(World& world, Save& save, Ui& ui) {
   if (pending >= 0) {
     ui.gov_tab = 5;
     ui.gov_city = pending;
+    ui.ShowTurnPlan();
     ui.gov_page = 0;
     ui.council_open = false;
     ui.town_hall = false;
@@ -502,7 +452,13 @@ void Renderer::UpdateStrategy(World& world, Save& save, Gameplay& game, Ui& ui,
       if (it == save.ports.end()) {
         ui.follow_ship = 0;
       } else {
-        ui.strategy_camera = it->position;
+        const bool ashore = it->phase == "shore party" ||
+                            it->phase == "embarking" || it->phase == "inland" ||
+                            it->phase == "back to camp";
+        ui.strategy_camera =
+            ashore ? save.player +
+                         Unproject(ClimbingOffset(save, *it, it->captain) * .6f)
+                   : it->position;
       }
     }
     // Active local simulation remains anchored to the selected resident.
@@ -525,7 +481,8 @@ void Renderer::UpdateStrategy(World& world, Save& save, Gameplay& game, Ui& ui,
   if (ui.npc >= 0) {
     world.talking_npc = ui.npc;
   }
-  if (ui.Blocked()) {
+  if (ui.Blocked() && !(ui.field_page >= 0 && save.turn_steps &&
+                        !ui.government && ui.discovered_towns.empty())) {
     ui.strategy_quotes.clear();
     return;
   }
@@ -563,7 +520,7 @@ void Renderer::UpdateStrategy(World& world, Save& save, Gameplay& game, Ui& ui,
         if (port.phase == "visiting" && !OwnsCity(save, port.destination)) {
           ui.strategy_status =
               Settlements()[port.destination].name +
-              " · Captain ashore · Realm / Fleet / Port & voyages";
+              " · Captain ashore · World / Fleet / Port & voyages";
           break;
         }
       }
@@ -582,6 +539,9 @@ void Renderer::UpdateStrategy(World& world, Save& save, Gameplay& game, Ui& ui,
       }
       ui.report_city = -1;
     }
+  }
+  if (ui.field_page >= 0) {
+    return;
   }
   // Looking around cannot explore. Only physical resident positions reveal
   // land.
@@ -720,10 +680,7 @@ void Renderer::DrawStrategyOverlay(const World& world, const Save& save,
       const Vec next =
           Settlements()[city].pos +
           Vec{std::cos(angle), std::sin(angle)} * CityRadius(save, city);
-      if (ExploredAt(save.explored, next) &&
-          ExploredAt(save.explored, previous)) {
-        DrawLineEx(screen(previous), screen(next), 1.5f, {91, 187, 171, 105});
-      }
+      DrawLineEx(screen(previous), screen(next), 1.5f, {91, 187, 171, 105});
       previous = next;
     }
   }
@@ -755,7 +712,15 @@ void Renderer::DrawStrategyOverlay(const World& world, const Save& save,
   }
   const auto* resident = GetCitizen(save, save.controlled_npc);
   if (resident) {
-    const auto origin = screen(resident->position);
+    auto origin = screen(resident->position);
+    const auto lift = TeamOffset(save, resident->npc);
+    origin.x += lift.x * camera.zoom;
+    origin.y += lift.y * camera.zoom;
+    for (const auto& ship : save.ports) {
+      const auto offset = ClimbingOffset(save, ship, resident->npc);
+      origin.x += offset.x * camera.zoom;
+      origin.y += offset.y * camera.zoom;
+    }
     DrawEllipseLines(origin.x, origin.y, 20 * camera.zoom, 10 * camera.zoom,
                      kAccent);
     const float top = origin.y - 44 * camera.zoom;
@@ -792,8 +757,29 @@ void Renderer::DrawStrategyOverlay(const World& world, const Save& save,
     }
     const auto& route = order.route.empty() ? order.waypoints : order.route;
     size_t first = order.route.empty() ? order.waypoint : 0;
+    if (first < route.size() &&
+        (IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT))) {
+      const Vec cell{std::floor(previous.x / kTileSize) * kTileSize,
+                     std::floor(previous.y / kTileSize) * kTileSize};
+      for (int line = -16; line <= 16; ++line) {
+        const float d = line * kTileSize;
+        const float extent = 16 * kTileSize;
+        const Color grid{245, 225, 164, 85};
+        DrawLineEx(screen(cell + Vec{d, -extent}),
+                   screen(cell + Vec{d, extent}), 1, grid);
+        DrawLineEx(screen(cell + Vec{-extent, d}),
+                   screen(cell + Vec{extent, d}), 1, grid);
+      }
+    }
     for (size_t i = first; i < route.size(); ++i) {
-      DrawLineEx(screen(previous), screen(route[i]), 2, {226, 188, 117, 185});
+      const auto a = screen(previous), b = screen(route[i]);
+      DrawLineEx(a, b, 5, Fade(kInk, .8f));
+      DrawLineEx(a, b, 2, kAccent);
+      DrawCircleV(b, 4, kInk);
+      DrawCircleV(b, 2.5f, kAccent);
+      if (i + 1 == route.size()) {
+        DrawRing(b, 7, 10, 0, 360, 24, kAccent);
+      }
       previous = route[i];
     }
     if (order.exact) {
@@ -969,8 +955,65 @@ void Bookplate(Vector2 center, float size, bool mine) {
   }
 }
 }  // namespace
-void Renderer::ResidentPortrait(int npc, Vector2 center, float radius) {
-  Portrait(npc, center, radius, true);
+void Renderer::ResidentPortrait(const Save& save, int npc, Vector2 center,
+                                float radius, bool selected) {
+  Medallion(center, radius, {46, 78, 78, 255}, selected ? kAccent : kBrass);
+  const float r = radius - 3;
+  DrawTexturePro(ResidentStrip(save, npc), {244, 2, 40, 40},
+                 {center.x, center.y, 2 * r, 2 * r}, {r, r}, 0, WHITE);
+}
+void Renderer::ArchiveBinding(Rectangle cover, int index, int count,
+                              const std::function<void()>& content) {
+  Binding(cover);
+  const float spine = cover.x + cover.width * .5f;
+  const float half = cover.width * .5f - 28;
+  const float top = cover.y + 17;
+  const float height = cover.height - 44;
+  const int leaves = count < 2 ? 0 : std::lround(5.f * index / (count - 1));
+  const Rectangle left{spine - half, top, half, height},
+      right{spine, top, half, height};
+  PageStack(left, true, 1 + leaves);
+  PageStack(right, false, 6 - leaves);
+  // The archive and manual are mutually exclusive. Reuse the two sheets,
+  // but refresh live quotes and keyboard highlights on each frame.
+  constexpr int kArchive = -2;
+  const float scale = std::min(float(GetRenderWidth()) / GetScreenWidth(), 2.f);
+  const int pixels = std::lround(2 * half * scale);
+  const int lines = std::lround(height * scale);
+  if (shown_chapter_ != kArchive || spread_.texture.width != pixels ||
+      spread_.texture.height != lines) {
+    CloseManual();
+  }
+  if (!spread_.id || shown_page_ != index) {
+    turn_forward_ = index > shown_page_;
+    std::swap(previous_spread_, spread_);
+    if (!spread_.id) {
+      spread_ = LoadRenderTexture(pixels, lines);
+      SetTextureFilter(spread_.texture, TEXTURE_FILTER_BILINEAR);
+    }
+    shown_chapter_ = kArchive;
+    shown_page_ = index;
+    turn_started_ = GetTime();
+  }
+  BeginTextureMode(spread_);
+  ClearBackground(kPaper);
+  BeginMode2D({{0, 0}, {left.x, top}, 0, scale});
+  Paper(left, true);
+  Paper(right, false);
+  content();
+  EndMode2D();
+  EndTextureMode();
+  DrawSpread(spine, top, half, height);
+  const float ribbon = spine + half - 39;
+  DrawRectangle(ribbon, top - 12, 20, 50, {130, 46, 34, 255});
+  DrawTriangle({ribbon, top + 37}, {ribbon, top + 50}, {ribbon + 12, top + 37},
+               {130, 46, 34, 255});
+  DrawTriangle({ribbon + 8, top + 37}, {ribbon + 20, top + 50},
+               {ribbon + 20, top + 37}, {130, 46, 34, 255});
+  DrawPoly({ribbon + 10, top + 16}, 4, 6, 0, kGilt);
+}
+void Renderer::ArchivePlate(Vector2 center, float size, bool mine) {
+  Bookplate(center, size, mine);
 }
 void Renderer::CloseManual() {
   for (auto* target : {&spread_, &previous_spread_}) {
@@ -981,11 +1024,12 @@ void Renderer::CloseManual() {
   }
   shown_chapter_ = -1;
 }
-void Renderer::DrawManual(Ui& ui) {
-  struct Chapter {
-    std::string title;
-    std::string body;
-  };
+namespace {
+struct Chapter {
+  std::string title;
+  std::string body;
+};
+const std::vector<Chapter>& ManualChapters() {
   static const auto chapters = [] {
     std::ifstream file(FRONTIER_ROOT "/content/manual.md");
     std::vector<Chapter> book;
@@ -1006,6 +1050,14 @@ void Renderer::DrawManual(Ui& ui) {
     }
     return book;
   }();
+  return chapters;
+}
+}  // namespace
+void Renderer::DrawManual(Ui& ui) {
+  if (shown_chapter_ < -1) {
+    CloseManual();
+  }
+  const auto& chapters = ManualChapters();
   const int count = static_cast<int>(chapters.size());
   const float w = GetScreenWidth(), h = GetScreenHeight();
   const float tab_width = std::clamp(w * .105f, 102.f, 175.f);
@@ -1256,6 +1308,17 @@ void Renderer::DrawManual(Ui& ui) {
     EndMode2D();
     EndTextureMode();
   }
+  DrawSpread(spine, top, half, height);
+  DrawRectangle(spine + 12, top - 13, 17, 59, {144, 47, 38, 255});
+  DrawLine(spine + 15, top - 13, spine + 15, top + 46, kGilt);
+  DrawLine(spine + 25, top - 13, spine + 25, top + 46, kGilt);
+  LedgerText(Tr("↑ ↓ Chapters   ·   ← → Pages   ·   Tab + Enter"),
+             {150.f, h - 58, w - 300, 39}, 16, kPaper);
+  if (chosen >= 0) {
+    select(chosen);
+  }
+}
+void Renderer::DrawSpread(float spine, float top, float half, float height) {
   constexpr double kTurnSeconds = .36;
   const float phase =
       previous_spread_.id
@@ -1267,7 +1330,7 @@ void Renderer::DrawManual(Ui& ui) {
     DrawLeaf(waiting ? previous_spread_.texture : spread_.texture, spine, top,
              half, height, is_left, 1, 0);
   }
-  DrawGutter(spine, top, bottom, half);
+  DrawGutter(spine, top, top + height, half);
   if (phase < 1) {
     const float angle = PI * phase * phase * (3 - 2 * phase);
     const bool front = phase < .5f;
@@ -1281,14 +1344,6 @@ void Renderer::DrawManual(Ui& ui) {
                            is_left ? shadow : BLANK);
     DrawLeaf(front ? previous_spread_.texture : spread_.texture, spine, top,
              half, height, is_left, extent, lift);
-  }
-  DrawRectangle(spine + 12, top - 13, 17, 59, {144, 47, 38, 255});
-  DrawLine(spine + 15, top - 13, spine + 15, top + 46, kGilt);
-  DrawLine(spine + 25, top - 13, spine + 25, top + 46, kGilt);
-  LedgerText(Tr("↑ ↓ Chapters   ·   ← → Pages   ·   Tab + Enter"),
-             {150.f, h - 58, w - 300, 39}, 16, kPaper);
-  if (chosen >= 0) {
-    select(chosen);
   }
 }
 void Renderer::DrawShortcuts(Save& save, Ui& ui,
@@ -1485,10 +1540,9 @@ void Renderer::DrawShortcuts(Save& save, Ui& ui,
     ui.summary.status.clear();
   }
   if (bound(kAtlas, "Atlas", InputAction::kMap)) {
-    ui.cartography = true;
-    ui.map_center = ui.strategy_camera;
+    OpenAtlas(save, ui);
   }
-  const bool realm = extra(kRealm, "Realm", KEY_R);
+  const bool realm = extra(kRealm, "Diplomacy", KEY_R);
   const bool fleet = extra(kFleet, "Fleet", KEY_V);
   if (realm || fleet) {
     ui.realm_open = true;
@@ -1516,6 +1570,730 @@ void Renderer::DrawShortcuts(Save& save, Ui& ui,
   }
   LedgerText(Tr(ui.strategy_hint), {12, h - 27, w - 24, 25}, 16, kPaper);
 }
+namespace {
+void DrawClimbingRoute(float x, float y, float progress, bool reached) {
+  auto point = [&](float a, float b) { return Vector2{x + a, y + b}; };
+  DrawRectangleGradientV(x, y, 326, 177, {23, 59, 76, 255},
+                         {213, 211, 172, 255});
+  DrawCircleV(point(59, 43), 21, {251, 214, 139, 255});
+  for (int i = 0; i < 6; ++i) {
+    const float base = 44 + i * 47;
+    const auto top = point(base, 54 + 28 * std::sin(i * 4.f));
+    DrawTriangle(top, point(base - 44, 143), point(base + 44, 143),
+                 {81, 117, 129, 255});
+    DrawTriangle(top, point(base - 11, top.y - y + 23),
+                 point(base + 10, top.y - y + 20), {190, 211, 209, 255});
+  }
+  const auto summit = point(240, 26);
+  DrawTriangle(summit, point(39, 160), point(235, 160), {167, 139, 98, 255});
+  DrawTriangle(summit, point(235, 160), point(326, 160), {49, 73, 83, 255});
+  DrawTriangle(summit, point(111, 160), point(166, 160), {100, 98, 88, 255});
+  DrawTriangle(summit, point(167, 74), point(205, 61), {249, 235, 202, 255});
+  DrawTriangle(summit, point(205, 61), point(222, 83), RAYWHITE);
+  DrawTriangle(summit, point(222, 83), point(251, 70), {223, 233, 233, 255});
+  DrawTriangle(summit, point(251, 70), point(272, 76), {166, 193, 204, 255});
+  DrawRectangle(x, y + 156, 326, 21, {30, 61, 56, 255});
+  for (int i = 0; i < 14; ++i) {
+    const float base = 12 + 22 * i;
+    const float height = 12 + (i * 19) % 23;
+    DrawTriangle(point(base, 164 - height), point(base - 9, 165),
+                 point(base + 9, 165), {27, 58, 51, 255});
+  }
+  DrawTriangle(point(44, 131), point(23, 161), point(71, 161),
+               {245, 181, 88, 255});
+  DrawTriangle(point(44, 131), point(43, 161), point(71, 161),
+               {166, 79, 44, 255});
+  DrawLineEx(summit, point(240, 7), 2, kInk);
+  DrawTriangle(point(240, 7), point(240, 18), point(258, 12),
+               reached ? GOLD : MAROON);
+  const std::array route{point(67, 151), point(114, 125), point(165, 113),
+                         point(152, 97), point(209, 78),  point(199, 62),
+                         summit};
+  for (int i = 0; i < 6; ++i) {
+    DrawLineEx(route[i], route[i + 1], 4, {30, 42, 45, 230});
+    DrawLineEx(route[i], route[i + 1], 1.7f, kAccent);
+    if (progress * 6 >= i && progress * 6 <= i + 1) {
+      const auto a = route[i], b = route[i + 1];
+      const float t = progress * 6 - i;
+      const Vector2 marker{std::lerp(a.x, b.x, t), std::lerp(a.y, b.y, t)};
+      DrawCircleV(marker, 7, kInk);
+      DrawCircleV(marker, 4, kTeal);
+    }
+  }
+}
+}  // namespace
+void Renderer::DrawOceanDesk(Save& save, Ui& ui) {
+  const int city = ui.berth_city;
+  const auto* port = Harbor(save, city, ui.berth);
+  if (!port || (!port->model && ui.ocean_page != 3) || save.turn_steps) {
+    ui.ocean_open = false;
+    return;
+  }
+  const auto& p = *port;
+  const int region = ui.ocean_region;
+  const auto& coast = save.coasts[region];
+  const bool idle = p.phase == "berth" && !p.construction;
+  const float x = (GetScreenWidth() - 760) * .5f,
+              y = (GetScreenHeight() - 490) * .5f;
+  DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), {5, 17, 21, 172});
+  Panel({x, y, 760, 490});
+  auto line = [&](const std::string& value, float left, float top,
+                  Color color = kPaper) {
+    Wrapped(value, x + left, y + top, 332, 17, color, 2);
+  };
+  auto button = [&](const std::string& title, float left, float top,
+                    float width, const std::string& key, bool enabled = true,
+                    bool active = false) {
+    Rectangle box{x + left, y + top, width, 34};
+    DrawRectangleRounded(box, .32f, 6,
+                         active && enabled ? kAccent : Color{49, 77, 69, 255});
+    if (UiFocused(box) || CheckCollisionPointRec(GetMousePosition(), box)) {
+      DrawRectangleRoundedLinesEx(box, .32f, 6, 2, kAccent);
+    }
+    auto text = Tr(title);
+    float size = 17;
+    while (size > 11 && Measure(text, size) > width - 12) {
+      --size;
+    }
+    Text(text, box.x + (box.width - Measure(text, size)) / 2,
+         box.y + (34 - size) / 2, size,
+         enabled ? (active ? kInk : kPaper) : kSoft);
+    return UiActivate(box, enabled, "ocean:" + key);
+  };
+  const std::array<std::string, 5> tabs = {"Expeditions", "Markets", "Names",
+                                           "Reports", "Partners"};
+  for (int i = 0; i < int(tabs.size()); ++i) {
+    if (button(tabs[i], 24 + 144 * i, 21, 136, "page" + std::to_string(i),
+               p.model || i == 3, i == ui.ocean_page)) {
+      ui.ocean_page = i;
+      ui.ocean_status.clear();
+      return;
+    }
+  }
+  DrawLineEx({x + 379, y + 73}, {x + 379, y + 386}, 1, kBrass);
+  if (ui.ocean_page == 3) {
+    if (save.reports.empty()) {
+      line(Tr("No voyages recorded yet"), 25, 94, kAccent);
+    } else {
+      const int count = save.reports.size();
+      ui.ocean_report %= count;
+      const auto& report = save.reports[count - 1 - ui.ocean_report];
+      line(report.ship + " · " + Tr("Turn") + " " + std::to_string(report.turn),
+           24, 83, kAccent);
+      line(report.crew, 24, 139, kTeal);
+      Wrapped(report.result, x + 24, y + 198, 330, 17, kPaper, 5);
+      if (button("Older", 24, 340, 155, "older", ui.ocean_report + 1 < count)) {
+        ++ui.ocean_report;
+      }
+      if (button("Newer", 194, 340, 155, "newer", ui.ocean_report > 0)) {
+        --ui.ocean_report;
+      }
+      DrawRectangle(x + 398, y + 80, 334, 294, {20, 52, 59, 255});
+      for (int i = 1; i < 8; ++i) {
+        DrawLine(x + 398 + i * 41, y + 80, x + 398 + i * 41, y + 374,
+                 {44, 84, 86, 255});
+      }
+      auto project = [&](Vec v) {
+        return Vector2{x + 565 + v.x * (154.f / save.Meridian()),
+                       y + 315 + v.y * .0048f};
+      };
+      for (int cell : report.chart) {
+        const auto pixel =
+            project({(cell / 2 % kChartColumns - kChartColumns / 2) * 500.f,
+                     (cell / 2 / kChartColumns - 98) * 500.f});
+        DrawRectangleV(
+            pixel, {2.5f, 2.5f},
+            cell % 2 ? Color{142, 169, 114, 255} : Color{45, 102, 121, 255});
+      }
+      for (size_t i = 1; i < report.track.size(); ++i) {
+        if (std::abs(report.track[i - 1].x - report.track[i].x) >
+            save.Meridian()) {
+          continue;
+        }
+        DrawLineEx(project(report.track[i - 1]), project(report.track[i]), 2,
+                   kAccent);
+      }
+      if (!report.track.empty()) {
+        DrawCircleV(project(report.track.front()), 4, kTeal);
+      }
+    }
+  } else {
+    DrawVesselProfile({x + 26, y + 78, 326, 177}, Vessel(p.model), GetTime());
+    line(ShipName(save, p) + " · " + std::to_string(p.hull) + "%", 26, 266,
+         kAccent);
+    line(p.captain < 0 ? Settlements()[city].name
+                       : ResidentName(save, p.captain) + " · " + p.phase,
+         26, 302);
+    if (button(FeatureName(save, region, 0) + "  >", 26, 343, 326, "region")) {
+      ui.ocean_region = (region + 1) % 3;
+      ui.ocean_status.clear();
+      return;
+    }
+    if (ui.ocean_page == 0) {
+      std::vector<Mission> choices =
+          p.IsSurvey()
+              ? std::vector<Mission>{Mission::kChart,  Mission::kProspect,
+                                     Mission::kNature, Mission::kContact,
+                                     Mission::kRescue, Mission::kCircumnavigate,
+                                     Mission::kAccord, Mission::kAscent}
+              : std::vector<Mission>{Mission::kFish, Mission::kTrade,
+                                     Mission::kColony, Mission::kEvacuate,
+                                     Mission::kManual};
+      const auto mission = choices[ui.ocean_choice % choices.size()];
+      if (button(Tr(MissionName(mission)) + "  >", 400, 80, 330, "mission")) {
+        ui.ocean_choice = (ui.ocean_choice + 1) % choices.size();
+        return;
+      }
+      const std::array<std::string, 9> hints = {
+          "Ocean ship + Astronomy. Take two timber to establish a camp and "
+          "search for fresh water.",
+          "Give the captain a pickaxe to identify local exports.",
+          "Record local species and habitats beyond camp.",
+          "Meet a coastal delegation. Return to build trust.",
+          "Two timber and four fish for the first ship in distress.",
+          "A standard hull fishes nearby. Change coast to switch fishing "
+          "grounds.",
+          "Choose a lot in Markets. Bring four iron for barter.",
+          "Carry settlers, tools and provisions to a surveyed camp.",
+          "Expedition Barque + Astronomy. Sail east through all longitudes and "
+          "return home."};
+      const int passenger = mission == Mission::kColony && coast.stage < 3
+                                ? ColonyPassenger(save, city, ui.berth)
+                                : -1;
+      const auto* signal =
+          mission == Mission::kRescue ? RescueTarget(save) : nullptr;
+      const int evacuee =
+          coast.settlers.empty()
+              ? -1
+              : coast.settlers[ui.evacuee_index % coast.settlers.size()];
+      if (mission == Mission::kRescue) {
+        if (signal) {
+          const bool raft = signal->log.raft_turns > 0;
+          line(Tr(raft ? "Life raft" : "Distress") + " · " +
+                   ShipName(save, *signal),
+               400, 138, kAccent);
+          line(ResidentName(save, signal->captain) + " · " +
+                   std::to_string(raft ? signal->log.raft_turns
+                                       : signal->log.distress) +
+                   " " + Tr("turns"),
+               400, 185);
+          line(std::to_string(int(signal->position.x)) + ", " +
+                   std::to_string(int(signal->position.y)),
+               400, 226, kTeal);
+          line(Tr(raft ? "Bring the survivor back to this port."
+                       : "Repair the ship at sea."),
+               400, 271);
+        } else {
+          line(Tr("No unassigned distress signals"), 400, 135, kTeal);
+        }
+      } else if (mission == Mission::kAccord) {
+        Wrapped(Tr("Share storm forecasts for fog pilotage and first choice of "
+                   "two common goods."),
+                x + 402, y + 132, 324, 17, kPaper, 4);
+        line(coast.contact ? CoastName(region, CoastRole::kRuler) + " · " +
+                                 Tr("Trust") + " " + std::to_string(coast.trust)
+                           : Tr("No contact"),
+             400, 220, kTeal);
+        if (coast.treaty_until > save.turn) {
+          line(Tr("Chart treaty") + " · " +
+                   std::to_string(coast.treaty_until - save.turn) + " " +
+                   Tr("turns"),
+               400, 277, kAccent);
+        } else if (button(std::to_string(ui.ocean_term) + " " + Tr("turns") +
+                              "  >",
+                          400, 266, 330, "term")) {
+          ui.ocean_term = 720 - ui.ocean_term;
+          return;
+        }
+      } else if (mission == Mission::kCircumnavigate) {
+        Wrapped(Tr(hints.back()), x + 402, y + 132, 324, 17, kPaper, 4);
+        if (save.circumnavigator >= 0) {
+          line(ResidentName(save, save.circumnavigator) + " · " +
+                   save.circumnavigation_ship,
+               400, 230, kAccent);
+          line(Tr("Turn") + " " + std::to_string(save.circumnavigation_turn),
+               400, 283, kTeal);
+        }
+      } else if (mission == Mission::kAscent) {
+        if (!coast.summit.y) {
+          line(Tr("Prospect first"), 400, 138, kAccent);
+        } else {
+          const bool active =
+              p.log.mission == mission && p.destination == -7 - region;
+          const auto camp = save.survey_camps[region];
+          const auto peak = active ? ClimbTarget(save, p) : coast.summit;
+          const bool custom = active && p.log.ridge_target.y;
+          const auto* leader =
+              active ? GetCitizen(save, p.specialist) : nullptr;
+          const float progress =
+              leader && (p.phase == "inland" || p.phase == "back to camp")
+                  ? std::clamp(
+                        Length(leader->position - camp) / Length(peak - camp),
+                        0.f, 1.f)
+                  : 0.f;
+          DrawClimbingRoute(x + 26, y + 78, progress,
+                            custom ? p.log.summit_reached : coast.ascents > 0);
+          line((custom ? Tr("Atlas ridge") : FeatureName(save, region, 2)) +
+                   " · " + std::to_string(MountainAt(save, peak).height) + " m",
+               400, 132, kAccent);
+          if (!custom && coast.first_climber >= 0) {
+            line(Tr("First ascent") + " · " +
+                     ResidentName(save, coast.first_climber),
+                 400, 162, kTeal);
+          }
+          if (p.log.mission == Mission::kAscent &&
+              p.destination == -7 - region) {
+            line(ResidentName(save, p.specialist) + " · " + Tr(p.phase), 400,
+                 194);
+            line(
+                Tr("Food") + " · " + std::to_string(p.log.field_food) + " / 10",
+                400, 226);
+            line(Tr("Turn") + " · " + std::to_string(p.log.field_turns) +
+                     " · " + std::to_string(int(progress * 100)) + "%",
+                 400, 258);
+            if (leader && p.phase == "inland") {
+              const auto rest = p.log.acclimatization;
+              const auto status =
+                  rest ? Tr("Acclimatization") + " · " + std::to_string(rest)
+                  : ClimbingStorm(save, region, Proficiency(*leader, "climber"))
+                      ? Tr("Sheltering from a storm")
+                  : OceanConditions(leader->position, save.seed, save.turn)
+                          .night
+                      ? Tr("Night ascent")
+                      : Tr("Clear route");
+              line(status, 400, 298, kTeal);
+            }
+          } else {
+            Wrapped(Tr("Caravel · Geology · Mountaineer with pickaxe. Bring 4 "
+                       "reeds, 2 steel and 10 extra fish."),
+                    x + 402, y + 205, 324, 17, kPaper, 5);
+          }
+        }
+      } else if (mission == Mission::kManual) {
+        if (!coast.contact) {
+          line(Tr("No contact"), 400, 138, kTeal);
+        } else {
+          line(Tr(CoastManual(region)), 400, 124, kAccent);
+          line(Tr(region == 0   ? "Ice: 75% speed"
+                  : region == 1 ? "Storm: 1 less hull damage"
+                                : "Fog: 90% speed"),
+               400, 151, kTeal);
+          line(Tr(CoastPolicy(coast)) + " · " +
+                   std::to_string(coast.manuscripts),
+               400, 177);
+          Wrapped(Tr(coast.manual ? "Delivered to the admiralty"
+                                  : "Trust 2 · Meteorology · Trading · Survey "
+                                    "· 4 iron. Bring the book home."),
+                  x + 402, y + 213, 324, 17, kPaper, 5);
+        }
+      } else if (mission == Mission::kEvacuate) {
+        if (evacuee < 0) {
+          line(Tr("No settlers"), 400, 138, kTeal);
+        } else {
+          if (button(ResidentName(save, evacuee) + "  >", 400, 138, 330,
+                     "evacuee:" + std::to_string(region))) {
+            ui.evacuee_index = (ui.evacuee_index + 1) % coast.settlers.size();
+            return;
+          }
+          line(Settlements().at(GetCitizen(save, evacuee)->city).name, 400, 194,
+               kAccent);
+          Wrapped(Tr("Sail from the settler's home city. Leaving costs one "
+                     "colony stage or cancels construction."),
+                  x + 402, y + 235, 324, 17, kPaper, 5);
+          if (coast.settlers.size() > 1 &&
+              button("Evacuate all", 400, 298, 330, "group-evacuation", idle)) {
+            ui.ocean_status =
+                SendMission(save, city, ui.berth, region, mission, -2).message;
+            return;
+          }
+        }
+      } else if (mission == Mission::kColony) {
+        line(Tr(ColonyStage(coast)) + " · " + Tr("Food") + " " +
+                 std::to_string(coast.food) + " · " + Tr("Morale") + " " +
+                 std::to_string(coast.morale),
+             400, 134, kAccent);
+        if (coast.settlers.size() > 1) {
+          if (button(Tr("Governor") + ": " +
+                         ResidentName(save, coast.settlers.front()) + "  >",
+                     400, 162, 330, "governor:" + std::to_string(region))) {
+            ui.ocean_status =
+                ChooseGovernor(save, region, coast.settlers.back()).message;
+            return;
+          }
+        } else {
+          line(coast.settlers.empty()
+                   ? Tr("No governor")
+                   : Tr("Governor") + ": " +
+                         ResidentName(save, coast.settlers.front()),
+               400, 171);
+        }
+        line(coast.stage == 3 ? Tr("Supplies only · 10 fish")
+             : passenger < 0  ? Tr("Report a separate dockworker")
+                              : Tr("Settle permanently") + ": " +
+                                    ResidentName(save, passenger),
+             400, 213, kTeal);
+        line(coast.stage == 3
+                 ? Tr("Local exports") + ": " + std::to_string(coast.exports)
+                 : Tr("Axe · 4 wood · 2 stone · 1 steel · 10 fish"),
+             400, 254);
+        if (p.log.supply_trips > 1 && p.destination == -7 - region) {
+          if (button(
+                  Tr("Stop line") + " · " + std::to_string(p.log.supply_trips),
+                  400, 300, 330, "stop-colony")) {
+            ui.ocean_status =
+                SetSupplyLine(save, city, ui.berth, region, 0).message;
+            return;
+          }
+        } else if (!coast.settlers.empty() &&
+                   button("3 trips · 10 fish each", 550, 300, 180,
+                          "supply-line:" + std::to_string(region), idle)) {
+          ui.ocean_status =
+              SetSupplyLine(save, city, ui.berth, region, 3).message;
+          return;
+        } else if (coast.stage < 3 && !coast.settlers.empty() &&
+                   button("10 fish", 400, 300, 140,
+                          "resupply:" + std::to_string(region), idle)) {
+          ui.ocean_status =
+              SendMission(save, city, ui.berth, region, mission, -2).message;
+          return;
+        }
+      } else {
+        Wrapped(Tr(hints.at(static_cast<int>(mission))), x + 402, y + 132, 324,
+                17, kPaper, 4);
+        line(coast.contact
+                 ? CoastNation(region) + " · " + std::to_string(coast.trust)
+                 : Tr("No contact"),
+             400, 228, kTeal);
+        line(save.discoverers[region] < 0
+                 ? Tr("Uncharted")
+                 : Tr("First landing") + ": " +
+                       ResidentName(save, save.discoverers[region]),
+             400, 271, kAccent);
+      }
+      if (mission == Mission::kAscent && p.log.mission == mission &&
+          p.destination == -7 - region && p.phase == "inland") {
+        if (button("Descend to camp", 400, 343, 330, "descend", true, true)) {
+          ui.ocean_status = Descend(save, city, ui.berth).message;
+        }
+      } else if (button("Set sail", 400, 343, 330,
+                        "sail" + std::to_string(int(mission)) + ":" +
+                            std::to_string(region),
+                        idle && (mission != Mission::kRescue || signal) &&
+                            (mission != Mission::kAccord ||
+                             coast.treaty_until <= save.turn) &&
+                            (mission != Mission::kEvacuate ||
+                             (evacuee >= 0 &&
+                              GetCitizen(save, evacuee)->city == city)),
+                        true)) {
+        auto result =
+            SendMission(save, city, ui.berth, region, mission,
+                        mission == Mission::kColony     ? passenger
+                        : mission == Mission::kEvacuate ? evacuee
+                        : mission == Mission::kAccord   ? ui.ocean_term
+                                                        : ui.ocean_feature % 3);
+        ui.ocean_status = result.message;
+        if (result.ok) {
+          ui.ocean_open = false;
+          ui.strategy_status = result.message;
+        }
+      }
+    } else if (ui.ocean_page == 4) {
+      if (!coast.contact) {
+        line(Tr("No contact"), 400, 90, kAccent);
+      } else {
+        line(CoastNation(region), 400, 82, kAccent);
+        const auto& yard = coast.fleet;
+        DrawRectangle(x + 24, y + 78, 332, 255, {18, 43, 48, 255});
+        line(Tr("Council") + " · " + Tr(CoastPolicy(coast)), 34, 90, kAccent);
+        line(Tr("Food") + " " + std::to_string(yard.provisions) + " · " +
+                 Tr("Wood") + " " + std::to_string(yard.timber) + " · " +
+                 Tr("Reeds") + " " + std::to_string(yard.reeds),
+             34, 124);
+        line(Tr("Fleet") + " · " + std::to_string(yard.hull) + "% / " +
+                 std::to_string(yard.second.hull) + "%",
+             34, 165, kTeal);
+        line(Tr("Deliveries") + " · " +
+                 std::to_string(yard.deliveries + yard.second.deliveries),
+             34, 194);
+        int row = 0;
+        for (int target = 0; target < 3; ++target) {
+          if (target == region || !save.coasts[target].contact) {
+            continue;
+          }
+          const auto remaining =
+              std::max<int64_t>(0, yard.pilotage[target] - save.turn);
+          line(FeatureName(save, target, 0) + " · " + Tr("Visits") + " " +
+                   std::to_string(yard.visits[target]) + " · " +
+                   Tr("Pilotage") + " " + std::to_string(remaining),
+               34, 233 + row * 44, kTeal);
+          ++row;
+        }
+        for (int i = 0; i < int(coast.residents.size()); ++i) {
+          const auto role = static_cast<CoastRole>(i);
+          const auto& person = coast.Person(role);
+          const auto name = CoastName(region, role);
+          const auto job = Tr(CoastJob(role));
+          const float top = 112 + 35 * i;
+          std::string status;
+          if (person.posting == Posting::kLost) {
+            status = Tr("Lost at sea") + " · " + Tr("Turn") + " " +
+                     std::to_string(person.lost_turn);
+          } else if (person.posting == Posting::kShip) {
+            status = Tr("At sea") + " · " +
+                     std::to_string(role == CoastRole::kSecondPilot
+                                        ? coast.fleet.second.hull
+                                        : coast.fleet.hull) +
+                     "%";
+          } else if (person.posting == Posting::kPost) {
+            status = Tr(coast.fleet.post_level == 3   ? "Port town"
+                        : coast.fleet.post_level == 2 ? "Settlement"
+                                                      : "Trading post") +
+                     " · " + std::to_string(coast.fleet.factor_stores);
+          } else if ((role == CoastRole::kPilot ||
+                      role == CoastRole::kSecondPilot) &&
+                     !person.level) {
+            status =
+                Tr("Training") + " · " + std::to_string(person.lessons) + "/6";
+          } else {
+            status = Tr("Shifts") + " " + std::to_string(person.shifts);
+          }
+          LedgerText(name + " · " + job + " " + std::to_string(person.level),
+                     {x + 400, y + top, 176, 28}, 16, kPaper);
+          LedgerText(status, {x + 580, y + top, 152, 28}, 15,
+                     person.posting == Posting::kLost ? kAccent : kTeal);
+        }
+      }
+    } else if (ui.ocean_page == 1) {
+      const int variety = ui.ocean_feature % 3;
+      const int lot = 3 * region + variety;
+      const auto store = save.imports.find(city);
+      const int available =
+          store == save.imports.end() ? 0 : store->second.stock[lot];
+      line(coast.contact ? CoastNation(region) : Tr("No contact"), 400, 84,
+           kAccent);
+      if (button(coast.surveyed ? Tr(OceanGood(lot)) + "  >" : "Prospect first",
+                 400, 127, 330, "lot", coast.surveyed)) {
+        ui.ocean_feature = (variety + 1) % 3;
+        return;
+      }
+      if (coast.contact && coast.surveyed) {
+        line(std::to_string(coast.market[variety]) + " · " +
+                 std::to_string(variety + 1) + " " + Tr("Iron") + " / " +
+                 Tr(OceanGood(lot)),
+             400, 179);
+        line(Tr("Warehouse") + " · " + std::to_string(available) + " · " +
+                 std::to_string(ImportPrice(save, city, lot)) + " " +
+                 Tr("Gold"),
+             400, 223, kTeal);
+        line(Tr("Fleet") + " · " + std::to_string(coast.fleet.hull) + "% / " +
+                 std::to_string(coast.fleet.second.hull) + "% · " +
+                 std::to_string(coast.fleet.deliveries +
+                                coast.fleet.second.deliveries) +
+                 " " + Tr("Deliveries"),
+             400, 252, kAccent);
+        if (button("Barter · 4 iron", 400, 288, 330,
+                   "barter" + std::to_string(lot), idle && !p.IsSurvey())) {
+          ui.ocean_status = SendMission(save, city, ui.berth, region,
+                                        Mission::kTrade, variety)
+                                .message;
+        }
+        if (button("Sell one", 400, 343, 330, "sell" + std::to_string(lot),
+                   available > 0)) {
+          ui.ocean_status = SellImport(save, city, lot).message;
+        }
+      }
+    } else {
+      if (button(ui.ocean_feature == 0
+                     ? "Ship"
+                     : FeatureName(save, region, ui.ocean_feature - 1) + "  >",
+                 400, 80, 330, "feature")) {
+        ui.ocean_feature = (ui.ocean_feature + 1) % 7;
+        ui.ocean_name.clear();
+      }
+      for (int code = GetCharPressed(); code; code = GetCharPressed()) {
+        int size = 0;
+        const char* bytes = CodepointToUTF8(code, &size);
+        if (code >= 32 && ui.ocean_name.size() + size <= 48) {
+          ui.ocean_name.append(bytes, size);
+        }
+      }
+      if (!ui.ocean_name.empty() &&
+          (IsKeyPressed(KEY_BACKSPACE) || IsKeyPressedRepeat(KEY_BACKSPACE))) {
+        int bytes = 0;
+        GetCodepointPrevious(ui.ocean_name.c_str() + ui.ocean_name.size(),
+                             &bytes);
+        ui.ocean_name.resize(ui.ocean_name.size() - bytes);
+      }
+      line(Tr("Type a name") + ":", 400, 140);
+      line(ui.ocean_name + "_", 400, 177, kAccent);
+      if (button("Honour explorer", 400, 260, 330, "honour",
+                 save.discoverers[region] >= 0)) {
+        ui.ocean_name = ResidentName(save, save.discoverers[region]);
+      }
+      if (button("Name", 400, 343, 330, "name", !ui.ocean_name.empty(), true)) {
+        ui.ocean_status = (ui.ocean_feature == 0
+                               ? NameHull(save, city, ui.berth, ui.ocean_name)
+                               : NameFeature(save, region, ui.ocean_feature - 1,
+                                             ui.ocean_name))
+                              .message;
+      }
+    }
+  }
+  Wrapped(
+      ui.ocean_status.empty() ? "Tab / arrows · Enter · Esc" : ui.ocean_status,
+      x + 26, y + 410, 520, 16, kAccent, 3);
+  if (button("Close", 580, 411, 150, "close")) {
+    ui.ocean_open = false;
+  }
+}
+namespace {
+enum class DestinationPage {
+  kTowns,
+  kResidents,
+  kGoals,
+  kResources,
+  kProduction,
+  kProjects,
+  kTrade,
+  kGrowth,
+  kTree,
+  kManual,
+  kAtlas,
+  kDiplomacy,
+  kFleet,
+  kExpeditions,
+  kWatch,
+  kHistory,
+  kDiscoveries,
+  kNewspapers
+};
+struct NavigationItem {
+  DestinationPage page;
+  const char* title;
+  const char* icon;
+  InputAction shortcut{InputAction::kCount};
+};
+struct NavigationSection {
+  const char* title;
+  Mark mark;
+  Skyline illustration;
+  std::vector<NavigationItem> items;
+};
+const auto& NavigationSections() {
+  using enum DestinationPage;
+  static const std::array<NavigationSection, 5> sections{
+      {{"State",
+        Mark::kCrown,
+        Skyline::kCastle,
+        {{kTowns, "Towns", "town", InputAction::kNation},
+         {kResidents, "Residents", "person", InputAction::kResidents},
+         {kGoals, "Goals", "book"}}},
+       {"Economy",
+        Mark::kHall,
+        Skyline::kMill,
+        {{kResources, "Resources", "chest", InputAction::kInventory},
+         {kProduction, "Production", "pickaxe", InputAction::kCraft},
+         {kGrowth, "Growth", "good_0"},
+         {kTrade, "Trade", "coins"},
+         {kProjects, "Projects", "book", InputAction::kQuests}}},
+       {"Knowledge",
+        Mark::kBook,
+        Skyline::kCastle,
+        {{kTree, "Skills & research", "book", InputAction::kProgress},
+         {kManual, "Field manual", "chest", InputAction::kManual}}},
+       {"World",
+        Mark::kCompass,
+        Skyline::kHarbor,
+        {{kAtlas, "Atlas", "book", InputAction::kMap},
+         {kDiplomacy, "Diplomacy", "town"},
+         {kFleet, "Fleet", "chest"},
+         {kExpeditions, "Expeditions", "pickaxe"},
+         {kWatch, "Mountain watch", "person"}}},
+       {"Chronicles",
+        Mark::kSpeech,
+        Skyline::kNightWatch,
+        {{kHistory, "History", "book"},
+         {kDiscoveries, "Discoveries", "chest"},
+         {kNewspapers, "Newspapers", "book"}}}}};
+  return sections;
+}
+void OpenDestination(Save& save, Ui& ui, int city, DestinationPage page) {
+  using enum DestinationPage;
+  ui.navigation_section = -1;
+  ClearUiFocus();
+  auto town = [&](int tab) {
+    StoreControlled(save);
+    ui.government = true;
+    ui.town_hall = false;
+    ui.gov_tab = tab;
+    ui.gov_city = city;
+    ui.gov_page = 0;
+    ui.gov_facility = 0;
+    ui.news_article = -1;
+    ui.state_search_focus = false;
+    ui.gov_status.clear();
+  };
+  switch (page) {
+    case kTowns:
+      town(5);
+      break;
+    case kResidents:
+      town(0);
+      break;
+    case kResources:
+      town(1);
+      break;
+    case kProduction:
+      town(2);
+      break;
+    case kProjects:
+      town(3);
+      break;
+    case kTrade:
+      town(4);
+      break;
+    case kGrowth:
+      town(6);
+      break;
+    case kHistory:
+      town(7);
+      break;
+    case kGoals:
+      ui.strategy_goals = true;
+      ui.roster_folded = false;
+      break;
+    case kTree:
+      ui.progression = true;
+      ui.summary.tab = 4;
+      ui.summary.editable = true;
+      ui.summary.status.clear();
+      break;
+    case kManual:
+      ui.manual_open = true;
+      break;
+    case kAtlas:
+      OpenAtlas(save, ui);
+      break;
+    case kDiplomacy:
+    case kFleet:
+      ui.realm_open = true;
+      ui.realm_city = city;
+      ui.vessel_preview = page == kFleet ? 1 : 0;
+      ui.roster_folded = false;
+      break;
+    case kExpeditions:
+    case kWatch:
+    case kDiscoveries:
+    case kNewspapers:
+      ui.field_page = page == kExpeditions   ? 0
+                      : page == kWatch       ? 1
+                      : page == kDiscoveries ? 2
+                                             : 4;
+      ui.field_status.clear();
+      break;
+  }
+}
+}  // namespace
 void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
                                const Camera2D& camera) {
   const float w = GetScreenWidth(), h = GetScreenHeight();
@@ -1524,7 +2302,17 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
   const auto* selected_person = GetCitizen(save, save.controlled_npc);
   const int city = selected_person ? selected_person->city : save.home_city;
   auto duty = [&](const Citizen& c) {
+    if (Climbing(save, c.npc)) {
+      return Tr("Expedition");
+    }
+    if (SettledAbroad(save, c.npc)) {
+      return Tr("Settler");
+    }
     for (const auto& p : save.ports) {
+      if (p.log.settler == c.npc ||
+          (p.ReturningGroup() && p.log.Carries(c.npc))) {
+        return Tr("Settler");
+      }
       if (p.builder == c.npc || p.works.repairer == c.npc) {
         return Tr("Shipwright");
       }
@@ -1538,7 +2326,9 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
         return Tr("Sailor");
       }
       if (p.specialist == c.npc) {
-        return Tr(Profession(SurveySpecialty(p.model)));
+        return Tr(Profession(p.log.mission == Mission::kAscent
+                                 ? "climber"
+                                 : SurveySpecialty(p.model)));
       }
     }
     return std::string{};
@@ -1588,6 +2378,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
     return !ui.shortcuts_open && UiActivate(box, enabled, "strategy:" + id);
   };
   const bool beginner = !HasSkill(save, "gathering");
+  ui.advice_bounds = {};
   if (!ui.build_kind.empty()) {
     const auto& plan = *BuildingPlan(ui.build_kind);
     const float x = w / 2 - 300, y = h - 148;
@@ -1638,7 +2429,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
   };
   DrawRectangleGradientV(0, 0, w, 115, {6, 19, 24, 128}, {6, 19, 24, 0});
   const float city_width = narrow ? 188 : 228;
-  const float nav_width = narrow ? 268 : 368;
+  const float nav_width = std::clamp(w * .34f, 340.f, 520.f);
   const float resource_width = std::min(w - city_width - nav_width - 50, 580.f);
   const float start = std::clamp((w - resource_width) / 2, city_width + 24,
                                  w - nav_width - 24 - resource_width);
@@ -1707,11 +2498,11 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
           ui.strategy_hint += "   ·   " + Tr("Berries") + ": " +
                               std::to_string(stock[2]) + " + " + Tr("Fish") +
                               ": " + std::to_string(stock[4]);
-          ui.strategy_hint +=
-              "   ·   -" + std::to_string(people) + " " + Tr("per turn");
+          ui.strategy_hint += "   ·   -" + std::to_string(FoodDemand(people)) +
+                              " " + Tr("per turn");
           if (people > 0) {
             ui.strategy_hint += "   ·   " + Tr("Turns left") + ": " +
-                                std::to_string(food / people);
+                                std::to_string(food / FoodDemand(people));
           }
         } else if (index == 3) {
           ui.strategy_hint +=
@@ -1728,55 +2519,102 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
     stat(0, "good_0", "Wood", stock[0]);
     stat(1, "good_1", "Stone", stock[1]);
     stat(2, "good_2", "Food", food,
-         food < people * 2 ? Color{255, 143, 109, 255} : kTeal);
+         food < FoodDemand(people) * 2 ? Color{255, 143, 109, 255} : kTeal);
     stat(3, "heart", "Morale", save.city_morale[city],
          save.city_morale[city] < 30 ? Color{255, 143, 109, 255} : kPaper);
     stat(4, "coins", "Gold", save.coins, kAccent);
   }
-  const float unit = (nav_width - 20) / 4;
+  const auto& sections = NavigationSections();
+  const int previous_section = ui.navigation_section;
+  const float unit = (nav_width - 20) / sections.size();
   anchors[kResources] = ui.header_bounds[1];
-  auto nav = [&](int index, Mark mark, const std::string& title,
-                 const std::string& id, const std::string& hint) {
+  if (ui.navigation_section >= 0 && (MenuLeft() || MenuRight())) {
+    const int count = sections.size();
+    ui.navigation_section =
+        (ui.navigation_section + count + (MenuLeft() ? -1 : 1)) % count;
+    ui.navigation_row = 0;
+  }
+  for (int index = 0; index < int(sections.size()); ++index) {
+    const auto& section = sections[index];
     Rectangle box{action_x + 10 + unit * index, 16, unit, 42};
-    constexpr std::array kDestinations{kRealm, kState, kKnowledge, kAtlas};
-    anchors[kDestinations[index]] = box;
     const bool hover = UiFocused(box) || CheckCollisionPointRec(mouse, box);
-    const bool active = index == 0 && ui.realm_open;
+    const bool active = index == ui.navigation_section;
     if (hover || active) {
       DrawRectangleRounded(box, .4f, 8, {48, 84, 76, 255});
     }
     if (index) {
       DrawLineEx({box.x, 24}, {box.x, 50}, 1, {170, 154, 109, 95});
     }
-    if (hover) {
-      ui.strategy_hint = hint;
-    }
     const float middle = box.x + unit * .5f;
-    Emblem(mark, {middle, 28}, 19, planning ? kAccent : kSoft);
-    LedgerText(Tr(title), {box.x, 37, unit, 22}, 16, planning ? kPaper : kSoft);
-    return !ui.shortcuts_open && UiActivate(box, planning, "strategy:" + id);
-  };
-  if (nav(0, Mark::kCrown, "Realm", "realm",
-          "Browse towns, negotiate treaties and plan capital roads")) {
-    ui.realm_open = !ui.realm_open;
-    ui.vessel_preview = 0;
-    ui.roster_folded = false;
-    ui.realm_city = city;
+    Emblem(section.mark, {middle, 28}, 19, planning ? kAccent : kSoft);
+    LedgerText(Tr(section.title), {box.x, 37, unit, 22}, 16,
+               planning ? kPaper : kSoft);
+    if (!ui.shortcuts_open &&
+        UiActivate(box, planning, "section:" + std::string(section.title))) {
+      ui.navigation_section = active ? -1 : index;
+      ui.navigation_row = 0;
+      ui.realm_open = ui.strategy_goals = ui.work_picker = false;
+      ui.command_target = {};
+      ClearUiFocus();
+      if (active) {
+        return;
+      }
+    }
   }
-  if (nav(1, Mark::kHall, "State", "state",
-          "Manage settlements, projects and trade")) {
-    manage(city, 5);
-  }
-  if (nav(2, Mark::kBook, narrow ? "Tech" : "Knowledge", "knowledge",
-          "Learn skills and research technologies")) {
-    ui.progression = true;
-    ui.summary.tab = 4;
-    ui.summary.editable = true;
-  }
-  if (nav(3, Mark::kCompass, "Atlas", "atlas",
-          "Explore the atlas, roads and map notes")) {
-    ui.cartography = true;
-    ui.map_center = ui.strategy_camera;
+  if (ui.navigation_section >= 0) {
+    const auto& section = sections.at(ui.navigation_section);
+    const int count = section.items.size();
+    if (MenuUp() || MenuDown()) {
+      ui.navigation_row =
+          (ui.navigation_row + count + (MenuUp() ? -1 : 1)) % count;
+    }
+    const Rectangle card{w - 354, 72, 342, 153.f + 46 * count};
+    Panel(card, 16);
+    LandscapePanel({card.x + 10, card.y + 10, card.width - 20, 78},
+                   section.illustration);
+    DrawRectangleRec({card.x + 10, card.y + 50, card.width - 20, 38},
+                     Fade(kInk, .78f));
+    LedgerText(Tr(section.title),
+               {card.x + 22, card.y + 50, card.width - 44, 38}, 23, kAccent,
+               false);
+    for (int i = 0; i < count; ++i) {
+      const auto& item = section.items[i];
+      const Rectangle row{card.x + 12, card.y + 98 + 46 * i, card.width - 24,
+                          41};
+      const bool selected = !UiFocusActive() && ui.navigation_row == i;
+      const bool lit = UiFocused(row) || CheckCollisionPointRec(mouse, row);
+      DrawRectangleRounded(row, .23f, 6,
+                           selected || lit ? Color{41, 86, 80, 255} : kSlate);
+      if (lit || selected) {
+        DrawRectangleRoundedLinesEx(row, .23f, 6, lit ? 2 : 1, kAccent);
+      }
+      Icon(item.icon, {row.x + 10, row.y + 7, 27, 27});
+      LedgerText(Tr(item.title),
+                 {row.x + 52, row.y, row.width - 90, row.height}, 19, kPaper,
+                 false);
+      const bool shortcut = item.shortcut != InputAction::kCount;
+      LedgerText(shortcut ? ActionKey(item.shortcut) : ">",
+                 {row.x + row.width - 40, row.y, 36, row.height}, 17, kAccent);
+      if (UiActivate(row, true, "destination:" + std::string(item.title)) ||
+          (shortcut && !UiFocusActive() && ActionPressed(item.shortcut)) ||
+          (selected && previous_section == ui.navigation_section &&
+           MenuConfirm())) {
+        OpenDestination(save, ui, city, item.page);
+        return;
+      }
+    }
+    const float bottom = card.y + card.height - 44;
+    LedgerText(Tr("Tab: focus · Enter: activate"),
+               {card.x + 12, bottom, 198, 33}, 14, kSoft);
+    if (button("Close · Esc", {card.x + 214, bottom, 116, 33},
+               "close-navigation") ||
+        (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+         !CheckCollisionPointRec(mouse, card) &&
+         !CheckCollisionPointRec(mouse, ui.header_bounds[2]))) {
+      ui.navigation_section = -1;
+      ClearUiFocus();
+    }
+    return;
   }
   auto draw_roster = [&] {
     const auto residents = FindResidents(save, "");
@@ -1796,7 +2634,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
         list               ? 52.f + shown * 46 + (pages > 1 ? 38 : 0)
         : ui.roster_folded ? 46.f
         : ui.realm_open    ? (ui.port_open && ui.vessel_preview ? 360.f : 318.f)
-                           : 370.f};
+                           : 415.f};
     if (compact) {
       Medallion({36, 93}, 20, kSlate, kBrass);
     } else if (list) {
@@ -2472,15 +3310,37 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
           const int hold =
               port && port->model ? ShipCapacity(*port) : HoldSize(model);
           if (!visiting) {
+            const bool log_available =
+                port && (port->model || !save.reports.empty());
+            if (log_available && button("Ocean log", {207, 189, 107, 25},
+                                        "ocean:" + id, planning)) {
+              ui.ocean_open = true;
+              ui.ocean_page = port->model ? 0 : 3;
+              ui.ocean_choice = ui.ocean_report = ui.ocean_feature = 0;
+              if (port->destination <= -7) {
+                ui.ocean_region = -port->destination - 7;
+                if (port->log.mission == Mission::kAscent) {
+                  ui.ocean_choice = 7;
+                }
+                if (port->log.mission == Mission::kColony) {
+                  ui.ocean_choice = 2;
+                }
+              }
+              ui.ocean_name.clear();
+              ui.ocean_status.clear();
+              return;
+            }
             label((SurveyHull(model)
                        ? Tr("Survey ship")
                        : Tr("Hold") + " " +
                              std::to_string(port ? ShipLoad(*port) : 0) + "/" +
                              std::to_string(hold)) +
-                      (!SurveySpecialty(model).empty() ? " · 3 crew"
-                       : hold >= 20                    ? " · 2 crew"
-                                                       : " · 1 crew"),
-                  26, 202, 290, 15, kPaper);
+                      ((port && port->specialist >= 0) ||
+                               !SurveySpecialty(model).empty()
+                           ? " · 3 crew"
+                       : hold >= 20 ? " · 2 crew"
+                                    : " · 1 crew"),
+                  26, 202, log_available ? 178 : 290, 15, kPaper);
           }
           if (!port) {
             label("Pier · 20 wood + 8 stone · 4 turns", 26, 232, 290, 15,
@@ -2494,8 +3354,10 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
             return;
           }
           if (!visiting) {
-            label("#" + std::to_string(port->ship_id) + " · Hull " +
-                      std::to_string(port->hull) + "% · " +
+            label((save.ship_names.contains(port->ship_id)
+                       ? ShipName(save, *port)
+                       : "#" + std::to_string(port->ship_id)) +
+                      " · Hull " + std::to_string(port->hull) + "% · " +
                       (port->construction
                            ? "Yard: " + std::to_string(port->construction)
                        : port->storm ? "Storm"
@@ -2505,11 +3367,22 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
           auto landfall = [&](int target) {
             if (target <= -7) {
               const int region = -target - 7;
-              return Tr("Northern crossing") + " " +
-                     std::to_string(region + 1) +
+              return (save.discoverers[region] >= 0
+                          ? FeatureName(save, region, 0)
+                          : Tr("Northern crossing") + " " +
+                                std::to_string(region + 1)) +
                      (save.survey_camps.at(region).y ? " · " + Tr("Camp") : "");
             }
             if (target == -6) {
+              if (port->log.mission == Mission::kCircumnavigate) {
+                return Tr("World circuit") + " · " +
+                       std::to_string(int(OrbitDegrees(save, *port))) +
+                       "° / 360°";
+              }
+              if (port->log.mission == Mission::kFish) {
+                return Tr("Sea fishing") + " · " +
+                       std::to_string(port->log.catch_count);
+              }
               return Tr("Custom survey");
             }
             if (target < 0) {
@@ -2925,10 +3798,13 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
               "Housing");
           metric(1, "heart", std::to_string(save.city_morale[town]), "Morale");
           metric(2, "good_2", std::to_string(food), "Food");
-          label(people ? std::to_string(people) + " per turn   ·   " +
-                             std::to_string(food / people) + " turns left"
-                       : "No food demand",
-                24, 252, 292, 16, people > food ? kAccent : kTeal, true);
+          label(people
+                    ? std::to_string(FoodDemand(people)) + " per turn   ·   " +
+                          std::to_string(food / FoodDemand(people)) +
+                          " turns left"
+                    : "No food demand",
+                24, 252, 292, 16, FoodDemand(people) > food ? kAccent : kTeal,
+                true);
           if (button("Warehouse", {22, 277, 142, 34}, key + "stock",
                      planning)) {
             manage(town, 1);
@@ -3003,6 +3879,11 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
       label(std::to_string(LeaguePartners(save)) + " / 3 linked allies", 24,
             395, 171, 15, kAccent);
       label("70 trust + capital road", 24, 417, 171, 14, kPaper);
+      if (button("F6 · Expeditions", {22, 439, 174, 32}, "field-journal",
+                 planning)) {
+        ui.field_page = 0;
+        ui.field_status.clear();
+      }
     } else {
       for (int row = 0; row < rows; ++row) {
         const int index = ui.strategy_roster_page * rows + row;
@@ -3023,7 +3904,8 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
           DrawRectangleRoundedLinesEx(box, compact ? 1.f : .45f, 10, 1.5f,
                                       selected ? kAccent : kSoft);
         }
-        Portrait(npc, {compact ? 36.f : 40.f, y + 21}, 20, selected);
+        ResidentPortrait(save, npc, {compact ? 36.f : 40.f, y + 21}, 20,
+                         selected);
         const bool waiting = resident->order.retry > 0;
         const Color status =
             resident->state != "active" || resident->health < 30
@@ -3035,8 +3917,9 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
         if (!compact) {
           label(ResidentName(save, npc), 66, y + 12, 105, 18,
                 selected ? kAccent : kPaper);
-          label(ShortOrder(*resident), 66, y + 30, 103, 15,
-                waiting ? kAccent : kSoft);
+          const auto role = duty(*resident);
+          label(role.empty() ? ShortOrder(*resident) : role, 66, y + 30, 103,
+                15, waiting ? kAccent : kSoft);
           const Vector2 badge{184, y + 21};
           DrawCircleV(badge, 12, kInk);
           DrawRing(badge, 10, 12, -90,
@@ -3095,6 +3978,107 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
     }
   };
   draw_roster();
+  if (planning && !ui.realm_open && OwnsCity(save, city) &&
+      !ui.shortcuts_open) {
+    const bool guide = ui.opening_guide && save.turn < 50;
+    const bool offer =
+        save.turn < 50 && (!ui.guide_dismissed || ui.strategy_goals);
+    const bool hints = ActiveSettings().economy_hints;
+    const bool show_goal = guide || ui.strategy_goals;
+    const float span = std::min(610.f, w - 2 * (side + 24));
+    const float x = (w - span) / 2;
+    float top = 72;
+    const bool shortcut_tip = guide && !ui.shortcut_tip_seen;
+    const float height = (hints ? 58 : 0) + (offer || guide ? 39 : 0) +
+                         (show_goal ? 64 : 0) + (shortcut_tip ? 30 : 0);
+    if (height > 0 && span >= 300) {
+      ui.advice_bounds = {x, top, span, height};
+      panel(ui.advice_bounds);
+      auto text = [&](const std::string& value, float offset, Color color) {
+        LedgerText(value, {x + 10, top + offset, span - 20, 24}, 17, color);
+      };
+      if (hints) {
+        const auto plan = ForecastMeals(save, city);
+        const auto& stock = save.stocks[city];
+        const int food = stock[2] + stock[4], demand = FoodDemand(plan.workers);
+        const int harvest = plan.harvest;
+        const int morale = save.city_morale[city];
+        const int projected = plan.morale;
+        const auto source =
+            TownClimate(save, city).fishing ? "Fish" : "Berries";
+        text(Tr("Estimate") + "  ·  " + Tr("Food") + " " +
+                 std::to_string(food) + " − " + std::to_string(demand) + "   " +
+                 Tr(source) + " +" + std::to_string(harvest) + "   ·   " +
+                 Tr("Morale") + " " + std::to_string(morale) + " → " +
+                 std::to_string(projected),
+             4, kAccent);
+        text(Tr(plan.advice), 29, kPaper);
+        top += 58;
+      }
+      if (offer || guide) {
+        const float farm_width = guide ? std::min(152.f, span * .32f) : 0;
+        if (button(guide ? "Stop tutorial" : "First 50 turns",
+                   {x + 10, top + 3, span - 132 - farm_width, 30},
+                   "opening-guide")) {
+          ui.opening_guide = !guide;
+          ui.guide_dismissed = true;
+        }
+        if (guide &&
+            button("Farming",
+                   {x + span - 114 - farm_width, top + 3, farm_width - 8, 30},
+                   "farming-guide")) {
+          const auto& chapters = ManualChapters();
+          const auto chapter = std::find_if(
+              chapters.begin(), chapters.end(),
+              [](const auto& entry) { return entry.title == "Farming"; });
+          ui.chapter = chapter == chapters.end()
+                           ? 0
+                           : static_cast<int>(chapter - chapters.begin());
+          ui.book_page = 0;
+          ui.book_cover = false;
+          ui.manual_open = true;
+        }
+        if (button("Close", {x + span - 114, top + 3, 104, 30},
+                   "dismiss-guide")) {
+          ui.guide_dismissed = true;
+          ui.opening_guide = false;
+          ui.strategy_goals = false;
+        }
+        top += 39;
+      }
+      if (show_goal) {
+        const auto goals = StateGoals(save, city);
+        int index = ui.goal_index % goals.size();
+        if (guide) {
+          index = OpeningGoalIndex(goals);
+        }
+        const auto& goal = goals[index];
+        const std::string status = Tr(goal.title) + "  " +
+                                   std::to_string(goal.current) + "/" +
+                                   std::to_string(goal.target);
+        if (guide) {
+          text(Tr("Turn") + " " + std::to_string(save.turn + 1) + "/50   ·   " +
+                   status,
+               4, kTeal);
+        } else if (button(status + "  >", {x + 12, top + 2, span - 24, 28},
+                          "cycle-goal")) {
+          ui.goal_index = (index + 1) % goals.size();
+        }
+        const bool waiting =
+            guide && goal.title == "Gather five times" && selected_person &&
+            selected_person->order.kind == "gather" &&
+            selected_person->order.status == kNoReachableResource;
+        text(Tr(waiting ? "No reachable sites. Try wood or stone in Work."
+                        : goal.step),
+             32, kPaper);
+        if (shortcut_tip) {
+          text(Tr("Hold Option / Alt to see hotkeys. Press a key to jump "
+                  "there."),
+               62, kAccent);
+        }
+      }
+    }
+  }
   auto draw_orders = [&] {
     ui.order_bounds = {};
     const auto* resident = GetCitizen(save, save.controlled_npc);
@@ -3112,13 +4096,15 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
       }
     } else if (ui.work_picker) {
       const auto& work = WorkOrders();
-      ui.order_bounds = {right, h - 510, side, 392};
+      const float height = 59 + 37 * work.size();
+      const float top = h - 118 - height;
+      ui.order_bounds = {right, top, side, height};
       panel(ui.order_bounds);
-      label("REPEATING WORK", right + 14, h - 486, 195, 16, kAccent);
-      if (button("X", {right + side - 40, h - 503, 32, 31}, "close-work")) {
+      label("REPEATING WORK", right + 14, top + 24, 195, 16, kAccent);
+      if (button("X", {right + side - 40, top + 7, 32, 31}, "close-work")) {
         ui.work_picker = false;
       }
-      float row = h - 461;
+      float row = top + 49;
       for (const auto& order : work) {
         Icon("good_" + std::to_string(order.good),
              {right + 12, row + 3, 25, 25});
@@ -3217,7 +4203,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
         }
       } else if (voyage) {
         const bool ready = save.vehicle > 0 && OwnsVessel(save, save.vehicle);
-        label(ready ? Vessel(save.vehicle).name : "Select a vessel in Realm",
+        label(ready ? Vessel(save.vehicle).name : "Select a vessel in World",
               right + 14, y + 11, side - 28, 15, kTeal);
         y += 28;
         command(OpenWater(save, ui.command_target.position) ? "Sail here"
@@ -3327,7 +4313,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
   ui.subject_bounds = {14, middle - 36, subject_width, 72};
   Panel(ui.subject_bounds, 36);
   if (resident) {
-    Portrait(save.controlled_npc, {51, middle}, 30, true);
+    ResidentPortrait(save, save.controlled_npc, {51, middle}, 30);
   } else {
     Emblem(Mark::kCrown, {51, middle}, 36, kAccent);
   }
@@ -3427,7 +4413,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
   }
   const bool valid_city =
       city >= 0 && city < static_cast<int>(save.stocks.size());
-  const int people = valid_city ? CityPopulation(save, city) : 0;
+  const int people = valid_city ? FoodDemand(CityPopulation(save, city)) : 0;
   const int food = valid_city ? save.stocks[city][2] + save.stocks[city][4] : 0;
   const Vector2 sun{w - 66, middle};
   const float reserve = std::min(159.f, left - 133);
@@ -3487,8 +4473,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
       const auto delta = Project(building.pos - ground);
       if (std::abs(delta.x) > 43 || delta.y < 0 ||
           delta.y > (building.hall ? 130 : 86) ||
-          !world.ActiveAt(building.pos) ||
-          !ExploredAt(save.explored, building.pos)) {
+          !world.ActiveAt(building.pos)) {
         continue;
       }
       const auto target = PickCommandTarget(

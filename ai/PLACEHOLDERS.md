@@ -20,6 +20,9 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [README
 
 ## Population and settlement management
 
+- Both farm-first tutorial routes reached expansion without hunger in 30 worlds. Only four of 60 runs made contact within 50 turns. Travel can stall and residents can die. With municipal harvesting disabled, three of 178 six-person starts missed meals between deliveries.
+- Wild starter resources are equal except for four extra tundra mineral sites. Gardens are granted only at world creation. Without personal deliveries, seasonal tests found hunger in 30 of 176 towns with one worker busy. Forecasts exclude future deliveries and weather shocks. Towns and the owned production catalogue use scrolling panels; other ledger pages still use dense rows.
+
 - Named municipal crews share aggregate yields rather than walking to individual harvest sites. A plan adds one project per turn, without multi-stage scheduling or custom contract terms. Reviews show net changes, not a transaction-by-transaction explanation. Officers have individual preferences, not factions or personal grudges.
 
 - Houses, traditions, earned renown and hall dedications do not simulate family trees, generations, religious movements, cultural exchange or rival victory campaigns.
@@ -32,7 +35,7 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [README
 ## Resident work and production
 
 - Workshop attendance is checked within 112 units. Building upkeep covers workshops, but there are no shifts, local warehouse runners, productivity bonuses for artisans or separate running costs per job.
-- Resident orders remain local to explored home-town land, with terrain loaded independently of the camera. Low/Normal/High work priority breaks equal-deadline work ties only; automatic task selection, other rare-material mining, underwater work, cross-border hiring and specialized scholar/engineer output remain absent.
+- Resident orders remain local to home-town land, with terrain loaded independently of the camera. Low/Normal/High work priority breaks equal-deadline work ties only; automatic task selection, other rare-material mining, underwater work, cross-border hiring and specialized scholar/engineer output remain absent.
 - Governors can order inputs from eligible direct neighbors. Owned-town distribution remains manual outside approved orders. Independent craft targets two copies of the local specialty; only steelworking towns plan an intermediate steel batch. No general production chains or market monopolies.
 
 ## Trade, rare resources and town economy
@@ -75,14 +78,14 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [README
 
 - The template set is small: supplies, knowledge, a town-discovery survey and five spare-item commissions (wood swords, traveler outfits, axes, potions, repair kits). Commissions consume two warehouse copies per town/type for trust; other crafted-item objectives, branching chains, multi-stage story projects and a complete balanced campaign remain absent.
 - Need calculations use local stock, pending orders/shipments, accessible queued steel and abstract management-plot harvests. They do not forecast physical planting/gathering output, citizen consumption or the full production economy. Different towns can legitimately request the same goods.
-- Task markers identify explored delivery towns, without route guidance or undiscovered survey targets. Distance sorting uses straight-line distance; rewards sort coins first and group nonmonetary rewards rather than estimating their value. Old completed/abandoned expiring tasks are pruned above 1536 records toward 1024; active escrow and permanent reward records are protected and can still fill the 2048-record cap.
+- Task markers identify delivery towns, without route guidance or undiscovered survey targets. Distance sorting uses straight-line distance; rewards sort coins first and group nonmonetary rewards rather than estimating their value. Old completed/abandoned expiring tasks are pruned above 1536 records toward 1024; active escrow and permanent reward records are protected and can still fill the 2048-record cap.
 
 ## Skills, research and technology exchange
 
 - Skills are unlocked flags, without levels, experience or specialization progression. Several milestones are generic activity counters.
 - The research tree needs a scholar and six work units. State skill lessons, hospital upgrades and acquired technologies still resolve immediately. No competing discoveries or knowledge exchange.
 - Town technologies are defined by type, without evolving discoveries, research competition or dynamic knowledge exchange.
-- The dependency tree covers skills, research, milestones and town technologies, and the Charter panel shows a five-objective victory condition. A guided tutorial, complete recipe dependency graph, multiple victory types and AI competitors remain absent.
+- The dependency tree covers skills, research, milestones and town technologies. The Charter panel shows a five-objective victory condition. The opening guide does not cover the full campaign. A complete recipe dependency graph and multiple victory types remain absent.
 - Unlock pacing and the new production/economy/population loop have functional checks, not comprehensive long-play balance validation.
 
 ## Crafting, equipment and character progression
@@ -110,8 +113,8 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [README
 
 - Local sailing and sonar still use resident equipment and shared personal hull health. Diving, underwater work and campfire placement lack strategic orders.
 - Towns can have up to three automatically sited piers where the coast permits. Incoming voyages use the first pier only. The port road improves the straight depot approach without routing around local obstacles or joining the intercity road network. Each pier handles one stored resource and one cart at a time. A dry dock holds one reserve ship. Shipwrights work at the town shipyard.
-- Merchant lines run 1–10 round trips between owned depots, with one resource per leg. Hiring a foreign carrier is a single order on one rowboat per eligible shipyard town. Paid jobs for your ships link two known foreign island ports for 1–5 rounds. Return loads use the same pair; no mixed cargo or pickups on unrelated routes. No player-to-player networking, autonomous fleet planning, passenger service, custom freight courses or free-roaming shore parties. A blocked course waits without a diversion.
-- Custom surveys cover northern waters only. Four classes require a separate specialist. Water tanks refill at departure without a town water supply. The inner harbor adds a second reserve slot. Charts stay at the pier. There is no rescue service or chart trading. Marine animals and ice are scenery.
+- Merchant lines run 1–10 round trips between owned depots, with one resource per leg. Hiring a foreign carrier is a single order on one rowboat per eligible shipyard town. Paid jobs for your ships link two known foreign island ports for 1–5 rounds. Return loads use the same pair; no mixed cargo or pickups on unrelated routes. No player-to-player networking, general passenger service, custom freight courses or free-roaming shore parties. A blocked course waits without a diversion.
+- Custom surveys cover northern waters only. Water tanks refill without a town water supply. Only the World circuit uses a wrapping sea lane. Archived charts cannot be sold. Only the captain of a timed-out expedition can escape on a raft. Fishing uses ordinary hulls. Whale and dolphin pods follow fixed seasonal paths without breeding or population loss.
 - Wind, currents, soundings and storm damage affect commissioned vessels. There is no inertia, buoyancy, vessel traffic simulation or wreck recovery.
 
 ## Underwater exploration and camera
@@ -123,10 +126,14 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [README
 
 ## World generation, biomes and resources
 
-- Beyond the island towns and five outer sectors, three uninhabited northern landmasses have seeded coasts and fixed landing corridors. Inland parties follow a single freshwater route. Camps are markers, not towns. No settlers, colonial supply lines, new civilizations, exclusive northern goods, custom names or circumnavigation.
+- Each northern society has eight named residents, two ship slots and one foreign post. Councils manage stores, barter and pilotage rather than full mainland budgets. Knowledge trade covers three sailing manuals. Colonies hold three settlers; group evacuation requires a shared home port. Explorer houses use adoption through mentorship. The archive keeps 128 reports.
+- Climbs need a dry approach within 3,000 units of a local party or 2,640 of a surveyed northern camp. Pioneer bases persist but cannot dispatch expeditions or run supply lines. Local routes branch at ledges; Caravel parties follow a single line. No free inland plotting. Mountain relief is illustrative.
+- Local teams share equipment, can cache food and get help from nearby rescuers. No dedicated evacuation missions, lasting injury types, equipment repairs or regular ore freight. Hoists produce finite loads for local return and regional sale, not workshop inputs. Independent climbs use one town artisan.
+- Discovery deals support a single counteroffer, private exchange, 120-turn information exclusivity and joint hoist investment. No general extraction leases, secondary trading or autonomous foreign publishers. Newspapers cover domestic discoveries and their international releases, not full state chronicles. Some field text is English only.
 - Settlements occupy a finite seeded region around fixed landmarks. Distant exploration generates terrain, not an endlessly expanding settlement network.
+- Lake outlines vary by world seed, but basin centers are fixed. Older worlds regenerate the new shores, so existing waterfront sites can change terrain. Atlas ridges illustrate elevation and do not block travel.
 - Player roads/bridges are explicitly plotted complete routes, without maintenance, traffic capacity or territorial right-of-way negotiations. Local town paths remain generated scenery; inter-town roads are not generated automatically.
-- Wild harvested sites stay depleted. Exact planting orders fetch two wood and two berries physically, then plant once at an explored clear home-town site; repeat work chooses sites automatically. Owned plots can be removed without refund. Soil fertility is absent; warehouse-funded management plots are still abstract timers.
+- Wild sites stay depleted. Farmers renew physical berry plots; warehouse-funded plots use timers and yield once. Greenhouses are town upgrades without a separate building. No soil fertility or warehouse spoilage; repeated harvests can accumulate large surpluses.
 - Animals wander/flee locally, without breeding, food chains or persistent population simulation.
 - Sea weather is separate from local daily disruptions. Express charters retain their abstract northern lanes. No visual weather, day/night cycle, caves or continuous elevation.
 
@@ -136,7 +143,8 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [README
 
 ## Map and exploration
 
-- Cartography uses scale-dependent cached raster detail and exploration cells, not an unlimited-resolution geographic model.
+- The globe projects surface terrain onto a sphere. Planet size changes the equatorial distance and campaign milestone, not the starting towns, victory thresholds or economic pace. Local movement and construction use flat charts.
+- Close zoom flattens into a town plan. Buildings, piers, walls and built roads follow world coordinates; paths around the square and regional tree clusters are illustrative. Historical borders and strategic route overlays are missing.
 - Political/economic layers show discovered towns and remembered deposits. The main view shows owned circular borders and selected orders; complete regional borders, production forecasts and army-scale strategic overlays are absent.
 - Road planning supports mouse or keyboard plotting and editing existing intermediate points (move/insert/remove), with at most 64 points and 128 roads. Rebuilding requires an owned source, full exploration and the full new construction cost without refund; active freight and occupied supporting bridges block replacement. Endpoints stay fixed; controller plotting remains absent.
 
@@ -148,11 +156,11 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [README
 
 ## Menus, controls and save management
 
-- Localization is partial. Main menus, settings, core map controls, State navigation and the Knowledge tree have translations. All 14 chapters have short translated guides; the full manual remains in English. Detailed management rows, event reports, many orders, item descriptions and dialogue still use English.
+- Localization is partial. Main menus, settings, core map controls, State navigation and the Knowledge tree have translations. All 15 chapters have short translated guides; the full manual remains in English. Detailed management rows, event reports, many orders, item descriptions and dialogue still use English.
 
 - Towns stores one pending letter per sender. Trust follows town contracts, without a separate personal grudge model or comprehensive bilateral diplomatic history.
 
-- Hidden raylib checks cover the first work order, turn completion, Realm, Fleet, Option/Alt shortcuts, opening all eight State sections and a sample council proposal. Free-camera and exact-target mouse workflows, large text, longer campaigns and balance still need playtesting. Older manual-control smoke scripts require adaptation.
+- Hidden raylib checks cover the first work order, approval, turn completion, navigation, Fleet, Option/Alt shortcuts, management tabs and a sample council proposal. Free-camera and exact-target mouse workflows, large text, longer campaigns and balance still need playtesting. Older manual-control smoke scripts require adaptation.
 
 - The strategy HUD supports mouse and keyboard focus. A complete controller command workflow, controller remapping/text entry, screen-reader support and color customization are absent.
 - History keeps all recorded events, with 512 recent entries and 32-result windows. Search scans the archive. Discovery gates town news; there is no intelligence network, complete participant graph or model-generated historical narrative.
@@ -161,9 +169,11 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [README
 
 - Living enemy health, position and attack state are transient; chunk regeneration/reload can reset a surviving enemy. Foreign NPC/animal movement and active projectiles are also transient.
 - Each turn is one chronicle day (360 per year) and thirty seconds of simulation. Partial turns persist; transient enemies and projectiles can differ after reload. No offline progression.
-- Fresh strategy worlds use schema 20 only. Older formats are rejected without conversion; generated resident identities still rely on stable NPC indices within the current format.
+- Fresh strategy worlds use schema 20 only. Older formats and development saves missing the new fleet, career or marine population records are rejected without conversion. Resident identities rely on stable NPC indices.
 
 ## Local model integration
+
+- NPCs receive selected town facts, lesson progress for sailing questions and a keyword-matched manual excerpt. Retrieval can miss a topic. The optional Qwen LoRA is a local pilot, not bundled or validated for general use.
 
 - Chat persists up to four completed exchanges per NPC for at most 128 NPC identities. It has no structured relationship/story memory, quest generation, authoritative negotiation or world actions. Model replies can be inaccurate; real-model conversation quality and the chat UI remain unvalidated in a game window.
 - Council holds one model proposal until the turn changes. Persistent ruler initiatives use engine rules, not model inference.

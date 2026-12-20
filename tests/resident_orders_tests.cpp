@@ -204,7 +204,8 @@ int main() {
     save.explored.clear();
     frontier::OrderResident(save, worker, "gather", 2);
     Run(world, save, 100);
-    Check(save.harvested.empty(), "Workers cannot gather unexplored resources");
+    Check(save.harvested.contains(berry.id),
+          "Local harvests do not depend on survey history");
     save = initial;
     auto& chunk = world.chunks.at({0, 0});
     chunk.enemies.push_back({900009, {70, 24}, {70, 24}, {70, 24}});

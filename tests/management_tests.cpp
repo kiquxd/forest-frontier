@@ -53,14 +53,12 @@ void Board(frontier::Save save) {
             before == frontier::WriteNation(save),
         "Reward sorting ranks coins descending without allocating any payment");
   save.explored.clear();
-  Check(!frontier::MarkCityTask(save, 2).ok && save.map_notes.empty(),
-        "An objective marker cannot expose unexplored delivery terrain");
   const auto position = frontier::Settlements()[1].pos + frontier::Vec{55, 55};
-  save.explored.insert(frontier::MapCell(position));
   const auto explored = save.explored;
   Check(frontier::MarkCityTask(save, 2).ok &&
             frontier::MarkCityTask(save, 2).ok && save.map_notes.size() == 1 &&
-            save.explored == explored && !save.map_notes[0].underwater,
+            save.explored == explored && !save.map_notes[0].underwater &&
+            frontier::Length(save.map_notes[0].position - position) < 1,
         "Repeated task marking updates one surface note without exploration");
   save.map_notes[0].text = "Personal reminder";
   Check(frontier::MarkCityTask(save, 2).ok && save.map_notes.size() == 2 &&

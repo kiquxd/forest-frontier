@@ -140,6 +140,7 @@ void Production(frontier::Save save, const std::filesystem::path& directory) {
       "Only the original running job completes at its unchanged deadline");
 }
 void Construction(frontier::Save save, const std::filesystem::path& directory) {
+  save.plots.clear();
   const int city = save.home_city;
   for (const auto& skill : frontier::Skills()) {
     save.skills.insert(skill.id);

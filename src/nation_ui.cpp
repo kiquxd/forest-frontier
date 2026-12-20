@@ -5,10 +5,12 @@
 #include <ctime>
 #include <functional>
 #include <iomanip>
+#include <iterator>
 #include <map>
 #include <set>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "careers.hpp"
@@ -49,6 +51,18 @@ struct NationRow {
   int material{-1};
   bool headline{};
   bool offer{};
+  std::string category{};
+  std::array<std::string, 3> forecast{};
+  bool blocks_harvest{};
+  int model_npc{-1};
+  std::vector<std::string> looks{};
+  int worn{};
+};
+struct Topic {
+  std::string title;
+  std::string summary;
+  std::vector<size_t> entries;
+  bool warning{};
 };
 std::string ProjectSummary(const Save& save, const CivicOrder& order) {
   if (order.supplier >= 0) {
@@ -166,7 +180,7 @@ void CivicRows(World& world, Save& save, Ui& ui, int city,
   rows.push_back(
       {"Proposed site · " + kind,
        rules.building.empty()
-           ? "Find a clear explored site in the active town. Review before "
+           ? "Find a clear site in the active town. Review before "
              "approval."
            : "Reserved in plan: " + rules.building + " · " +
                  std::to_string(std::lround(rules.x)) + ", " +
@@ -190,7 +204,7 @@ void CivicRows(World& world, Save& save, Ui& ui, int city,
            std::to_string(save.housing[city] - CityPopulation(save, city)) +
            " spare places",
        "With one or fewer spare beds, propose an extension or a house on "
-       "active explored land at turn review.",
+       "active land at turn review.",
        "town", rules.expand_housing ? "Stop plans" : "Plan homes",
        [change, rules]() mutable {
          rules.expand_housing = !rules.expand_housing;
@@ -448,6 +462,373 @@ constexpr Color kGold{238, 193, 113, 255};
 constexpr Color kParchment{246, 234, 203, 255};
 constexpr Color kMist{168, 192, 185, 255};
 constexpr Color kNight{12, 29, 34, 255};
+constexpr Color kReady{149, 225, 190, 255};
+constexpr Color kMissing{255, 171, 138, 255};
+
+// Lay out the whole sheet before clamping its offset: filtering or folding
+// can shorten it by several screens in a single frame.
+class LedgerSheet {
+ public:
+  LedgerSheet(Rectangle area, float& offset) : area_(area), offset_(offset) {
+  }
+  float Width() const {
+    return area_.width - 10;
+  }
+  void Add(float height, std::function<void(Rectangle, bool)> draw) {
+    blocks_.push_back({height, std::move(draw)});
+    height_ += height;
+  }
+  void Paragraph(const Renderer& renderer, const std::string& text, float size,
+                 Color tint, float inset = 18) {
+    const auto lines = renderer.WrapLines(text, Width() - 2 * inset, size);
+    const float step = Renderer::TextSize(size) + 7;
+    Add(step * lines.size() + 6, [=, &renderer](Rectangle box, bool) {
+      for (const auto& line : lines) {
+        renderer.Text(line, box.x + inset, box.y + 3, size, tint);
+        box.y += step;
+      }
+    });
+  }
+  void Scroll(int direction) {
+    offset_ += direction * std::max(40.f, area_.height - 72);
+  }
+  void Draw(bool keyboard) {
+    if (CheckCollisionPointRec(GetMousePosition(), area_)) {
+      offset_ -= GetMouseWheelMove() * 52;
+    }
+    if (keyboard) {
+      Scroll(IsKeyPressed(KEY_PAGE_DOWN) - IsKeyPressed(KEY_PAGE_UP));
+    }
+    const float limit = std::ceil(std::max(0.f, height_ - area_.height));
+    offset_ = std::clamp(offset_, 0.f, limit);
+    const float bottom = area_.y + area_.height;
+    DrawRectangleRec(area_, {17, 39, 43, 255});
+    BeginScissorMode(area_.x, area_.y, area_.width, area_.height);
+    float y = area_.y - std::round(offset_);
+    for (const auto& block : blocks_) {
+      const float next = y + block.height;
+      if (next > area_.y && y < bottom) {
+        // Never register clipped buttons in the global focus or mouse layer.
+        block.draw({area_.x, y, Width(), block.height},
+                   y >= area_.y && next <= bottom);
+      }
+      y = next;
+    }
+    EndScissorMode();
+    if (limit > 0) {
+      const float thumb = std::max(18.f, area_.height * area_.height / height_);
+      DrawRectangleRec(
+          {area_.x + area_.width - 6,
+           area_.y + (area_.height - thumb) * offset_ / limit, 4, thumb},
+          kGold);
+    }
+  }
+
+ private:
+  struct Block {
+    float height;
+    std::function<void(Rectangle, bool)> draw;
+  };
+  Rectangle area_;
+  float& offset_;
+  float height_{};
+  std::vector<Block> blocks_;
+};
+struct LedgerControls {
+  const Renderer& renderer;
+  std::function<bool(Rectangle, const std::string&, bool, bool,
+                     const std::string&)>
+      button;
+  std::function<void(const std::string&, Rectangle)> icon;
+
+  void Actions(const NationRow& row, Rectangle box, Ui& ui,
+               bool visible) const {
+    if (!row.primary) {
+      return;
+    }
+    const float width = std::min(172.f, (box.width - 46) / 2);
+    Rectangle first{box.x + 18, box.y + 4, width, 36};
+    Rectangle second{first.x + width + 10, first.y, width, 36};
+    const bool decision = row.id.ends_with(":decision");
+    if (!visible) {
+      renderer.LedgerText(Tr(row.first), first, 17, kMist);
+      renderer.LedgerText(Tr(row.second), second, 17, kMist);
+      return;
+    }
+    if (decision) {
+      ui.plan_button = first;
+    } else if (row.id.ends_with(":change")) {
+      ui.council_button = second;
+    } else if (row.id.starts_with("open-council:")) {
+      ui.council_button = first;
+    }
+    const auto& id = row.id.empty() ? row.title : row.id;
+    if (button(first, row.first, row.enabled,
+               decision || (row.enabled && row.id.starts_with("recipe:")),
+               id)) {
+      row.primary();
+    }
+    if (row.secondary &&
+        button(second, row.second, true, false, id + ":secondary")) {
+      row.secondary();
+    }
+  }
+  void Header(LedgerSheet& sheet, const std::string& title,
+              const std::string& summary, bool open, bool warning,
+              const std::string& id, std::function<void()> toggle) const {
+    sheet.Add(50, [=, this](Rectangle box, bool visible) {
+      box.height -= 4;
+      const bool hover =
+          visible &&
+          (UiFocused(box) || CheckCollisionPointRec(GetMousePosition(), box));
+      DrawRectangleRec(box, hover  ? Color{48, 88, 81, 255}
+                            : open ? Color{39, 75, 71, 255}
+                                   : Color{29, 56, 59, 255});
+      const float split = summary.empty()       ? box.width
+                          : summary.size() <= 3 ? box.width - 47
+                                                : box.width * .62f;
+      renderer.LedgerText(open ? "−" : "+", {box.x + 4, box.y, 32, box.height},
+                          23, kGold);
+      renderer.LedgerText(Tr(title),
+                          {box.x + 39, box.y, split - 45, box.height}, 20,
+                          open ? kGold : kParchment, false);
+      if (!summary.empty()) {
+        renderer.LedgerText(
+            (warning ? "!  " : "") + Tr(summary),
+            {box.x + split, box.y, box.width - split - 9, box.height}, 17,
+            warning ? kMissing : kMist);
+      }
+      if (visible && UiActivate(box, true, id)) {
+        toggle();
+      }
+    });
+  }
+  void ScrollButtons(LedgerSheet& sheet, float x, float y,
+                     const std::string& id) const {
+    if (button({x, y, 56, 34}, "↑", true, false, id + ":up")) {
+      sheet.Scroll(-1);
+    }
+    if (button({x + 62, y, 56, 34}, "↓", true, false, id + ":down")) {
+      sheet.Scroll(1);
+    }
+  }
+};
+
+void DrawTownTopics(const LedgerControls& controls, Ui& ui, Rectangle body,
+                    const std::vector<Topic>& topics,
+                    const std::vector<NationRow>& rows) {
+  const auto& renderer = controls.renderer;
+  LedgerSheet sheet(body, ui.town_scroll);
+  ui.plan_button = ui.council_button = {};
+  for (const auto& group : topics) {
+    if (group.entries.empty()) {
+      continue;
+    }
+    const bool open =
+        ui.town_topics.try_emplace(group.title, group.title == "Turn plan")
+            .first->second;
+    controls.Header(sheet, group.title, group.summary, open, group.warning,
+                    "topic:" + group.title, [&ui, &group, open] {
+                      ui.town_topics[group.title] = !open;
+                    });
+    if (!open) {
+      continue;
+    }
+    for (auto index : group.entries) {
+      const auto& row = rows[index];
+      sheet.Paragraph(renderer, row.title, 20, kParchment);
+      if (!row.forecast.front().empty()) {
+        sheet.Add(67, [&](Rectangle box, bool) {
+          const float unit = (box.width - 36) / 3;
+          constexpr std::array labels{"Food", "Wood", "Reeds"};
+          for (int i = 0; i < 3; ++i) {
+            const float x = box.x + 18 + i * unit;
+            DrawRectangleRec({x, box.y, unit - 6, 62}, kNight);
+            renderer.LedgerText(Tr(labels[i]), {x, box.y + 3, unit - 6, 24}, 17,
+                                kMist);
+            renderer.LedgerText(row.forecast[i], {x, box.y + 28, unit - 6, 31},
+                                22, kGold);
+          }
+        });
+      }
+      sheet.Paragraph(renderer, row.detail, 18, kMist);
+      if (row.primary) {
+        sheet.Add(46, [&](Rectangle box, bool visible) {
+          controls.Actions(row, box, ui, visible);
+        });
+      }
+      sheet.Add(14, [](Rectangle box, bool) {
+        DrawRectangleRec({box.x + 18, box.y + 5, box.width - 36, 1},
+                         Fade(kMist, .25f));
+      });
+    }
+  }
+  sheet.Draw(true);
+  controls.ScrollButtons(sheet, body.x, body.y + body.height + 15,
+                         "town-scroll");
+}
+void DrawCatalogue(const LedgerControls& controls, Ui& ui, Rectangle body,
+                   const std::vector<NationRow>& rows) {
+  const auto& renderer = controls.renderer;
+  const auto& workshop = rows.front();
+  const float right = body.x + body.width;
+  const float footer = body.y + body.height + 15;
+  const std::string filter =
+      std::to_string(ui.gov_city) + ":" + std::to_string(ui.gov_facility) +
+      ":" + (ui.ready_recipes_only ? "ready:" : "all:") + ui.production_search;
+  if (ui.catalogue_filter != filter) {
+    ui.catalogue_filter = filter;
+    ui.catalogue_scroll = ui.recipe_scroll = 0;
+    ui.catalogue_selection.clear();
+  }
+  renderer.LedgerText(Tr(workshop.title),
+                      {body.x, body.y, body.width - 286, 36}, 20, kParchment,
+                      false);
+  if (controls.button({right - 278, body.y, 102, 36}, "Change", true, false,
+                      workshop.id)) {
+    workshop.primary();
+    return;
+  }
+  if (controls.button({right - 166, body.y, 166, 36}, "Available only", true,
+                      ui.ready_recipes_only, "ready-filter")) {
+    ui.ready_recipes_only = !ui.ready_recipes_only;
+    return;
+  }
+  body.y += 46;
+  body.height -= 46;
+  const float list_width = std::floor(body.width * .37f);
+  Rectangle list{body.x, body.y, list_width, body.height};
+  Rectangle card{body.x + list_width + 12, body.y, body.width - list_width - 12,
+                 body.height};
+  LedgerSheet items(list, ui.catalogue_scroll);
+  LedgerSheet details(card, ui.recipe_scroll);
+  std::vector<Topic> groups;
+  const NationRow* selected = nullptr;
+  for (size_t i = 1; i < rows.size(); ++i) {
+    const auto& row = rows[i];
+    auto it = std::find_if(groups.begin(), groups.end(), [&](const auto& g) {
+      return g.title == row.category;
+    });
+    if (it == groups.end()) {
+      groups.push_back({row.category, "", {}, false});
+      it = std::prev(groups.end());
+    }
+    it->entries.push_back(i);
+    if (row.id == ui.catalogue_selection) {
+      selected = &row;
+    }
+  }
+  if (!selected) {
+    selected = &rows.at(1);
+    ui.catalogue_selection = selected->id;
+    ui.recipe_scroll = 0;
+  }
+  for (const auto& group : groups) {
+    const bool searching =
+        !ui.production_search.empty() || ui.ready_recipes_only;
+    const auto key = (searching ? "filter:" : "browse:") + group.title;
+    const bool open =
+        !ui.catalogue_folded
+             .try_emplace(key, !searching && group.title != selected->category)
+             .first->second;
+    controls.Header(items, group.title, std::to_string(group.entries.size()),
+                    open, false, "category:" + key,
+                    [&ui, key, open] { ui.catalogue_folded[key] = open; });
+    if (!open) {
+      continue;
+    }
+    for (auto i : group.entries) {
+      const auto& row = rows[i];
+      const auto name = renderer.WrapLines(row.title, items.Width() - 70, 18);
+      const float line_height = Renderer::TextSize(18) + 4;
+      items.Add(
+          std::max(45.f, line_height * name.size() + 10),
+          [&, name, line_height](Rectangle box, bool visible) {
+            const bool active = &row == selected;
+            if (active ||
+                (visible && (UiFocused(box) || CheckCollisionPointRec(
+                                                   GetMousePosition(), box)))) {
+              DrawRectangleRec(box, active ? Color{56, 78, 65, 255}
+                                           : Color{32, 63, 61, 255});
+              DrawRectangleRec({box.x, box.y, 3, box.height}, kGold);
+            }
+            controls.icon(row.icon, {box.x + 10, box.y + 8, 28, 28});
+            float y = box.y + (box.height - line_height * name.size()) / 2;
+            for (const auto& line : name) {
+              renderer.LedgerText(line,
+                                  {box.x + 46, y, box.width - 70, line_height},
+                                  18, active ? kGold : kParchment, false);
+              y += line_height;
+            }
+            if (row.id.starts_with("recipe:")) {
+              DrawCircleV({box.x + box.width - 12, box.y + 22}, 4,
+                          row.enabled ? kReady : kMissing);
+            }
+            if (visible && UiActivate(box, true, "inspect:" + row.id)) {
+              ui.catalogue_selection = row.id;
+              ui.recipe_scroll = 0;
+            }
+          });
+    }
+  }
+  const bool recipe = selected->id.starts_with("recipe:");
+  if (selected->blocks_harvest) {
+    details.Paragraph(renderer,
+                      Tr("This workshop will leave no workers for food."), 18,
+                      kMissing);
+  }
+  const auto title =
+      renderer.WrapLines(selected->title, details.Width() - 122, 23);
+  const float title_step = Renderer::TextSize(23) + 5;
+  details.Add(std::max(98.f, title.size() * title_step + 52), [&](Rectangle box,
+                                                                  bool) {
+    DrawCircleV({box.x + 52, box.y + 49}, 40, kNight);
+    controls.icon(selected->icon, {box.x + 20, box.y + 17, 64, 64});
+    float y = box.y + 13;
+    for (const auto& line : title) {
+      renderer.LedgerText(line, {box.x + 108, y, box.width - 122, title_step},
+                          23, kGold, false);
+      y += title_step;
+    }
+    renderer.LedgerText(recipe ? selected->tooltip : Tr(selected->category),
+                        {box.x + 108, y + 3, box.width - 122, 30}, 18, kMist,
+                        false);
+  });
+  details.Paragraph(renderer, selected->detail, 18, kParchment);
+  if (recipe) {
+    details.Paragraph(renderer, Tr("Requirements"), 20, kGold);
+    for (const auto& requirement : selected->requirements) {
+      const auto lines =
+          renderer.WrapLines(requirement.detail, details.Width() - 80, 17);
+      const float step = Renderer::TextSize(17) + 5;
+      details.Add(std::max(38.f, lines.size() * step + 10), [&, lines, step](
+                                                                Rectangle box,
+                                                                bool) {
+        const Color color = requirement.met ? kReady : kMissing;
+        DrawRectangleRec({box.x + 12, box.y, box.width - 20, box.height - 3},
+                         requirement.met ? kNight : Color{67, 43, 38, 255});
+        controls.icon(requirement.icon, {box.x + 20, box.y + 5, 24, 24});
+        renderer.LedgerText(requirement.met ? "+" : "!",
+                            {box.x + 44, box.y, 21, 32}, 18, color);
+        for (const auto& line : lines) {
+          renderer.Text(line, box.x + 68, box.y + 5, 17, color);
+          box.y += step;
+        }
+      });
+    }
+  } else {
+    details.Paragraph(renderer, selected->tooltip, 17, kMist);
+  }
+  details.Paragraph(renderer, workshop.detail, 16, kMist);
+  const bool detail_keys =
+      IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+  items.Draw(!detail_keys);
+  details.Draw(detail_keys);
+  controls.ScrollButtons(items, list.x, footer, "catalogue-scroll");
+  controls.ScrollButtons(details, card.x, footer, "detail-scroll");
+  controls.Actions(*selected, {card.x + 110, footer - 4, card.width - 110, 44},
+                   ui, true);
+}
 constexpr Color kFiligree{163, 132, 81, 255};
 
 void StateFrame(Rectangle box) {
@@ -1046,9 +1427,30 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                                       "Growth",    "History"};
   static constexpr std::array symbols = {"person", "chest", "pickaxe", "book",
                                          "coins",  "town",  "good_0",  "book"};
+  // Keep the existing tab IDs for direct shortcuts and contextual links.
+  static constexpr std::array groups{"State", "Economy", "Chronicles"};
+  static constexpr std::array order{5, 0, 1, 2, 6, 4, 3, 7};
+  static constexpr std::array group_for{0, 1, 1, 1, 1, 0, 1, 2};
+  auto select_tab = [&](int tab) {
+    ui.gov_tab = tab;
+    ui.news_article = -1;
+    ui.gov_page = 0;
+    ui.gov_status.clear();
+    ui.state_search_focus = false;
+  };
+  if (!ui.state_search_focus && (MenuLeft() || MenuRight())) {
+    const int direction = MenuLeft() || IsKeyDown(KEY_LEFT_SHIFT) ? -1 : 1;
+    const int index =
+        std::find(order.begin(), order.end(), ui.gov_tab) - order.begin();
+    select_tab(order[(index + direction + int(order.size())) % order.size()]);
+  }
+  const int group = group_for.at(ui.gov_tab);
   const float tab_step =
       std::floor(std::clamp((bottom - top) * .081f, 42.f, 62.f));
-  const float nav_top = bottom - 17 - tab_step * tabs.size();
+  const float nav_top =
+      bottom - 17 -
+      tab_step * (groups.size() +
+                  std::count(group_for.begin(), group_for.end(), group));
   static constexpr std::array scenes = {
       Skyline::kMill,   Skyline::kHarbor, Skyline::kMill, Skyline::kCastle,
       Skyline::kHarbor, Skyline::kCastle, Skyline::kMill, Skyline::kNightWatch};
@@ -1075,18 +1477,28 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
     }
   }
   StateRule(x + 18, split - 14, nav_top - 12);
-  if (!ui.state_search_focus && (MenuLeft() || MenuRight())) {
-    const int direction = MenuLeft() || IsKeyDown(KEY_LEFT_SHIFT) ? -1 : 1;
-    ui.gov_tab =
-        (ui.gov_tab + direction + static_cast<int>(tabs.size())) % tabs.size();
-    ui.news_article = -1;
-    ui.gov_page = 0;
-    ui.gov_status.clear();
-    ui.state_search_focus = false;
-  }
-  for (int i = 0; i < static_cast<int>(tabs.size()); ++i) {
-    const Rectangle tab{x + 14, nav_top + i * tab_step, rail - 24,
-                        tab_step - 5};
+  float tab_y = nav_top;
+  int heading = -1;
+  Rectangle group_box{};
+  for (int i : order) {
+    if (heading != group_for[i]) {
+      heading = group_for[i];
+      group_box = {x + 14, tab_y, rail - 24, tab_step - 6};
+      tab_y += tab_step;
+      if (button(group_box, Tr(groups[heading]), true, heading == group,
+                 "ledger-group:" + std::to_string(heading)) &&
+          heading != group) {
+        select_tab(i);
+        ClearUiFocus();
+        return;
+      }
+    }
+    if (heading != group) {
+      ui.state_tabs[i] = group_box;
+      continue;
+    }
+    const Rectangle tab{x + 23, tab_y, rail - 33, tab_step - 5};
+    tab_y += tab_step;
     ui.state_tabs[i] = tab;
     const bool active = ui.gov_tab == i;
     const bool lit =
@@ -1106,16 +1518,12 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
       DrawPoly({tab.x + tab.width - 9, center}, 4, 4, 0, kGold);
     }
     if (UiActivate(tab, true, "state-tab:" + std::to_string(i))) {
-      ui.gov_tab = i;
-      ui.news_article = -1;
-      ui.gov_page = 0;
-      ui.gov_status.clear();
-      ui.state_search_focus = false;
+      select_tab(i);
     }
   }
   const float header = top + (compact ? 11 : 18);
-  LedgerText(Tr(ui.town_hall ? "TOWN HALL" : "STATE") + "   /   " + Tr("TURN") +
-                 " " + std::to_string(save.turn),
+  LedgerText(Tr(ui.town_hall ? "TOWN HALL" : groups[group_for[ui.gov_tab]]) +
+                 "   /   " + Tr("TURN") + " " + std::to_string(save.turn),
              {left, header, span - 260, 21}, 15, kGold, false);
   LedgerText(Tr(tabs[ui.gov_tab]), {left, header + 21, span - 260, 38}, 32,
              kParchment, false);
@@ -1123,7 +1531,8 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
     ui.government = false;
     return;
   }
-  if (button({end - 250, header + 10, 126, 36},
+  if (ui.gov_tab != 2 &&
+      button({end - 250, header + 10, 126, 36},
              Tr("Batch") + ": " + std::to_string(ui.gov_amount), true, false,
              "transfer-batch")) {
     ui.gov_amount = ui.gov_amount == 1    ? 5
@@ -1273,6 +1682,17 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
   }
   std::vector<NationRow> rows;
   std::function<void()> deposit_all;
+  std::vector<Topic> topics;
+  auto topic = [&](const std::string& title, const std::string& summary = "",
+                   bool warning = false) -> Topic& {
+    topics.push_back({title, summary, {}, warning});
+    return topics.back();
+  };
+  auto include_rows = [&](Topic& group, size_t from) {
+    for (size_t i = from; i < rows.size(); ++i) {
+      group.entries.push_back(i);
+    }
+  };
   auto act = [&](const Action& result) { ui.gov_status = result.message; };
   auto place = [&](const std::string& kind) {
     if (!save.strategy_mode) {
@@ -1298,6 +1718,37 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
   if (ui.gov_tab == 0) {
     if (const auto* resident = GetCitizen(save, save.controlled_npc)) {
       const int npc = resident->npc;
+      auto skins = UnlockedSkins(*resident);
+      const auto current =
+          std::find(skins.begin(), skins.end(), resident->skin);
+      const size_t index = current == skins.end() ? 0 : current - skins.begin();
+      const auto change = [&save, &ui, npc](const std::string& skin) {
+        ui.gov_status = Tr(ChooseSkin(save, npc, skin).message);
+      };
+      NationRow look;
+      look.model_npc = npc;
+      look.worn = index;
+      look.id = "appearance:" + std::to_string(npc);
+      look.title = Tr("Appearance") + "  ·  " + ResidentName(save, npc) +
+                   "   " + std::to_string(index + 1) + " / " +
+                   std::to_string(skins.size());
+      look.detail =
+          Tr(resident->skin.empty() ? "Everyday" : Profession(resident->skin));
+      look.tooltip =
+          Tr("Personal training unlocks looks. Equipment stays equipped.");
+      if (skins.size() > 1 && !save.turn_steps && resident->state == "active") {
+        look.first = "Previous";
+        look.primary =
+            [change, skin = skins[(index + skins.size() - 1) % skins.size()]] {
+              change(skin);
+            };
+        look.second = "Next";
+        look.secondary = [change, skin = skins[(index + 1) % skins.size()]] {
+          change(skin);
+        };
+      }
+      look.looks = std::move(skins);
+      rows.push_back(std::move(look));
       rows.push_back({"Career · " + ResidentName(save, npc),
                       Biography(save, npc), "person", "Life story",
                       [&, npc] {
@@ -1329,7 +1780,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
     }
     const auto& commands = WorkOrders();
     rows.push_back({"Work order: " + commands[ui.resident_order_choice].name,
-                    "Local explored land only. Work repeats each turn, even "
+                    "Local land only. Work repeats each turn, even "
                     "for the selected resident.",
                     "book", "Next order",
                     [&] {
@@ -1978,7 +2429,8 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
     for (const auto& f : save.facilities) {
       if (owned && f.city == city && !f.mothballed &&
           (f.kind == "workbench" || f.kind == "forge" || f.kind == "tailor" ||
-           f.kind == "shipyard" || f.kind == "alchemy" || f.kind == "school")) {
+           f.kind == "shipyard" || f.kind == "alchemy" || f.kind == "school" ||
+           f.kind == "press")) {
         workshops.push_back(&f);
       }
     }
@@ -2009,6 +2461,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                                                     : (*it)->id;
                       ui.gov_page = 0;
                     }});
+    rows.back().id = "workshop-selector";
     if (selected_workshop != workshops.end()) {
       const auto& site = **selected_workshop;
       const auto id = site.id;
@@ -2030,6 +2483,9 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
           detail += " · " + std::string(level ? "Practice improves proficiency."
                                               : "Study to qualify.");
         }
+        if (learning && !level) {
+          detail += " · " + Tr("Unlocks a look in Residents > Appearance");
+        }
         rows.push_back(
             {ResidentName(save, npc) + " · " + Tr(Profession(subject)) + " " +
                  std::to_string(level),
@@ -2042,15 +2498,29 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                            : ""] { act(Study(save, npc, id, course)); }});
         rows.back().id =
             "workplace:" + std::to_string(id) + ":" + std::to_string(npc);
-        if (site.kind == "school" && !learning) {
+        rows.back().category = "Training";
+        if (!learning) {
           for (std::string course :
-               {"geology", "mining", "captain", "sailor", "docker", "navigator",
-                "cartographer", "naturalist", "ship_doctor",
-                "ship_carpenter"}) {
+               {"farming", "geology", "mining", "captain", "sailor", "docker",
+                "navigator", "cartographer", "naturalist", "ship_doctor",
+                "ship_carpenter", "climber", "reporter", "guide", "porter",
+                "weather", "rescue"}) {
+            if (!TeachesCourse(site.kind, course)) {
+              continue;
+            }
             rows.push_back(
                 {Tr(Profession(course)) + " · " + Tr("Level") + " " +
                      std::to_string(Proficiency(*c, course)),
-                 Tr(course == "cartographer"
+                 Tr(course == "farming"   ? "Gather planted berries: 16/20/24 "
+                                            "per crop. Bushes regrow."
+                    : course == "guide"   ? "Fix ropes on difficult pitches."
+                    : course == "porter"  ? "Carry extra food and samples."
+                    : course == "weather" ? "Find safe windows in storms."
+                    : course == "rescue"  ? "Relieve stranded climbing parties."
+                    : course == "reporter"
+                        ? "Publish discoveries at a correspondence office."
+                    : course == "climber" ? "Lead a roped ascent."
+                    : course == "cartographer"
                         ? "Extend the range of a research brig."
                     : course == "naturalist"
                         ? "Study habitats aboard a floating laboratory."
@@ -2068,7 +2538,10 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                                           : "Build shafts and haul ore.") +
                      " " + Tr("Requires") + ": " +
                      Tr(SkillName(CourseBranch(course))) + " · " + Tr("Report"),
-                 course == "geology" ? "good_8" : "pickaxe", "Study",
+                 course == "farming"   ? "good_2"
+                 : course == "geology" ? "good_8"
+                                       : "pickaxe",
+                 "Study",
                  [&, npc, id, course] { act(Study(save, npc, id, course)); }});
             rows.back().id = "study:" + course + ":" + std::to_string(id) +
                              ":" + std::to_string(npc);
@@ -2090,15 +2563,8 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
       }
       const auto progress = GetProductionProgress(save, job);
       std::string detail = progress.state + " · ";
-      if (recipe) {
-        for (const auto* site : workshops) {
-          if (site->id != job.facility) {
-            continue;
-          }
-          if (const auto* worker = Artisan(save, *site, *recipe)) {
-            detail += ResidentName(save, worker->npc) + " · ";
-          }
-        }
+      if (const int worker = WorkshopArtisan(save, job); worker >= 0) {
+        detail += ResidentName(save, worker) + " · ";
       }
       if (progress.ahead > 0) {
         detail += "starts in " + Duration(progress.starts_in) + " · ";
@@ -2122,6 +2588,14 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
            progress.fraction});
       rows.back().id = "job:" + std::to_string(job.id);
     }
+    for (auto& row : rows) {
+      if (row.id.starts_with("study:")) {
+        row.category = "Training";
+      } else if (row.id.starts_with("job:")) {
+        row.category = "Work orders";
+      }
+    }
+    const auto crew = PreviewTown(save, city, CivicPlan::kBalanced).crew;
     int matches = 0;
     std::vector<int> catalogue;
     for (int i = 0; i < static_cast<int>(Recipes().size()); ++i) {
@@ -2142,40 +2616,50 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
           std::string::npos) {
         continue;
       }
-      ++matches;
       const auto status = CheckProduction(save, i, city, ui.gov_facility);
       const bool ready = status.missing.empty();
-      std::string tooltip = recipe.name + "\n" + recipe.effect + "\n";
-      if (ready) {
-        tooltip += "Ready to queue. Resources are reserved from this city.";
-      } else {
-        tooltip += "Missing requirements:";
-        for (const auto& missing : status.missing) {
-          tooltip += "\n- " + missing;
-        }
+      if (ui.ready_recipes_only && !ready) {
+        continue;
       }
+      ++matches;
       const auto duration = Duration(CraftDelay(recipe));
       const auto title =
           recipe.origin.empty()
               ? recipe.name
               : recipe.name + " · " + RarityName(RecipeRarity(recipe));
-      const bool inline_duration = compact && !status.requirements.empty();
       rows.push_back(
-          {inline_duration ? title + " · " + duration : title,
-           inline_duration ? ""
-                           : duration + " · resources: available / required",
+          {title,
+           recipe.effect,
            RecipeIcon(recipe),
            "Queue",
            [&, i] { act(QueueProduction(save, i, city, ui.gov_facility)); },
            "",
            {},
            ready,
-           tooltip,
+           duration,
            status.requirements});
       rows.back().id = "recipe:" + recipe.id;
+      auto& requirements = rows.back().requirements;
+      std::stable_partition(
+          requirements.begin(), requirements.end(),
+          [](const auto& requirement) { return !requirement.met; });
+      rows.back().blocks_harvest =
+          ready && save.strategy_mode && ActiveSettings().economy_hints &&
+          crew.size() == 1 && crew.front() == status.artisan;
+      const auto kind = RecipeFacility(recipe);
+      rows.back().category = kind;
+      for (const auto& definition : FacilityTypes()) {
+        if (definition.id == kind) {
+          rows.back().category = definition.name;
+          break;
+        }
+      }
     }
     if (!matches) {
-      rows.push_back({"No matching items", "Try another item name or Clear."});
+      rows.push_back({"No matching items",
+                      "Try another name, workshop or availability filter."});
+      rows.back().category = "Production";
+      rows.back().id = "no-recipes";
     }
   } else if (ui.gov_tab == 3 || ui.gov_tab == 4) {
     bool trade = ui.gov_tab == 4;
@@ -2360,7 +2844,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
             "specialty:" + std::to_string(city) + ":" + std::to_string(market);
         rows.push_back(
             {"Regional goods · " + Settlements()[market].name,
-             "Trading and an explored road required. Staple buyers pay freight "
+             "Trading and a built road required. Staple buyers pay freight "
              "on dispatch. "
              "State funds cover imports; sales pay your town on arrival.",
              "town", "Next market", [&] {
@@ -2570,7 +3054,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
           rows.push_back(
               {"Delivery location · " + Settlements()[task.city].name,
                trade ? "Mark the buyer's town on your map."
-                     : "Adds or updates one explored surface journal marker. "
+                     : "Adds or updates one surface journal marker. "
                        "Survey discoveries are not revealed by this marker.",
                "book", "Mark on map", [&, id, target_city = task.city] {
                  auto result = MarkCityTask(save, id);
@@ -2613,24 +3097,17 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                                : std::string("Town clerk");
       auto forecast =
           choice == CivicPlan::kHold
-              ? "Continue current orders only. No extra municipal production "
-                "or sales."
-              : std::to_string(plan.available) + " idle workers · " +
-                    plan.priority + " · Food " + std::to_string(food) + " to " +
-                    std::to_string(plan.stock[2] + plan.stock[4]) + " · Wood " +
-                    std::to_string(stock[0]) + " to " +
-                    std::to_string(plan.stock[0] -
-                                   (plan.export_good == 0 ? 2 : 0)) +
-                    " · Reeds " + std::to_string(stock[3]) + " to " +
-                    std::to_string(plan.stock[3] -
-                                   (plan.export_good == 3 ? 2 : 0)) +
-                    " · Cost " +
+              ? std::string(
+                    "Continue current orders only. No extra municipal "
+                    "production or sales.")
+              : plan.priority + "  ·  " + std::to_string(plan.available) +
+                    " available\nCost  " +
                     std::to_string(plan.overhead +
                                    (plan.build_sawmill ? 20 : 0)) +
                     " coins · Expected sales " + std::to_string(plan.proceeds);
       if (const int due = MaintenanceDue(save, city)) {
         forecast +=
-            " · Mandatory upkeep " + std::to_string(due) +
+            "\nMandatory upkeep " + std::to_string(due) +
             (save.treasury[city] < due ? " · shortfall risks -5 morale" : "");
       }
       rows.push_back(
@@ -2645,7 +3122,20 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
            [&, city] { act(DecideTown(save, city, CivicPlan::kHold)); }});
       rows.back().detail_lines = 4;
       rows.back().id = prefix + "decision";
+      topic("Turn plan",
+            plan.unfed ? "Food shortage"
+            : pending  ? "Awaiting decision"
+                       : PlanName(choice),
+            pending || plan.unfed)
+          .entries.push_back(0);
       if (choice > CivicPlan::kHold) {
+        auto change = [](int before, int after) {
+          return std::to_string(before) + " → " + std::to_string(after);
+        };
+        rows.back().forecast = {
+            change(food, plan.stock[2] + plan.stock[4]),
+            change(stock[0], plan.stock[0] - (plan.export_good == 0 ? 2 : 0)),
+            change(stock[3], plan.stock[3] - (plan.export_good == 3 ? 2 : 0))};
         std::string crew;
         for (int id : plan.crew) {
           if (!crew.empty()) {
@@ -2690,6 +3180,9 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                         }});
         rows.back().detail_lines = 4;
         rows.back().id = prefix + "crew";
+        topic("Workforce", std::to_string(plan.available) + " available",
+              !plan.available)
+            .entries.push_back(rows.size() - 1);
         const auto net = plan.proceeds - plan.overhead -
                          (plan.build_sawmill ? 20 : 0) + plan.repairs;
         const int wood =
@@ -2714,6 +3207,12 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                       : ""),
              "town"});
         rows.back().detail_lines = 4;
+        topic("Project & net changes", plan.order.supplier >= 0 ||
+                                               !plan.order.recipe.empty() ||
+                                               !plan.order.building.empty()
+                                           ? "New project"
+                                           : "")
+            .entries.push_back(rows.size() - 1);
       }
       std::string conditions = ClimateSummary(save, city);
       if (save.turn || save.turn_steps) {
@@ -2725,6 +3224,8 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
       }
       rows.push_back({"Local conditions · forecasts assume clear weather",
                       conditions, "town"});
+      topic("Local conditions", conditions.substr(0, conditions.find(" · ")))
+          .entries.push_back(rows.size() - 1);
       rows.back().detail_lines = 4;
       const auto next = [](CivicPlan plan) {
         return plan < CivicPlan::kBalanced || plan == CivicPlan::kIndustry
@@ -2735,7 +3236,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
       const std::string reason =
           !suggested.available
               ? "No free local workers. Existing jobs take precedence."
-          : food < plan.workers * office.reserve
+          : food < FoodDemand(plan.workers) * office.reserve
               ? "Below the food floor. New harvests arrive after this turn's "
                 "meals."
           : suggested.build_sawmill ? "Spend 20 coins, 12 wood and 5 stone for "
@@ -2763,6 +3264,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                         ui.gov_status.clear();
                       }});
       rows.back().id = prefix + "change";
+      topics.front().entries.push_back(rows.size() - 1);
       rows.back().detail_lines = 3;
       const int unresolved = PendingTown(save);
       rows.push_back(
@@ -2799,6 +3301,8 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                                   "before ending the turn";
                             })});
       rows.back().id = prefix + (unresolved < 0 ? "resolve" : "pending");
+      topic("All towns", rows.back().title).entries.push_back(rows.size() - 1);
+      const size_t policy_start = rows.size();
       rows.push_back(
           {"Standing priority · " + PlanName(office.preference),
            "Municipal budget " + std::to_string(office.spending_limit) +
@@ -2864,8 +3368,18 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                                                              : -1));
            }});
       rows.back().id = prefix + "limits";
+      include_rows(topic("Town policy", PlanName(office.preference)),
+                   policy_start);
+      const size_t civic_start = rows.size();
       CivicRows(world, save, ui, city, rows);
+      auto& targets = topic("Supply & construction");
+      size_t i = civic_start;
+      for (; i < rows.size() && rows[i].id != prefix + "delegate"; ++i) {
+        targets.entries.push_back(i);
+      }
+      include_rows(topic("Governor", speaker), i);
     }
+    const size_t council_start = rows.size();
     rows.push_back({OwnsCity(save, city) ? "Town council" : "Foreign affairs",
                     OwnsCity(save, city)
                         ? "Consult the governor or the state treasurer."
@@ -2904,7 +3418,12 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
         rows.back().id = "counter:" + std::to_string(id);
       }
     }
+    include_rows(
+        topic("Council", std::to_string(save.dispatches.size()) + " messages",
+              !save.dispatches.empty()),
+        council_start);
     if (owned && city < static_cast<int>(save.cabinets.size())) {
+      const size_t mandate_start = rows.size();
       const auto& office = save.cabinets[city];
       rows.push_back(
           {"Governor · " + (office.governor >= 0
@@ -2930,7 +3449,13 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                         "Town dedication · " + Biography(save, office.memorial),
                         "town"});
       }
+      auto governor =
+          std::find_if(topics.begin(), topics.end(),
+                       [](const auto& t) { return t.title == "Governor"; });
+      include_rows(governor == topics.end() ? topic("Governor") : *governor,
+                   mandate_start);
     }
+    const size_t report_start = rows.size();
     const auto natives = MakeNpcs();
     if (!owned) {
       const auto plan = PlanForeignEconomy(save, city, natives);
@@ -2957,10 +3482,11 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
         rows.push_back(WorkshopReport(save, craft));
       }
       const auto& stock = save.stocks[city];
-      std::string detail =
-          "Food " + std::to_string(stock[2] + stock[4]) + " (" +
-          std::to_string(plan.workers) + " needed per turn) · Wood " +
-          std::to_string(stock[0]) + " · Reeds " + std::to_string(stock[3]);
+      std::string detail = "Food " + std::to_string(stock[2] + stock[4]) +
+                           " (" + std::to_string(FoodDemand(plan.workers)) +
+                           " needed per turn) · Wood " +
+                           std::to_string(stock[0]) + " · Reeds " +
+                           std::to_string(stock[3]);
       if (plan.unfed) {
         detail += " · At risk of hunger: " + std::to_string(plan.unfed);
       } else if (plan.export_good >= 0) {
@@ -3084,6 +3610,10 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
         }
       }
     }
+    include_rows(
+        topic("Town reports", std::to_string(cities.size()) + " towns"),
+        report_start);
+    const size_t freight_start = rows.size();
     if (OwnsCity(save, city)) {
       rows.push_back({"Road freight cart",
                       "Construction branch · city wood 20, stone 5, leather 4 "
@@ -3148,6 +3678,8 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                       [&, city] { act(CaptureTown(save, city)); }});
       rows.back().id = "capture-town:" + std::to_string(city);
     }
+    include_rows(topic("Freight"), freight_start);
+    const size_t road_start = rows.size();
     for (size_t index = 0; index < save.roads.size(); ++index) {
       const auto& road = save.roads[index];
       if (road.from != city && road.to != city) {
@@ -3297,6 +3829,8 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
       rows.back().id =
           (confirming ? "confirm-remove-wall:" : "remove-wall:") + key;
     }
+    include_rows(topic("Roads & infrastructure"), road_start);
+    const size_t action_start = rows.size();
     for (int i = 0; i < static_cast<int>(CityActions().size()); ++i) {
       // The Growth tab owns site selection in a strategy campaign.
       const int first_build = 12 + static_cast<int>(Skills().size());
@@ -3312,6 +3846,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                       "Town action for " + Settlements()[city].name, "town",
                       "Perform", [&, i] { act(Diplomacy(save, city, i)); }});
     }
+    include_rows(topic("Town actions"), action_start);
   } else if (ui.gov_tab == 6) {
     if (!OwnsCity(save, city)) {
       rows.push_back({"Choose an owned town",
@@ -3324,6 +3859,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                std::to_string(save.housing[city]) +
                " places · add four places: wood 20, stone 10, coins 10",
            "town", "Build", [&] { place("house"); }});
+      rows.back().id = "housing-build";
       for (const auto& site : save.buildings) {
         if (site.city == city && site.remaining) {
           rows.push_back(
@@ -3347,11 +3883,23 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                       "Requires Medical care, school access and 80 state coins",
                       "book", "Research",
                       [&] { act(ResearchHospital(save)); }});
+      const bool protected_crops = save.cabinets[city].greenhouse;
+      rows.push_back(
+          {Tr("Frost-proof greenhouse"),
+           protected_crops
+               ? Tr("All berry plots grow at full speed in winter.")
+               : Tr("Construction and a local Farmer 2. Wood 16, stone 8, "
+                    "reeds 6. Prevents half-speed winter growth."),
+           "good_2", protected_crops ? "" : "Build",
+           [&, city] { act(BuildGreenhouse(save, city)); }});
+      rows.back().id = "greenhouse:" + std::to_string(city);
       for (int good : {0, 2, 3}) {
         rows.push_back(
             {"Plant " + std::string(GoodName(good)),
-             "Cost: city wood 2 and berries 2 · trees 10m; "
-             "food/reeds 3m · territory limits plot count",
+             good == 2
+                 ? Tr("2 wood, 2 berries. Use Place on map or a planting order "
+                      "for Farmer regrowth.")
+                 : "Cost: city wood 2 and berries 2 · trees 10m; reeds 3m",
              "good_" + std::to_string(good), "Plant",
              [&, good] { act(PlantResource(save, city, good)); },
              "Place on map",
@@ -3379,10 +3927,14 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
         }
         rows.push_back(
             {std::string(GoodName(p.good)) + " plot",
-             p.ready ? (p.resource.id
-                            ? "Ready on site: gather with F or a resident order"
-                            : "Ready to harvest; goods go to city resources")
-                     : "Ready in " + Duration(p.due - save.game_time),
+             p.ready
+                 ? (p.resource.id
+                        ? "Ready on site: gather with F or a resident order"
+                        : "Ready to harvest; goods go to city resources")
+                 : Tr("Growth left") + ": " + Duration(p.due - save.game_time) +
+                       (p.good == 2 && WinterGrowth(save, city)
+                            ? " · " + Tr("Winter: half speed")
+                            : ""),
              "good_" + std::to_string(p.good), "Harvest",
              p.ready && !p.resource.id
                  ? std::function<void()>([&, i] { act(HarvestPlot(save, i)); })
@@ -3541,6 +4093,58 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                       "Clear the search or change the town filter."});
     }
   }
+  if (ui.gov_tab == 5 || (ui.gov_tab == 2 && owned)) {
+    const LedgerControls controls{
+        *this, button,
+        [this](const std::string& id, Rectangle box) { Icon(id, box); }};
+    StateRule(left, end, footer);
+    if (ui.gov_tab == 5) {
+      if (ui.ledger_city != city) {
+        ui.ledger_city = city;
+        ui.town_scroll = 0;
+      }
+      DrawTownTopics(controls, ui, body, topics, rows);
+      ui.finish_plan_button = {};
+      if (owned && save.strategy_mode && ui.plan_button.width &&
+          !save.turn_steps) {
+        const int pending = PendingTown(save);
+        const bool last =
+            pending == city &&
+            std::none_of(cities.begin(), cities.end(), [&](int other) {
+              return other != city && OwnsCity(save, other) &&
+                     CityPopulation(save, other) > 0 &&
+                     save.cabinets[other].plan == CivicPlan::kReview;
+            });
+        if (last || pending < 0) {
+          ui.finish_plan_button = {end - 215, footer + 10, 215, 34};
+          if (button(ui.finish_plan_button,
+                     last ? "Approve & end turn" : "End turn", true, false,
+                     last ? "approve-and-end" : "finish-approved")) {
+            if (last) {
+              const auto result =
+                  DecideTown(save, city, GovernorChoice(save, city));
+              if (!result.ok) {
+                act(result);
+                return;
+              }
+            }
+            RequestEndTurn(world, save, ui);
+          }
+        }
+      }
+    } else {
+      DrawCatalogue(controls, ui, body, rows);
+    }
+    LedgerText(ui.gov_status.empty()
+                   ? Tr(ui.gov_tab == 5
+                            ? "PgUp/PgDn: scroll · Enter: expand · Esc: close"
+                            : "PgUp/PgDn: list · Shift + PgUp/PgDn: details · "
+                              "Esc: close")
+                   : ui.gov_status,
+               {left, footer + 48, span, 27}, 16,
+               ui.gov_status.empty() ? kMist : kGold, false);
+    return;
+  }
   const bool stack_actions = body.width < 740;
   const float action_width = stack_actions ? 112 : 120;
   auto action_space = [&](const NationRow& row) {
@@ -3557,13 +4161,6 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
           : 16.f;
   const float line_step =
       std::round(detail_size * ActiveSettings().text_scale) + 4;
-  const float chip_height = line_step + 7;
-  auto chip_width = [&](const ProductionRequirement& requirement) {
-    return MeasureTextEx(GetFont(line_step - 4), requirement.label.c_str(),
-                         line_step - 4, 1)
-               .x +
-           35;
-  };
   // Measure wrapped paragraphs once. The general UI wrapper uses larger text
   // than the ledger; allow a little extra room for glyph spacing at this size.
   std::vector<std::vector<std::string>> descriptions(rows.size());
@@ -3571,17 +4168,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
   std::vector<std::vector<int>> page_rows(1);
   float occupied = 0;
   for (int i = 0; i < static_cast<int>(rows.size()); ++i) {
-    int lines = rows[i].requirements.empty() ? 0 : 1;
-    float used = 0;
     const float available = body.width - 76 - action_space(rows[i]);
-    for (const auto& requirement : rows[i].requirements) {
-      const float width = chip_width(requirement);
-      if (used > 0 && used + width > available) {
-        ++lines;
-        used = 0;
-      }
-      used += width + 6;
-    }
     auto& description = descriptions[i];
     if (!rows[i].detail.empty()) {
       if (MeasureTextEx(GetFont(line_step - 4), rows[i].detail.c_str(),
@@ -3597,9 +4184,10 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
     const int detail_lines = std::min(static_cast<int>(description.size()),
                                       std::max(3, rows[i].detail_lines));
     const float details_height = TextSize(17) + 23 + detail_lines * line_step +
-                                 lines * chip_height +
                                  (rows[i].progress >= 0 ? 10 : 0);
-    const float minimum = stack_actions && rows[i].secondary ? 88.f : 0.f;
+    const float minimum = rows[i].model_npc >= 0               ? 128.f
+                          : stack_actions && rows[i].secondary ? 88.f
+                                                               : 0.f;
     const float height =
         rows[i].material >= 0
             ? std::min(body.height, std::max(63.f, minimum))
@@ -3647,6 +4235,8 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
   std::string tooltip;
   float y = body.y;
   ui.council_button = {};
+  ui.plan_button = {};
+  ui.housing_button = {};
   for (int i : page_rows[ui.gov_page]) {
     const auto& row = rows[i];
     const float step = heights[i];
@@ -3663,19 +4253,14 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                      (row.headline && UiFocused(card)) ||
                      (row.primary && UiFocused(first)) ||
                      (row.secondary && UiFocused(second));
-    const bool council = row.id.starts_with("open-council:");
-    if (council) {
-      ui.council_button = first;
-    } else if (row.id.starts_with("town-plan:") &&
-               row.id.ends_with(":change")) {
-      ui.council_button = second;
+    if (row.id == "housing-build") {
+      ui.housing_button = first;
     }
-    const Color accent = council || row.headline ? kGold
-                         : !row.enabled          ? Color{199, 128, 98, 255}
-                                                 : Color{97, 170, 152, 255};
+    const Color accent = row.headline   ? kGold
+                         : !row.enabled ? Color{199, 128, 98, 255}
+                                        : Color{97, 170, 152, 255};
     DrawRectangleRec(card, lit            ? Color{33, 66, 66, 255}
                            : row.headline ? Color{36, 58, 56, 255}
-                           : council      ? Color{47, 61, 51, 255}
                                           : Color{19, 43, 47, 255});
     if (newspaper) {
       DrawLineEx({card.x, card.y + card.height},
@@ -3687,10 +4272,61 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
     } else {
       DrawRectangleLinesEx(card, 1, lit ? kFiligree : Fade(accent, .24f));
       DrawRectangleRec({card.x, card.y, 3, card.height},
-                       Fade(accent, lit || council ? 1 : .6f));
+                       Fade(accent, lit ? 1 : .6f));
     }
-    if (!row.tooltip.empty() && lit) {
+    if (!row.tooltip.empty() && lit && row.model_npc < 0) {
       tooltip = row.tooltip;
+    }
+    if (row.model_npc >= 0) {
+      const int npc = row.model_npc;
+      const bool wide = body.width - actions > 530;
+      const float inset = wide ? 205 : 98;
+      if (wide) {
+        ResidentPortrait(save, npc, {left + 61, center}, 48);
+      }
+      const float x = left + inset - 48;
+      DrawEllipse(x, center + 49, 24, 5, {9, 24, 28, 180});
+      DrawResident(save, npc, {x, center + 49}, 0, false, WHITE, 108);
+      const float width = body.width - actions - inset - 8;
+      const int count = static_cast<int>(row.looks.size());
+      const int shown = std::min(count, std::max(0, int(width / 54)));
+      const int start = std::clamp(row.worn - shown / 2, 0, count - shown);
+      std::string hint = row.tooltip;
+      for (int entry = start; entry < start + shown; ++entry) {
+        const auto& skin = row.looks[entry];
+        const Rectangle tile{left + inset + 54 * (entry - start), center - 31,
+                             49, 64};
+        const bool hover =
+            UiFocused(tile) || CheckCollisionPointRec(GetMousePosition(), tile);
+        const bool worn = entry == row.worn;
+        DrawRectangleRounded(tile, .22f, 6,
+                             worn ? Color{55, 100, 88, 255} : kNight);
+        DrawRectangleRoundedLinesEx(tile, .22f, 6, hover ? 3 : 1,
+                                    hover  ? kParchment
+                                    : worn ? kGold
+                                           : Fade(kMist, .5f));
+        DrawTextureEx(LookThumbnail(npc, skin), {tile.x + 3, tile.y + 3}, 0,
+                      .9f, WHITE);
+        if (hover) {
+          hint = Tr(skin.empty() ? "Everyday" : Profession(skin));
+        }
+        if (UiActivate(tile, bool(row.primary), row.id + ":look:" + skin)) {
+          ui.gov_status = Tr(ChooseSkin(save, npc, skin).message);
+        }
+      }
+      LedgerText(row.title + "   ·   " + row.detail,
+                 {left + inset, center - 58, width, 24}, 18, kGold, false);
+      LedgerText(hint, {left + inset, center + 34, width, 22}, 15, kMist,
+                 false);
+      if (row.primary && button(first, row.first, true, false, row.id)) {
+        row.primary();
+      }
+      if (row.secondary &&
+          button(second, row.second, true, false, row.id + ":secondary")) {
+        row.secondary();
+      }
+      y += step;
+      continue;
     }
     const float icon_y = row.material >= 0 || row.headline ? center : y + 31;
     if (!newspaper || row.headline) {
@@ -3707,7 +4343,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                                       line_step * descriptions[i].size()) /
                                          2)
                      : 0;
-    float chip_y = y + TextSize(17) + 10 + inset;
+    float detail_y = y + TextSize(17) + 10 + inset;
     if (row.material >= 0) {
       const int g = row.material;
       const float title_width = std::min(231.f, (body.width - actions) * .36f);
@@ -3731,59 +4367,29 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
       LedgerText(row.title,
                  {left + 61, y + 5 + inset, available, TextSize(17) + 3},
                  row.headline ? 22 : 20,
-                 council || row.headline ? kGold
-                 : row.enabled           ? kParchment
-                                         : kMist,
+                 row.headline  ? kGold
+                 : row.enabled ? kParchment
+                               : kMist,
                  false);
       const auto& description = descriptions[i];
       const int limit =
           std::min(std::max(3, row.detail_lines),
-                   static_cast<int>((y + card.height - chip_y) / line_step));
+                   static_cast<int>((y + card.height - detail_y) / line_step));
       for (int line = 0;
            line < std::min(limit, static_cast<int>(description.size()));
            ++line) {
         const bool more =
             line + 1 == limit && static_cast<int>(description.size()) > limit;
         LedgerText(description[line] + (more ? "..." : ""),
-                   {left + 61, chip_y, available, line_step}, detail_size,
+                   {left + 61, detail_y, available, line_step}, detail_size,
                    kMist, false);
-        chip_y += line_step;
+        detail_y += line_step;
       }
       if (lit && static_cast<int>(description.size()) > limit &&
           tooltip.empty()) {
         tooltip = row.detail;
       }
     }
-    float chip_x = body.x + 61;
-    chip_y += 3;
-    BeginScissorMode(static_cast<int>(body.x), static_cast<int>(y),
-                     static_cast<int>(body.width), static_cast<int>(step - 6));
-    for (const auto& requirement : row.requirements) {
-      const float width = chip_width(requirement);
-      if (chip_x > body.x + 61 &&
-          chip_x + width > body.x + body.width - 15 - actions) {
-        chip_x = body.x + 61;
-        chip_y += chip_height;
-      }
-      const Color tint = requirement.met ? Color{157, 231, 196, 255}
-                                         : Color{255, 171, 138, 255};
-      DrawRectangleRounded(
-          {chip_x - 3, chip_y - 1, width + 1, chip_height - 3}, .65f, 8,
-          requirement.met ? Color{13, 39, 39, 255} : Color{73, 43, 38, 255});
-      Icon(requirement.icon, {chip_x, chip_y + 1, 20, 20}, tint);
-      LedgerText(requirement.label,
-                 {chip_x + 24, chip_y, width - 30, chip_height - 5}, 16, tint,
-                 false);
-      if (CheckCollisionPointRec(GetMousePosition(),
-                                 {chip_x, chip_y, width, chip_height}) &&
-          GetMousePosition().y < y + step - 6) {
-        tooltip =
-            requirement.detail +
-            (requirement.met ? "\nRequirement met" : "\nMissing requirement");
-      }
-      chip_x += width + 6;
-    }
-    EndScissorMode();
     if (row.progress >= 0) {
       const float width = body.width - 76 - actions;
       const Rectangle track{body.x + 61, y + step - 15, width, 7};
@@ -3804,7 +4410,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
         row.primary();
       }
     } else if (row.primary &&
-               button(first, row.first, row.enabled, council, row.id)) {
+               button(first, row.first, row.enabled, false, row.id)) {
       row.primary();
     }
     if (row.secondary && button(second, row.second, true, false,
@@ -3826,10 +4432,6 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
           "Deposit all carried materials for free while in this town. "
           "Equipment stays with the resident.";
     }
-  }
-  if (compact && ui.gov_tab == 2) {
-    LedgerText("Stock / required", {left + 315, controls, span - 315, 34}, 16,
-               kMist);
   }
   if (button({left, controls, 100, 34}, "Previous", ui.gov_page > 0, false,
              "state-previous-page")) {

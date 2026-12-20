@@ -1,0 +1,4 @@
+seed,city,people,policy,planted,harvested,first_hunger,hungry,min_food,min_morale,wood,food,last_crop,last_delivery,ready,cargo,status,first_delivery,min_after_first_week,food_before_winter,final_population
+100007,9,6,bridge_start_farmer,2,96,0,0,2,70,44,142,354,354,0,0,Waiting for planted berries to ripen,4,2,346,6
+100010,6,6,bridge_start_farmer,2,96,0,0,2,70,46,142,352,352,0,0,Waiting for planted berries to ripen,4,2,346,6
+100021,22,6,bridge_start_farmer,2,98,32,1,0,70,50,192,357,357,0,0,Waiting for planted berries to ripen,5,0,396,6

@@ -3,6 +3,7 @@ set -euo pipefail
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
   echo 'Usage: ./scripts/run-model.sh [MODEL_FILE]'
   echo 'Run llama-server on localhost. LLM_PORT=8080; LLM_THREADS=4.'
+  echo 'LLM_ADAPTER=/path/to/adapter.gguf optionally loads a compatible LoRA.'
   echo 'LLM_GPU_LAYERS=0 (CPU) except gemma-3-4b-it-*.gguf on Apple Silicon (99).'
   echo 'Relative model paths are resolved from the project directory. Logs go to logs/.'
   exit 0
@@ -34,6 +35,13 @@ if [[ ! $threads =~ ^[0-9]{1,4}$ ]] || ((10#$threads < 1)); then
   echo 'LLM_THREADS must be a positive integer (at most 9999).' >&2; exit 2
 fi
 port=$((10#$port)); threads=$((10#$threads))
+if [[ -n ${LLM_ADAPTER:-} ]]; then
+  if [[ ! -f $LLM_ADAPTER ]]; then
+    echo "Missing adapter: $LLM_ADAPTER" >&2
+    exit 1
+  fi
+  set -- "$@" --lora "$LLM_ADAPTER"
+fi
 if [[ ! -f "$model" ]]; then
   echo "Model missing: $model" >&2
   echo 'Download the default model: ./scripts/download-model.sh' >&2

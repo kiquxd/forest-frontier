@@ -1,0 +1,15 @@
+seed,city,people,policy,planted,harvested,first_hunger,hungry,min_food,min_morale,wood,food,last_crop,last_delivery,ready,cargo,status
+42,22,6,keep_farmer,3,34,260,101,0,0,34,0,81,76,3,24,Blocked route; waiting
+42,22,6,balanced_farmer,3,34,0,0,27,70,55,30,81,76,3,24,Blocked route; waiting
+742019,19,4,keep_farmer,3,147,0,0,19,70,34,2795,359,359,0,0,Harvest interrupted · same target next turn
+742019,19,4,balanced_farmer,3,147,0,0,30,70,55,2806,359,359,0,0,Harvest interrupted · same target next turn
+814013,26,5,keep_farmer,3,143,0,0,11,70,34,2339,357,357,0,0,No reachable resources; waiting
+814013,26,5,balanced_farmer,3,143,0,0,28,70,55,2358,357,357,0,0,No reachable resources; waiting
+12233,20,5,keep_farmer,3,144,0,0,11,70,34,2363,358,359,0,0,No reachable resources; waiting
+12233,20,5,balanced_farmer,3,144,0,0,30,70,55,2382,358,359,0,0,No reachable resources; waiting
+90321,11,5,keep_farmer,3,144,0,0,11,70,34,2363,352,352,0,0,No reachable resources; waiting
+90321,11,5,balanced_farmer,3,144,0,0,30,70,56,2382,352,352,0,0,No reachable resources; waiting
+503,14,4,keep_farmer,3,18,210,151,0,0,34,0,42,42,3,0,Blocked route; waiting
+503,14,4,balanced_farmer,3,18,0,0,28,54,18,30,42,42,3,0,Blocked route; waiting
+100001,27,4,keep_farmer,3,141,0,0,19,70,34,2651,356,356,0,0,No reachable resources; waiting
+100001,27,4,balanced_farmer,3,141,0,0,30,70,51,2662,356,356,0,0,No reachable resources; waiting

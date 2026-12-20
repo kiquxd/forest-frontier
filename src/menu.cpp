@@ -123,12 +123,8 @@ void ArchivePage(Renderer& renderer, const SaveSlot& slot, Rectangle page) {
   const Rectangle map{page.x + page.width - map_size - 23,
                       page.y + (page.height - map_size) / 2, map_size,
                       map_size};
-  if (save.explored.empty()) {
-    Banner(renderer, map, save.state_trait);
-  } else {
-    renderer.DrawSavedMap(save, map, 0);
-    DrawRectangleLinesEx(map, 2, ink);
-  }
+  renderer.DrawSavedMap(save, map, 0);
+  DrawRectangleLinesEx(map, 2, ink);
 }
 void EditField(std::string& text, bool& selected, size_t limit,
                bool digits = false) {
@@ -673,7 +669,7 @@ int Renderer::DrawHome(int scene, const SaveSlot* slot, int& choice) {
                    ": " + std::to_string(save.skills.size()),
                {left + 19, y + height * .66f, text_width, height * .22f}, 16,
                kMuted, false);
-    if ((save.submerged ? save.explored_underwater : save.explored).empty()) {
+    if (save.submerged && save.explored_underwater.empty()) {
       DrawCrest({left + width - height * .5f, y + height * .5f}, height * .29f);
     } else {
       DrawSavedMap(
@@ -704,6 +700,7 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
   bool expanded_summary = false;
   SummaryView summary;
   int trait_choice = 0;
+  int planet = kDefaultPlanet;
   float trait_scroll = 0;
   for (int i = 0; i < static_cast<int>(GetContent().characters.size()); i++) {
     if (GetContent().characters[i].id == "traveler") {
@@ -901,6 +898,18 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
       renderer.PanelFrame({left, top, available, h - top - 86});
       renderer.Text(Tr("Choose your state's trait"), left + 20, top + 12, 24,
                     kGold);
+      Rectangle size_box{left + available - 334, top + 6, 314, 36};
+      DrawRectangleRounded(size_box, .25f, 8, {25, 66, 68, 255});
+      DrawRectangleRoundedLinesEx(size_box, .25f, 8,
+                                  UiFocused(size_box) ? 3 : 1, kGold);
+      renderer.LedgerText(Tr("Planet") + " · " +
+                              std::to_string(kPlanets[planet].turns / 1000) +
+                              "k " + Tr("turns") + "  >",
+                          size_box, 18, kInk);
+      const bool changed_size = UiActivate(size_box, true, "found:planet");
+      if (changed_size) {
+        planet = (planet + 1) % kPlanets.size();
+      }
       const float label_y = top + 24 + Renderer::TextSize(24);
       const float field_y = label_y + Renderer::TextSize(16) + 8;
       const float field_height = Renderer::TextSize(18) + 16;
@@ -1041,15 +1050,17 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
       renderer.LedgerText(
           Tr("Create and play"),
           {stamp.x + 52, stamp.y, stamp.width - 60, stamp.height}, 19, kInk);
-      if (UiActivate(stamp, true, "found:create") || MenuConfirm()) {
+      if (UiActivate(stamp, true, "found:create") ||
+          (!changed_size && !UiFocusActive() && MenuConfirm())) {
         try {
           uint64_t seed =
               seed_text.empty()
                   ? (static_cast<uint64_t>(std::random_device{}()) << 32) ^
                         std::random_device{}()
                   : std::stoull(seed_text);
-          auto path = CreateSaveSlot(options.directory, world_name, seed,
-                                     GetContent().characters[trait_choice].id);
+          auto path =
+              CreateSaveSlot(options.directory, world_name, seed,
+                             GetContent().characters[trait_choice].id, planet);
           EndDrawing();
           return path;
         } catch (const std::exception& e) {

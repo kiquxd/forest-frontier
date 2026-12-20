@@ -7,6 +7,8 @@
 #include "gameplay.hpp"
 
 namespace frontier {
+inline constexpr char kNoReachableResource[] =
+    "No reachable resources; waiting";
 struct WorkOrderDef {
   std::string name;
   std::string kind;

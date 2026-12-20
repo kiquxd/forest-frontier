@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "adventure.hpp"
+#include "alpine.hpp"
 #include "construction.hpp"
 #include "fleet_art.hpp"
 #include "freight.hpp"
@@ -23,6 +24,7 @@
 #include "maritime.hpp"
 #include "mine_art.hpp"
 #include "nation.hpp"
+#include "ocean.hpp"
 #include "progress.hpp"
 #include "sea_trade.hpp"
 #include "settlement_system.hpp"
@@ -35,6 +37,7 @@ static constexpr Color kMuted{151, 174, 150, 255};
 static constexpr Color kGold{231, 189, 115, 255};
 static constexpr Color kPanel{20, 31, 29, 238};
 namespace {
+constexpr int kOutfitStart = 64;
 Vector2 ToVector2(Vec position) {
   return {position.x, position.y};
 }
@@ -149,7 +152,7 @@ void DrawArmament(const Gameplay& game, const Citizen& resident, Vec position) {
              {255, 216, 130, static_cast<unsigned char>(190 * (1 - phase))});
   }
 }
-void DrawSeaLife(Vec at, uint64_t id, float time, bool coast, bool polar) {
+void DrawSeaLife(Vec at, uint64_t id, float time, bool coast, bool ice) {
   const float phase = time * .7f + float(id % 47);
   if (coast) {
     for (int i = 0; i < 3; ++i) {
@@ -164,7 +167,7 @@ void DrawSeaLife(Vec at, uint64_t id, float time, bool coast, bool polar) {
     }
     return;
   }
-  if (polar && id % 3 == 0) {
+  if (ice) {
     const float x = at.x, y = at.y + std::sin(phase) * 2;
     DrawEllipse(x, y, 32, 8, {169, 226, 240, 111});
     DrawTriangle({x - 10, y - 39}, {x - 27, y}, {x + 3, y + 4},
@@ -212,6 +215,56 @@ int ApronEnd(const Port& p) {
     return 235;
   }
   return 165;
+}
+void DrawSummit(Vec base, uint64_t seed, bool claimed, float time) {
+  auto point = [&](float x, float y) {
+    return Vector2{base.x + x, base.y + y};
+  };
+  DrawEllipse(base.x, base.y - 9, 216, 42, {27, 43, 44, 95});
+  auto ridge = [&](float x, float y, float width, float height, int index) {
+    const auto top = point(x, y - height);
+    auto edge = [&](int i) {
+      const auto key = ObjectId(i, index, seed);
+      return point(x + width * (i / 8.f - 1),
+                   y + std::sin(i * .19635f) * 26 - float(key % 17));
+    };
+    for (int i = 0; i < 16; ++i) {
+      const auto key = ObjectId(i, index, seed);
+      const auto a = edge(i), b = edge(i + 1);
+      const float sun = (i < 7    ? .18f
+                         : i < 11 ? -.03f
+                                  : -.23f) +
+                        float(key % 23) * .01f - .12f;
+      DrawTriangle(top, a, b, ColorBrightness({115, 119, 128, 255}, sun));
+      auto snow = [&](int j, Vector2 foot) {
+        const float fraction = .28f + .016f * (ObjectId(j, index, seed) % 16);
+        return Vector2{std::lerp(top.x, foot.x, fraction),
+                       std::lerp(top.y, foot.y, fraction)};
+      };
+      DrawTriangle(top, snow(i, a), snow(i + 1, b),
+                   ColorBrightness({214, 225, 230, 255}, sun));
+      if (key % 3 == 0) {
+        auto tip = snow(i, a);
+        DrawLineEx(tip,
+                   {std::lerp(tip.x, a.x, .54f), std::lerp(tip.y, a.y, .54f)},
+                   2, {227, 231, 228, 146});
+      }
+    }
+  };
+  ridge(-116, -28, 103, 116, 1);
+  ridge(122, -35, 106, 140, 2);
+  ridge(0, -18, 168, 218, 3);
+  DrawTriangle(point(-40, -220), point(-53, -155), point(0, -201),
+               {191, 210, 218, 255});
+  DrawTriangle(point(-40, -220), point(0, -201), point(40, -220), RAYWHITE);
+  DrawTriangle(point(40, -220), point(0, -201), point(58, -139),
+               {145, 164, 187, 255});
+  DrawEllipse(base.x, base.y - 219, 42, 8, {237, 244, 245, 255});
+  if (claimed) {
+    DrawLineEx(point(36, -220), point(36, -281), 4, {61, 48, 37, 255});
+    DrawTriangle(point(36, -281), point(36, -260),
+                 point(72, -273 + 4 * std::sin(time * 4)), {207, 66, 34, 255});
+  }
 }
 struct PierFootprint {
   Vec dock;
@@ -562,13 +615,11 @@ void DrawFreightCart(const FreightCart& cart, Vec position) {
 }  // namespace
 
 Renderer::Renderer() {
-  // One texture atlas means grass, trees, people and huts share raylib's draw
-  // batch.
-  const int outfit_start = 64 + static_cast<int>(GetContent().npcs.size()) * 5;
+  // Residents have their own strips; the terrain atlas retains legacy outfits.
   const int building_start =
-      outfit_start + static_cast<int>(GetContent().outfits.size()) * 5;
+      kOutfitStart + static_cast<int>(GetContent().outfits.size()) * 5;
   biome_sprite_start_ = building_start + 2 * kBuildingSet;
-  int count = biome_sprite_start_ + 37;
+  int count = biome_sprite_start_ + 36;
   sprites_.resize(count);
   Image atlas = GenImageColor(1024, ((count + 7) / 8) * 160, BLANK);
   for (int index = 0; index < count; index++) {
@@ -590,9 +641,8 @@ Renderer::Renderer() {
       base = 25;
       frame = (index - 48) % 4 + 1;
     }
-    int npc = index >= 64 && index < outfit_start ? (index - 64) / 5 : -1;
-    int clothing = index >= outfit_start && index < building_start
-                       ? (index - outfit_start) / 5
+    int clothing = index >= kOutfitStart && index < building_start
+                       ? (index - kOutfitStart) / 5
                        : -1;
     int building = index >= building_start && index < biome_sprite_start_
                        ? index - building_start
@@ -604,11 +654,7 @@ Renderer::Renderer() {
     }
     if (clothing >= 0) {
       base = 16;
-      frame = (index - outfit_start) % 5;
-    }
-    if (npc >= 0) {
-      base = 13;
-      frame = (index - 64) % 5;
+      frame = (index - kOutfitStart) % 5;
     }
     int stride = frame ? std::array<int, 4>{-3, 0, 3, 0}[(frame - 1) % 4] : 0;
     int bob = frame ? (frame % 2) : 0;
@@ -628,19 +674,6 @@ Renderer::Renderer() {
           {static_cast<float>(ox + xx), static_cast<float>(oy + yy)},
           {static_cast<float>(ox + xxx), static_cast<float>(oy + yyy)}, color);
     };
-    if (index == biome_sprite_start_ + 36) {
-      // Feathered mist, independent of the actual terrain under the fog.
-      for (int y = 0; y < 80; ++y) {
-        for (int x = 0; x < 128; ++x) {
-          const float dx = (x - 64) / 64.f, dy = (y - 40) / 40.f;
-          const float weight =
-              std::clamp((1 - dx * dx - dy * dy) * 1.6f, 0.f, 1.f);
-          rect(x, y, 1, 1,
-               {255, 255, 255, static_cast<unsigned char>(weight * 145)});
-        }
-      }
-      continue;
-    }
     if (biome >= 0) {
       if (climate_sprite < 18) {
         PaintUnderstory(atlas, ox, oy, static_cast<Biome>(biome),
@@ -770,11 +803,6 @@ Renderer::Renderer() {
                    : base == 13 ? Color{115, 151, 137, 255}
                    : base == 14 ? Color{171, 110, 89, 255}
                                 : Color{143, 135, 171, 255};
-      if (npc >= 0) {
-        auto color = GetContent().npcs[npc].color;
-        coat = {static_cast<uint8_t>(color[0]), static_cast<uint8_t>(color[1]),
-                static_cast<uint8_t>(color[2]), 255};
-      }
       if (clothing >= 0) {
         auto color = GetContent().outfits[clothing].color;
         coat = {static_cast<uint8_t>(color[0]), static_cast<uint8_t>(color[1]),
@@ -791,7 +819,7 @@ Renderer::Renderer() {
       circle(65, 96 - bob, 11, {85, 53, 35, 255});
       circle(66, 98 - bob, 9, {239, 190, 135, 255});
       rect(55, 89 - bob, 19, 6, {91, 56, 39, 255});
-      const Color hair = (npc + clothing + base) % 3 == 1
+      const Color hair = (clothing + base - 1) % 3 == 1
                              ? Color{156, 82, 45, 255}
                              : Color{82, 52, 39, 255};
       for (int i = 0; i < 5; ++i) {
@@ -840,10 +868,6 @@ Renderer::Renderer() {
       }
       if (clothing >= 0 && GetContent().outfits[clothing].id == "scholar") {
         rect(54, 126, 22, 12, coat);
-      }
-      if (npc >= 0 && GetContent().npcs[npc].rarity >= 1) {
-        rect(54, 86 - bob, 23, 3, coat);
-        rect(60, 80 - bob, 11, 7, coat);
       }
     } else if (base == 17) {
       rect(51, 143, 29, 4, {14, 27, 22, 70});
@@ -1068,6 +1092,12 @@ Renderer::Renderer() {
   ground_details_.reserve(4096);
 }
 Renderer::~Renderer() {
+  if (regional_map_.texture.id) {
+    UnloadTexture(regional_map_.texture);
+  }
+  if (globe_texture_.id) {
+    UnloadTexture(globe_texture_);
+  }
   for (auto& f : fonts_) {
     if (f.owned) {
       UnloadFont(f.font);
@@ -1083,6 +1113,12 @@ Renderer::~Renderer() {
   UnloadTexture(parchment_);
   CloseManual();
   UnloadTexture(atlas_);
+  for (const auto& [id, art] : resident_art_) {
+    UnloadTexture(art.strip);
+  }
+  for (const auto& [skin, preview] : look_previews_) {
+    UnloadTexture(preview.texture);
+  }
   UnloadTexture(mines_);
 }
 const Font& Renderer::GetFont(float size) const {
@@ -1153,6 +1189,18 @@ void Renderer::Wrapped(const std::string& s, float x, float y, float width,
     Text("…", x + width - 20, y + (max_lines - 1) * line_height, size, color);
   }
 }
+Vec ClimbingOffset(const Save& save, const Port& ship, int npc) {
+  if (ship.log.mission != Mission::kAscent ||
+      (ship.phase != "inland" && ship.phase != "back to camp") ||
+      (npc != ship.captain && npc != ship.specialist)) {
+    return {};
+  }
+  const auto peak = ClimbTarget(save, ship);
+  const auto* leader = GetCitizen(save, ship.specialist);
+  const float lift =
+      std::max(0.f, 1 - Length(leader->position - peak) / 180) * 218;
+  return {npc == ship.captain ? -19.f : 19.f, -lift};
+}
 void Renderer::Sprite(int index, Vec position, Color tint, bool flip) const {
   auto src = sprites_[index];
   if (index < 8 || (index >= 20 && index <= 22) || index == 52) {
@@ -1180,18 +1228,14 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
                            const Gameplay& game, const Camera2D& camera,
                            double time, float alpha,
                            const Resource* highlighted, float gathering) {
-  const int outfit_start = 64 + static_cast<int>(GetContent().npcs.size()) * 5;
   items_.clear();
   ground_.Begin(camera);
-  std::vector<Vec> mist;
-  std::vector<Vec> polar_towns;
   std::vector<Vec> visible_claims;
   std::vector<PierFootprint> aprons;
   std::vector<Item> pier_scenery;
   if (!save.submerged) {
     for (const auto& port : save.ports) {
-      if (port.works.level >= 2 && Visible(Project(port.dock), camera, 560) &&
-          ExploredAt(save.explored, port.dock)) {
+      if (port.works.level >= 2 && Visible(Project(port.dock), camera, 560)) {
         aprons.push_back({port.dock,
                           Normalized(FreightDepot(port.city) - port.dock),
                           float(ApronEnd(port)),
@@ -1205,19 +1249,11 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
         const auto& site = field.sites[i];
         Vec pos{site.x, site.y};
         if (site.serviced >= 0 && world.chunks.contains(ChunkAt(pos)) &&
-            ExploredAt(save.explored, pos) && Visible(Project(pos), camera)) {
+            Visible(Project(pos), camera)) {
           visible_claims.push_back(Project(pos));
           items_.push_back(
               {Project(pos), -1, WHITE, false, -1, -1, nullptr, city * 3 + i});
         }
-      }
-    }
-  }
-  if (save.strategy_mode) {
-    for (int i = 0; i < static_cast<int>(Settlements().size()); ++i) {
-      const Vec town = Settlements()[i].pos;
-      if (OwnsCity(save, i) && town.y < kPolarLatitude) {
-        polar_towns.push_back(town);
       }
     }
   }
@@ -1240,25 +1276,6 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
         }
         auto t = chunk.tiles[y * kChunkTiles + x];
         Vec tile_world = Unproject(position);
-        if (save.strategy_mode && !ExploredAt(save.explored, tile_world) &&
-            !save.submerged) {
-          // A building can occlude a single cell in a known snowy town.
-          // Use plain snow there, without revealing resources or actors.
-          if (std::any_of(
-                  polar_towns.begin(), polar_towns.end(),
-                  [&](Vec town) { return Length(tile_world - town) < 370; })) {
-            ground_.Add(coord.x * kChunkTiles + x, coord.y * kChunkTiles + y,
-                        SurfaceColor(Terrain::kForest, Biome::kTundra), false,
-                        false);
-            continue;
-          }
-          ground_.Add(coord.x * kChunkTiles + x, coord.y * kChunkTiles + y,
-                      tile_world.y < kPolarLatitude ? Color{66, 94, 122, 255}
-                                                    : Color{56, 83, 82, 255},
-                      false, false);
-          mist.push_back(position);
-          continue;
-        }
         // The procedural town clearing is a spawn exclusion zone, not pavement.
         t.path = !save.submerged && RoadAt(save, tile_world);
         if (save.submerged && t.terrain != Terrain::kDeep &&
@@ -1285,10 +1302,6 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
             tint = {115, 139, 147, 255};
           }
         }
-        if (save.strategy_mode && !save.submerged &&
-            !save.visible_surface.contains(MapCell(tile_world))) {
-          tint = {200, 212, 221, 255};
-        }
         if (save.submerged) {
           Sprite(52, position, tint);
         } else {
@@ -1313,10 +1326,6 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
                         })))) {
         continue;
       }
-      if (save.strategy_mode && !save.submerged &&
-          !ExploredAt(save.explored, resource.pos)) {
-        continue;
-      }
       auto position = Project(resource.pos);
       if (!Visible(position, camera)) {
         continue;
@@ -1331,11 +1340,18 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
                   : resource.kind == ResourceKind::kBerry ? 12
                   : resource.kind == ResourceKind::kReed  ? 23
                   : resource.kind == ResourceKind::kFish  ? 24
-                  : resource.kind == ResourceKind::kOre   ? 53
-                  : resource.kind == ResourceKind::kCrystal ? 54
-                  : resource.kind == ResourceKind::kPearl   ? 55
-                                                            : 56;
+                  : resource.kind == ResourceKind::kOre ||
+                          resource.kind == ResourceKind::kCopperOutcrop
+                      ? 53
+                  : resource.kind == ResourceKind::kCrystal ||
+                          resource.kind == ResourceKind::kCrystalOutcrop
+                      ? 54
+                  : resource.kind == ResourceKind::kPearl ? 55
+                                                          : 56;
       Color resource_tint = WHITE;
+      if (resource.kind == ResourceKind::kCopperOutcrop) {
+        resource_tint = {255, 164, 103, 255};
+      }
       if (image == 12 && BiomeAt(resource.pos, save.seed) == Biome::kTundra) {
         image = 59;
       }
@@ -1372,10 +1388,6 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
                       .shoreline_tree = shoreline_tree});
     }
     for (auto& a : chunk.animals) {
-      if (save.strategy_mode &&
-          !save.visible_surface.contains(MapCell(a.pos))) {
-        continue;
-      }
       if (save.submerged) {
         continue;
       }
@@ -1388,10 +1400,6 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
       }
     }
     for (auto& enemy : chunk.enemies) {
-      if (save.strategy_mode &&
-          !save.visible_surface.contains(MapCell(enemy.pos))) {
-        continue;
-      }
       if (save.submerged) {
         continue;
       }
@@ -1462,14 +1470,6 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
                      static_cast<float>((bits >> 25) % 17) + 12};
     Sprite(sprite, tile.position + offset, tile.tint, (bits >> 33) % 2 != 0);
   }
-  for (auto position : mist) {
-    auto cloud = sprites_.back();
-    cloud.height = 80;
-    DrawTexturePro(atlas_, cloud, {position.x, position.y, 98, 56}, {49, 28}, 0,
-                   Unproject(position).y < kPolarLatitude
-                       ? Color{128, 158, 183, 120}
-                       : Color{107, 138, 122, 120});
-  }
   // Draw decoration after all terrain sprites to keep the atlas batch intact.
   for (const auto& tile : ground_details_) {
     Vec position = tile.position;
@@ -1492,8 +1492,27 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
       const bool coast = tile.terrain == Terrain::kShallow;
       if (!save.submerged && detail % (coast ? 53 : 257) == 0) {
         const auto location = Unproject(position);
-        if (location.y < -3000 && ExploredAt(save.explored, location)) {
-          DrawSeaLife(position, detail, time, coast, location.y < -13000);
+        if (location.y < -3000) {
+          const auto sea = OceanConditions(location, save.seed, save.turn);
+          const auto drift =
+              Vec{std::sin(float(save.turn % 480) * .01309f) * 320,
+                  std::cos(float(save.turn % 480) * .01309f) * 220};
+          const Vec displaced = location + drift;
+          if (coast || (sea.ice && OpenWater(save, displaced))) {
+            DrawSeaLife(coast ? position : Project(displaced), detail, time,
+                        coast, sea.ice);
+          }
+          if (!coast && detail % 4 == 0) {
+            const int school = SchoolSize(save, location);
+            for (int i = 0; i < school; ++i) {
+              const float x =
+                  position.x + (i % 6) * 12 + std::sin(time + i) * 4;
+              const float y = position.y + (i / 6) * 7 + std::cos(time + i) * 2;
+              DrawEllipse(x, y, 4, 1.6f, {144, 217, 222, 162});
+              DrawTriangle({x - 3, y}, {x - 7, y - 2}, {x - 7, y + 2},
+                           {97, 184, 199, 160});
+            }
+          }
         }
       }
     } else if (tile.terrain == Terrain::kSand) {
@@ -1510,8 +1529,7 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
     // Footpaths are scenery; only explicit roads participate in freight.
     for (const auto& town : Settlements()) {
       const Vec centre = Project(town.pos);
-      if (!Visible(centre, camera, 430 * camera.zoom) ||
-          !ExploredAt(save.explored, town.pos)) {
+      if (!Visible(centre, camera, 430 * camera.zoom)) {
         continue;
       }
       const bool snow = BiomeAt(town.pos, save.seed) == Biome::kTundra;
@@ -1543,9 +1561,6 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
         const float angle = i * 6.2831853f / (5 + town.rarity);
         const Vec house =
             town.pos + Vec{std::cos(angle) * 235, std::sin(angle) * 235};
-        if (!ExploredAt(save.explored, house)) {
-          continue;
-        }
         const auto key = ObjectId(static_cast<int>(house.x),
                                   static_cast<int>(house.y), save.seed);
         const Vec door = Project(house) + Vec{key & 256 ? -17.f : 17.f, -3};
@@ -1591,7 +1606,7 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
       const float length = Length(port.dock - start) - 144;
       for (float d = 0; d < length; d += 18) {
         const auto a = start + axis * d;
-        if (!Visible(Project(a), camera, 48) || !ExploredAt(save.explored, a)) {
+        if (!Visible(Project(a), camera, 48)) {
           continue;
         }
         const auto b = start + axis * std::min(d + 18, length);
@@ -1662,13 +1677,10 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
   }
   if (!save.submerged) {
     for (auto& b : world.buildings) {
-      if (save.strategy_mode && !ExploredAt(save.explored, b.pos)) {
-        continue;
-      }
       auto position = Project(b.pos);
       if (Visible(position, camera)) {
         const int building_start =
-            outfit_start + static_cast<int>(GetContent().outfits.size()) * 5;
+            kOutfitStart + static_cast<int>(GetContent().outfits.size()) * 5;
         Color tint = WHITE;
         auto head = Project(save.player) + Vec{0, -24};
         if (head.x > position.x - 58 && head.x < position.x + 58 &&
@@ -1708,9 +1720,6 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
     }
   }
   for (auto& n : world.npcs) {
-    if (save.strategy_mode && !save.visible_surface.contains(MapCell(n.pos))) {
-      continue;
-    }
     if (save.submerged || n.ruler ||
         (save.nation && n.id == save.controlled_npc) ||
         !ResidentActive(save, n.id) ||
@@ -1718,21 +1727,9 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
       continue;
     }
     auto position = Project(n.previous + (n.pos - n.previous) * alpha);
-    int image =
-        64 + n.type * 5 +
-        (Length(n.pos - n.previous) > .01f ? 1 + static_cast<int>(n.walk) % 4
-                                           : 0);
-    if (auto resident = GetCitizen(save, n.id);
-        resident && !resident->outfit.empty()) {
-      for (int i = 0; i < static_cast<int>(GetContent().outfits.size()); i++) {
-        if (GetContent().outfits[i].id == resident->outfit) {
-          image = outfit_start + i * 5 +
-                  (Length(n.pos - n.previous) > .01f
-                       ? 1 + static_cast<int>(n.walk) % 4
-                       : 0);
-        }
-      }
-    }
+    const int image = Length(n.pos - n.previous) > .01f
+                          ? 1 + static_cast<int>(n.walk) % 4
+                          : 0;
     bool flip = n.id == world.talking_npc ? Project(save.player - n.pos).x < 0
                                           : Project(n.pos - n.previous).x < 0;
     if (Visible(position, camera)) {
@@ -1740,7 +1737,41 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
     }
   }
   if (!save.submerged) {
-    for (const auto camp : save.survey_camps) {
+    auto add_ridge = [&](Vec point, bool claimed) {
+      if (Visible(Project(point), camera, 360)) {
+        items_.push_back({.pos = Project(point),
+                          .sprite = -1,
+                          .tint = WHITE,
+                          .summit = claimed ? 4 : 3});
+      }
+    };
+    for (const auto& [id, ridge] : save.alpine.records) {
+      add_ridge(ridge.peak.summit, ridge.ascents > 0);
+    }
+    for (const auto& port : save.ports) {
+      const auto target = port.log.ridge_target;
+      if (target.y &&
+          !save.alpine.records.contains(MountainAt(save, target).seed)) {
+        add_ridge(target, false);
+      }
+    }
+    for (int region = 0; region < 3; ++region) {
+      const auto& coast = save.coasts[region];
+      if (coast.summit.y && Visible(Project(coast.summit), camera, 360)) {
+        items_.push_back({.pos = Project(coast.summit),
+                          .sprite = -1,
+                          .tint = WHITE,
+                          .summit = region});
+      }
+      for (const auto* ship : coast.fleet.Ships()) {
+        const auto& fleet = *ship;
+        if (fleet.hull && fleet.destination >= 0 &&
+            Visible(Project(fleet.position), camera)) {
+          Vehicle(save, 1, fleet.course.at(fleet.leg) - fleet.position,
+                  save.turn_steps > 0, Project(fleet.position), time, true);
+        }
+      }
+      const auto camp = save.survey_camps[region];
       if (!camp.y || !Visible(Project(camp), camera)) {
         continue;
       }
@@ -1758,10 +1789,38 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
       DrawLineEx({x + 14, y - 46}, {x + 14, y - 69}, 2, {72, 54, 46, 255});
       DrawTriangle({x + 14, y - 69}, {x + 14, y - 57}, {x + 38, y - 63}, kGold);
       Crate(site + Vec{65, 4});
+      for (int i = 0; i < coast.stage; ++i) {
+        const auto base = site + Vec{float((i - 1) * 90), -74.f - 26 * (i % 2)};
+        const float u = base.x, v = base.y;
+        DrawEllipse(u, v, 40, 9, {42, 33, 23, 110});
+        DrawRectangle(u - 30, v - 36, 60, 36, {157, 98, 55, 255});
+        for (int j = -28; j <= 28; j += 7) {
+          DrawLine(u + j, v - 36, u + j, v, {98, 63, 38, 255});
+        }
+        DrawTriangle({u, v - 63}, {u - 38, v - 34}, {u + 38, v - 34},
+                     {38, 93, 99, 255});
+        DrawLineEx({u - 38, v - 34}, {u, v - 63}, 3, kGold);
+        DrawLineEx({u, v - 63}, {u + 38, v - 34}, 3, kGold);
+        DrawRectangle(u - 7, v - 25, 14, 25, {64, 43, 32, 255});
+        for (int sign : {-1, 1}) {
+          DrawRectangle(u + sign * 20 - 4, v - 23, 8, 11, kGold);
+        }
+      }
+    }
+    for (int pod = 0; pod < kOceanPods; ++pod) {
+      const auto point = PodPosition(save, pod, save.turn);
+      if (Visible(Project(point), camera)) {
+        for (int i = 0; i < save.pods[pod].animals; ++i) {
+          const auto offset =
+              Vec{float((i % 3) * 51), float((i / 3) * 36 + (i % 2) * 18)};
+          DrawSeaLife(Project(point + offset), pod, time + i * .54f, false,
+                      false);
+        }
+      }
     }
     for (const auto& wreck : save.wrecks) {
       const auto pos = Project(wreck.position);
-      if (!Visible(pos, camera) || !ExploredAt(save.explored, wreck.position)) {
+      if (!Visible(pos, camera)) {
         continue;
       }
       for (int i = 0; i < 6; ++i) {
@@ -1769,6 +1828,32 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
         const float y = pos.y + i * 5 + std::cos(time + i) * 2;
         DrawLineEx({x, y}, {x + 18, y - 6 + i * 2.f}, 4, {130, 81, 48, 220});
         DrawLineEx({x, y - 1}, {x + 14, y - 6 + i * 2.f}, 1, kGold);
+      }
+      if (wreck.log.raft_turns) {
+        const float x = pos.x, y = pos.y + std::sin(time * 2) * 1.5f;
+        DrawEllipse(x, y + 5, 35, 10, {17, 49, 56, 138});
+        for (int i = -2; i <= 2; ++i) {
+          const float offset = i * 3.f;
+          DrawLineEx({x - 21 + offset, y + offset + 4},
+                     {x + 21 + offset, y + offset - 4}, 4, {128, 72, 37, 255});
+          DrawLineEx({x - 21 + offset, y + offset + 3},
+                     {x + 21 + offset, y + offset - 5}, 2,
+                     {226, 177, 106, 255});
+        }
+        for (int sign : {-1, 1}) {
+          const float u = x + sign * 13;
+          DrawLineEx({u - 8, y - sign * 2 - 7}, {u + 8, y - sign * 2 + 7}, 2,
+                     {70, 48, 30, 255});
+        }
+        DrawLineEx({x + 16, y - 3}, {x + 16, y - 44}, 2, {100, 65, 41, 255});
+        DrawTriangle({x + 16, y - 44}, {x + 16, y - 31},
+                     {x + 34, y - 38 + std::sin(float(time) * 5) * 2}, RED);
+        DrawCircleGradient(x + 16, y - 45, 17, {255, 182, 72, 150},
+                           {255, 132, 48, 0});
+        DrawCircle(x + 16, y - 45, 2, WHITE);
+        if (wreck.captain != save.controlled_npc) {
+          items_.push_back({pos, 0, WHITE, false, wreck.captain});
+        }
       }
     }
     for (auto fire : save.campfires) {
@@ -1789,10 +1874,24 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
   int player_image = game.moving && game.swing <= 0
                          ? 40 + static_cast<int>(game.walk) % 4
                          : 16;
-  if (save.adventure) {
+  bool player_flip = Project(game.facing).x < 0;
+  if (save.strategy_mode && save.controlled_npc >= 0 &&
+      save.controlled_npc < int(world.npcs.size())) {
+    const auto& person = world.npcs[save.controlled_npc];
+    const Vec motion = person.pos - person.previous;
+    player_image =
+        Length(motion) > .01f ? 1 + static_cast<int>(person.walk) % 4 : 0;
+    if (player_image) {
+      player_flip = Project(motion).x < 0;
+    }
+  } else if (save.controlled_npc >= 0) {
+    player_image = game.moving && game.swing <= 0
+                       ? 1 + static_cast<int>(game.walk) % 4
+                       : 0;
+  } else if (save.adventure) {
     for (int i = 0; i < static_cast<int>(GetContent().outfits.size()); i++) {
       if (GetContent().outfits[i].id == save.outfit_id) {
-        player_image = outfit_start + i * 5 +
+        player_image = kOutfitStart + i * 5 +
                        (game.moving && game.swing <= 0
                             ? 1 + static_cast<int>(game.walk) % 4
                             : 0);
@@ -1804,7 +1903,11 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
       std::any_of(save.ports.begin(), save.ports.end(), [&](const Port& port) {
         return (port.captain == save.controlled_npc ||
                 port.sailor == save.controlled_npc ||
-                port.specialist == save.controlled_npc) &&
+                port.specialist == save.controlled_npc ||
+                port.log.survivor == save.controlled_npc ||
+                port.log.settler == save.controlled_npc ||
+                (port.ReturningGroup() &&
+                 port.log.Carries(save.controlled_npc))) &&
                Length(port.position - save.player) < 1 &&
                port.phase != "loading" && port.phase != "ashore";
       });
@@ -1813,15 +1916,14 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
                       game.invulnerable > 0 && static_cast<int>(time * 12) % 2
                           ? Color{255, 158, 145, 210}
                           : WHITE,
-                      Project(game.facing).x < 0, save.controlled_npc});
+                      player_flip, save.controlled_npc});
   }
   if (!save.submerged) {
     for (const auto& item : pier_scenery) {
       Sprite(item.sprite, item.pos, item.tint, item.flip);
     }
     for (const auto& port : save.ports) {
-      if (Visible(Project(port.dock), camera, 560) &&
-          ExploredAt(save.explored, port.dock)) {
+      if (Visible(Project(port.dock), camera, 560)) {
         const auto axis = Normalized(FreightDepot(port.city) - port.dock);
         const Vec side{axis.y * 15, -axis.x * 15};
         for (int i = 0; i < 24; ++i) {
@@ -1852,8 +1954,7 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
       }
       const auto& works = port.works;
       if (!works.trip.empty() && works.trip != "home" &&
-          Visible(Project(works.cart), camera) &&
-          ExploredAt(save.explored, works.cart)) {
+          Visible(Project(works.cart), camera)) {
         FreightCart cart{};
         cart.good = works.good;
         cart.quantity = works.load;
@@ -1863,16 +1964,14 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
         DrawFreightCart(cart, Project(works.cart));
       }
       if (port.cargo && Length(port.consignment - port.position) > 16 &&
-          Visible(Project(port.consignment), camera) &&
-          ExploredAt(save.explored, port.consignment)) {
+          Visible(Project(port.consignment), camera)) {
         FreightCart cart{};
         cart.good = port.good;
         cart.quantity = port.cargo;
         cart.facing = Normalized(port.consignment - port.position);
         DrawFreightCart(cart, Project(port.consignment));
       }
-      if (port.hull && Visible(Project(port.position), camera) &&
-          ExploredAt(save.explored, port.position)) {
+      if (port.hull && Visible(Project(port.position), camera)) {
         const bool moving = port.phase == "outbound" || port.phase == "return";
         const auto dir =
             moving ? port.course.at(port.leg) - port.position : Vec{1, 0};
@@ -1882,9 +1981,26 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
                 Project(port.position), time,
                 moving || port.phase == "unloading" || port.phase == "recall" ||
                     port.phase == "shore party" || port.phase == "embarking" ||
+                    port.phase == "distress" || port.phase == "inland" ||
+                    port.phase == "back to camp" ||
                     (port.sailor >= 0 &&
                      (port.phase == "visiting" || port.phase == "landing" ||
                       port.phase == "boarding")));
+        const auto sea = OceanConditions(port.position, save.seed, save.turn);
+        const auto light = Project(port.position) - Vec{0, 34};
+        if (sea.night || port.phase == "distress") {
+          DrawCircleGradient(light.x, light.y, 28,
+                             port.phase == "distress" ? RED : kGold,
+                             {254, 194, 88, 0});
+          DrawCircle(light.x, light.y, 3, WHITE);
+        }
+        if (sea.fog && moving) {
+          for (int i = 0; i < 6; ++i) {
+            DrawCircleGradient(light.x + std::sin(time * .2 + i) * 178,
+                               light.y + i * 32 - 90, 157, {197, 216, 220, 68},
+                               {197, 216, 220, 0});
+          }
+        }
         if (port.storm && moving) {
           const auto centre = Project(port.position);
           for (int i = 0; i < 80; ++i) {
@@ -1920,7 +2036,6 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
       }
       const Vec location = CharterPosition(save, city);
       if (world.chunks.contains(ChunkAt(location)) &&
-          ExploredAt(save.explored, location) &&
           Visible(Project(location), camera)) {
         Vehicle(save, 2, {0, -1}, false, Project(location), time);
       }
@@ -1930,7 +2045,6 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
       Vec position =
           Project(cart.previous + (cart.position - cart.previous) * alpha);
       if (world.chunks.contains(ChunkAt(cart.position)) &&
-          ExploredAt(save.explored, cart.position) &&
           Visible(position, camera)) {
         items_.push_back({position, -1, WHITE, false, -1, i});
       }
@@ -1948,7 +2062,46 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
         return std::abs(player.x - claim.x) < 48 && player.y < claim.y &&
                player.y > claim.y - 64;
       });
+  // Keep the summit in the same depth pass as foliage. Only the roped
+  // party gets an altitude offset; simulation and collisions stay planar.
+  for (const auto& ship : save.ports) {
+    if (ship.log.mission != Mission::kAscent ||
+        (ship.phase != "inland" && ship.phase != "back to camp")) {
+      continue;
+    }
+    const auto* leader = GetCitizen(save, ship.specialist);
+    if (!leader || !Visible(Project(leader->position), camera, 360)) {
+      continue;
+    }
+    for (int id : {ship.captain, ship.specialist}) {
+      auto item = std::find_if(items_.begin(), items_.end(),
+                               [&](const Item& i) { return i.worker == id; });
+      if (item == items_.end()) {
+        if (id < 0 || id >= int(world.npcs.size())) {
+          continue;
+        }
+        items_.push_back({Project(leader->position), 0, WHITE, false, id});
+        item = items_.end() - 1;
+      }
+      const auto offset = ClimbingOffset(save, ship, id);
+      item->pos = Project(leader->position) + Vec{offset.x, 0};
+      item->climb_height = -offset.y;
+    }
+  }
+  if (!save.alpine.teams.empty()) {
+    for (auto& item : items_) {
+      if (item.worker < 0) {
+        continue;
+      }
+      const auto offset = TeamOffset(save, item.worker);
+      item.pos.x += offset.x;
+      item.climb_height -= offset.y;
+    }
+  }
   std::sort(items_.begin(), items_.end(), [&](const auto& a, const auto& b) {
+    if ((a.climb_height > 0) != (b.climb_height > 0)) {
+      return b.climb_height > 0;
+    }
     // Keep the command subject legible even behind a roof or a canopy.
     const bool selected_a = a.worker >= 0 && a.worker == save.controlled_npc;
     const bool selected_b = b.worker >= 0 && b.worker == save.controlled_npc;
@@ -1958,6 +2111,22 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
     return a.pos.y < b.pos.y;
   });
   for (auto& item : items_) {
+    if (item.summit >= 0) {
+      DrawSummit(item.pos, save.seed + item.summit,
+                 item.summit >= 3 ? item.summit == 4
+                                  : save.coasts[item.summit].ascents > 0,
+                 time);
+      continue;
+    }
+    if (item.climb_height > 0) {
+      item.pos.y -= item.climb_height;
+      for (const auto& p : save.ports) {
+        if (p.log.mission == Mission::kAscent && item.worker == p.specialist) {
+          DrawLineBezier(ToVector2(item.pos + Vec{-38, -15}),
+                         ToVector2(item.pos + Vec{0, -18}), 2, kGold);
+        }
+      }
+    }
     if (item.claim >= 0) {
       DrawMine(mines_, item.pos, save, item.claim);
       continue;
@@ -1985,8 +2154,7 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
         Crate(item.pos + Vec{-13, 5});
         Crate(item.pos + Vec{-24, -11});
       } else if (!b.facility.empty() && !save.production.empty() &&
-                 world.ActiveAt(b.pos) &&
-                 save.visible_surface.contains(MapCell(b.pos))) {
+                 world.ActiveAt(b.pos)) {
         for (const auto& f : save.facilities) {
           if (Length(f.position - b.pos) > .1f) {
             continue;
@@ -2022,24 +2190,19 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
         continue;
       }
     }
-    if ((item.worker >= 0 || item.sprite == 14 ||
-         (item.sprite >= 32 && item.sprite < 36)) &&
-        save.strategy_mode) {
+    if (item.worker >= 0) {
+      DrawEllipse(item.pos.x, item.pos.y, 13, 5, {19, 36, 22, 100});
+      DrawResident(save, item.worker, item.pos, item.sprite, item.flip,
+                   item.tint, save.strategy_mode ? 53 : 68);
+    } else if ((item.sprite == 14 || (item.sprite >= 32 && item.sprite < 36)) &&
+               save.strategy_mode) {
       auto source = sprites_[item.sprite];
       if (item.flip) {
         source.width = -source.width;
       }
       DrawEllipse(item.pos.x, item.pos.y, 12, 5, {19, 36, 22, 90});
-      static constexpr std::array<Color, 6> kDyes = {{{255, 255, 255, 255},
-                                                      {244, 180, 145, 255},
-                                                      {160, 210, 239, 255},
-                                                      {207, 228, 152, 255},
-                                                      {224, 184, 233, 255},
-                                                      {248, 212, 162, 255}}};
-      const auto dye =
-          item.worker < 0 ? WHITE : kDyes[item.worker % kDyes.size()];
       DrawTexturePro(atlas_, source, {item.pos.x, item.pos.y, 88, 110},
-                     {44, 99}, 0, ColorTint(item.tint, dye));
+                     {44, 99}, 0, item.tint);
     } else if (item.shoreline_tree) {
       const auto src = sprites_[item.sprite];
       constexpr float kScale = .48f;
@@ -2179,10 +2342,6 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
                {183, 194, 176, 255});
   }
   for (const auto& effect : game.hit_effects) {
-    if (save.strategy_mode &&
-        !save.visible_surface.contains(MapCell(effect.position))) {
-      continue;
-    }
     auto p = Project(effect.position);
     if (effect.defeated) {
       auto image = sprites_[effect.kind ? 14 : 25];
@@ -2269,10 +2428,6 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
     }
   }
   for (auto& arrow : game.projectiles) {
-    if (save.strategy_mode &&
-        !save.visible_surface.contains(MapCell(arrow.pos))) {
-      continue;
-    }
     auto position = Project(arrow.pos),
          d = Project(Normalized(arrow.velocity) * 23);
     DrawLineEx({position.x, position.y - 24},
@@ -2286,9 +2441,7 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
   }
   for (auto& [coord, chunk] : world.chunks) {
     for (auto& enemy : chunk.enemies) {
-      if (save.submerged || save.defeated.contains(enemy.id) ||
-          (save.strategy_mode &&
-           !save.visible_surface.contains(MapCell(enemy.pos)))) {
+      if (save.submerged || save.defeated.contains(enemy.id)) {
         continue;
       }
       auto position =
@@ -2327,8 +2480,7 @@ void Renderer::DrawLabels(const World& world, const Save& save, const Ui& ui,
     return;
   }
   for (size_t city = 0; city < Settlements().size(); city++) {
-    if (save.strategy_mode &&
-        (!save.relations[city].discovered || OwnsCity(save, city))) {
+    if (save.strategy_mode && OwnsCity(save, city)) {
       continue;
     }
     auto& s = Settlements()[city];
@@ -2350,10 +2502,6 @@ void Renderer::DrawLabels(const World& world, const Save& save, const Ui& ui,
     Text(city_label, position.x - width * .5f, position.y, 22, color);
   }
   for (auto& npc : world.npcs) {
-    if (save.strategy_mode &&
-        !save.visible_surface.contains(MapCell(npc.pos))) {
-      continue;
-    }
     if (npc.ruler || npc.id == ui.npc) {
       continue;
     }
@@ -2913,7 +3061,20 @@ void Renderer::DrawUi(World& world, Save& save, Ui& ui,
   if (!ui.discovered_towns.empty() || (save.strategy_mode && ui.government)) {
     return;
   }
-  if (save.strategy_mode && !ui.Blocked()) {
+  if (ui.field_page >= 0) {
+    DrawFieldJournal(world, save, ui);
+    return;
+  }
+  if (ui.ocean_open) {
+    DrawOceanDesk(save, ui);
+    return;
+  }
+  if (ui.GlobeVisible()) {
+    DrawGlobe(world, save, ui);
+    DrawMapJournal(world, save, ui);
+    return;
+  }
+  if (save.strategy_mode && (!ui.Blocked() || ui.navigation_section >= 0)) {
     DrawStrategyHud(world, save, ui, camera);
     return;
   }
@@ -3155,7 +3316,7 @@ void Renderer::DrawUi(World& world, Save& save, Ui& ui,
       }
       DrawRectangle(static_cast<int>(px + 35), static_cast<int>(room_y + 35),
                     70, 55, {123, 77, 43, 255});
-      Sprite(64 + npc.type * 5, {px + 70, room_y + 100});
+      DrawResident(save, npc.id, {px + 70, room_y + 100}, 0, false, WHITE, 80);
       DrawRectangleRounded({px + 44, room_y + 7, 52, 23}, .4f, 8,
                            {236, 227, 190, 255});
       for (int i = 0; i < 3; i++) {
@@ -3265,7 +3426,8 @@ void Renderer::DrawUi(World& world, Save& save, Ui& ui,
       if (!OwnsCity(save, ui.merchant)) {
         for (auto& npc : world.npcs) {
           if (npc.ruler && npc.settlement == ui.merchant) {
-            Sprite(64 + npc.type * 5, {room_x + 65, room_y + 85});
+            DrawResident(save, npc.id, {room_x + 65, room_y + 85}, 0, false,
+                         WHITE, 80);
           }
         }
       }
@@ -3544,8 +3706,8 @@ void Renderer::DrawUi(World& world, Save& save, Ui& ui,
     const bool map_underwater = ui.map_layer_override < 0
                                     ? save.submerged
                                     : static_cast<bool>(ui.map_layer_override);
-    Text(map_underwater ? "Seafloor map" : "Map of the explored world", map.x,
-         map.y - 38, 24, kGold);
+    Text(map_underwater ? "Seafloor map" : "World map", map.x, map.y - 38, 24,
+         kGold);
     DrawMap(save, ui, camera, map, true);
     Text(ui.survey_city >= 0
              ? "Arrows: cursor · Enter: station · Tab: focus · Esc: cancel"

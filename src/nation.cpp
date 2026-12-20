@@ -13,6 +13,7 @@
 #include "construction.hpp"
 #include "exchange.hpp"
 #include "freight.hpp"
+#include "ocean.hpp"
 #include "politics.hpp"
 #include "progress.hpp"
 #include "search.hpp"
@@ -439,10 +440,20 @@ void SyncNationActors(World& world, const Save& save) {
     }
   }
 }
+int ConsumeMeals(std::array<int, kGoodTypes>& stock, int population) {
+  for (int good : {2, 4}) {
+    const int used = std::min(stock[good], FoodDemand(population));
+    stock[good] -= used;
+    population -= used;
+  }
+  return population;
+}
 int CityPopulation(const Save& save, int city) {
   return static_cast<int>(std::count_if(
-      save.citizens.begin(), save.citizens.end(),
-      [&](const auto& c) { return c.city == city && c.state == "active"; }));
+      save.citizens.begin(), save.citizens.end(), [&](const auto& c) {
+        return c.city == city && c.state == "active" &&
+               !SettledAbroad(save, c.npc);
+      }));
 }
 int FacilityLimit(const Save& save, int city, const std::string& kind) {
   return kind == "forge" ? std::max(1, CityPopulation(save, city) / 6) : 1;
@@ -807,7 +818,9 @@ ProductionStatus CheckProduction(const Save& save, int recipe, int source,
       continue;
     }
     accessible = true;
-    if (save.strategy_mode && !Artisan(save, workshop, recipe_def)) {
+    const auto* worker =
+        save.strategy_mode ? Artisan(save, workshop, recipe_def) : nullptr;
+    if (save.strategy_mode && !worker) {
       continue;
     }
     staffed = true;
@@ -821,6 +834,7 @@ ProductionStatus CheckProduction(const Save& save, int recipe, int source,
     }
     if (queued < 8 && ready < earliest) {
       status.facility = workshop.id;
+      status.artisan = worker ? worker->npc : -1;
       earliest = ready;
       status.due = ready + CraftDelay(recipe_def);
     }
@@ -837,10 +851,12 @@ ProductionStatus CheckProduction(const Save& save, int recipe, int source,
   if (save.strategy_mode) {
     const auto qualification =
         Profession(kind) + " " + std::to_string(RequiredLevel(recipe_def));
-    require(
-        "person", qualification,
-        qualification + " on site · choose a workshop, then Report or Study",
-        staffed);
+    require("person", qualification,
+            status.artisan >= 0
+                ? qualification + " · " + ResidentName(save, status.artisan)
+                : qualification +
+                      " on site · choose a workshop, then Report or Study",
+            staffed);
   }
   for (int good = 0; good < kGoodTypes; ++good) {
     if (cost[good] <= 0) {
@@ -884,7 +900,7 @@ Action QueueProduction(Save& save, int recipe, int source, uint64_t facility) {
     return {false, status.missing.front()};
   }
   const auto& definition = Recipes()[recipe];
-  ReserveJob(save, definition, source, status, -1);
+  ReserveJob(save, definition, source, status, status.artisan);
   MarkTownOrder(save, source);
   return {true, "Queued; output returns to " + Settlements()[source].name +
                     " resources"};
@@ -908,6 +924,7 @@ Action CancelProduction(Save& save, uint64_t id) {
   const double remaining = std::max(
       0.0, it->due - std::max(save.production_time, it->due - duration));
   auto facility = it->facility;
+  const int source = it->source;
   auto due = it->due;
   for (int g = 0; g < kGoodTypes; ++g) {
     save.stocks[it->source][g] += it->materials[g];
@@ -919,7 +936,41 @@ Action CancelProduction(Save& save, uint64_t id) {
       job.due = std::max(save.production_time, job.due - remaining);
     }
   }
+  MarkTownOrder(save, source);
   return {true, "Job cancelled; reserved materials and fee returned"};
+}
+bool WinterGrowth(const Save& save, int city) {
+  return save.strategy_mode && (save.turn / 90) % 4 == 3 &&
+         !save.cabinets.at(city).greenhouse;
+}
+Action BuildGreenhouse(Save& save, int city) {
+  if (!save.strategy_mode || save.turn_steps || !ValidCity(save, city) ||
+      !OwnsCity(save, city) || save.cabinets.at(city).greenhouse) {
+    return {false, "Choose an owned town without a greenhouse during planning"};
+  }
+  if (!HasSkill(save, "construction") ||
+      !MissingSkillPrerequisites(save, "construction").empty()) {
+    return {false, "Learn the full Construction branch first"};
+  }
+  if (std::none_of(
+          save.citizens.begin(), save.citizens.end(), [&](const auto& c) {
+            return c.city == city && c.state == "active" && !c.underwater &&
+                   c.health > 0 && SurfaceCityAt(save, c.position) == city &&
+                   Proficiency(c, "farming") >= 2;
+          })) {
+    return {false, "Bring a level 2 Farmer home first"};
+  }
+  auto& stock = save.stocks[city];
+  if (stock[0] < 16 || stock[1] < 8 || stock[3] < 6) {
+    return {false, "Greenhouse needs 16 wood, 8 stone and 6 reeds"};
+  }
+  stock[0] -= 16;
+  stock[1] -= 8;
+  stock[3] -= 6;
+  save.cabinets[city].greenhouse = true;
+  MarkTownOrder(save, city);
+  RecordHistory(save, "construction", "Built frost-proof greenhouses", city);
+  return {true, "Berry plots now grow at full speed in winter"};
 }
 Action CheckPlantResource(const Save& save, int city, int good) {
   if (!OwnsCity(save, city) || (good != 0 && good != 2 && good != 3)) {
@@ -949,7 +1000,7 @@ Action PlantResource(Save& save, int city, int good) {
   RecordHistory(save, "planting", "Planted " + std::string(GoodName(good)),
                 city);
   return {true, good == 0 ? "Trees planted; mature in 10 game minutes"
-                          : "Plot planted; mature in 3 game minutes"};
+                          : "Plot planted; growth depends on the season"};
 }
 Action HarvestPlot(Save& save, int index) {
   if (index < 0 || index >= static_cast<int>(save.plots.size()) ||
@@ -1248,7 +1299,7 @@ CivicPlan Recommend(const Save& save, int city, int population) {
                         ? static_cast<int>(judgment % 5) - 2
                         : 0;
   if (stock[2] + stock[4] + error <
-      population * (office.reserve + (style == "Cautious"))) {
+      FoodDemand(population) * (office.reserve + (style == "Cautious"))) {
     return CivicPlan::kFood;
   }
   if (office.preference != CivicPlan::kBalanced) {
@@ -1312,6 +1363,16 @@ TownQuote TownTerms(const Save& save, int city, CivicPlan policy) {
   terms.repairs = plan.repairs;
   return terms;
 }
+bool ReopenChangedPlan(Save& save, int city) {
+  auto& office = save.cabinets[city];
+  if (office.plan <= CivicPlan::kHold ||
+      office.approved_terms == TownTerms(save, city, office.plan)) {
+    return false;
+  }
+  office.plan = CivicPlan::kReview;
+  office.approved_terms = {};
+  return true;
+}
 }  // namespace
 CivicPlan GovernorChoice(const Save& save, int city) {
   return Recommend(save, city, CityPopulation(save, city));
@@ -1319,11 +1380,7 @@ CivicPlan GovernorChoice(const Save& save, int city) {
 bool RefreshTownDecisions(Save& save) {
   bool changed = false;
   for (int city = 0; city < static_cast<int>(save.cabinets.size()); ++city) {
-    auto& office = save.cabinets[city];
-    if (OwnsCity(save, city) && office.plan > CivicPlan::kHold &&
-        office.approved_terms != TownTerms(save, city, office.plan)) {
-      office.plan = CivicPlan::kReview;
-      office.approved_terms = {};
+    if (OwnsCity(save, city) && ReopenChangedPlan(save, city)) {
       changed = true;
     }
   }
@@ -1375,7 +1432,8 @@ bool Delegated(const Save& save, int city) {
   }
   const auto plan = PreviewTown(save, city, GovernorChoice(save, city));
   if (plan.unfed ||
-      plan.stock[2] + plan.stock[4] < office.reserve * plan.workers ||
+      plan.stock[2] + plan.stock[4] <
+          office.reserve * FoodDemand(plan.workers) ||
       (plan.export_good >= 0 && !allowed(Authority::kSales)) ||
       (!plan.order.recipe.empty() && !allowed(Authority::kWorkshop)) ||
       (plan.order.supplier >= 0 && !allowed(Authority::kSupply)) ||
@@ -1420,12 +1478,15 @@ Action CommitCivicOrders(Save& save, World* world) {
     }
     const auto& order = office.approved_terms.order;
     const auto policy = office.plan;
+    // Applying an approved reservation must not invalidate its own quote.
+    // Keep the frozen crew and terms until the batch commits.
+    office.plan = CivicPlan::kReview;
     Action result{false, "Site needs an active map"};
     if (!order.recipe.empty()) {
       result = QueueProduction(staged, RecipeIndex(order.recipe), city,
                                order.facility);
-      if (result.ok) {
-        staged.production.back().artisan = order.artisan;
+      if (result.ok && staged.production.back().artisan != order.artisan) {
+        result = {false, "Workshop staffing changed"};
       }
     } else if (order.supplier >= 0 &&
                MarketPrice(staged, order.supplier, order.good, true) *
@@ -1462,7 +1523,7 @@ Action CommitCivicOrders(Save& save, World* world) {
 void MarkTownOrder(Save& save, int city) {
   if (save.strategy_mode && !save.turn_steps && OwnsCity(save, city) &&
       city < static_cast<int>(save.cabinets.size())) {
-    save.cabinets[city].plan = CivicPlan::kHold;
+    ReopenChangedPlan(save, city);
   }
 }
 int PendingTown(const Save& save) {
@@ -1529,10 +1590,37 @@ Action SetTownPolicy(Save& save, int city, CivicPlan preference, int budget,
   office.allow_exports = exports;
   return {true, "Standing instructions updated · review the new forecast"};
 }
+int WorkshopArtisan(const Save& save, const WorkshopJob& job) {
+  if (!save.strategy_mode || !OwnsCity(save, job.source) || save.turn_steps) {
+    return job.artisan;
+  }
+  const auto site = std::find_if(
+      save.facilities.begin(), save.facilities.end(), [&](const auto& f) {
+        return f.id == job.facility && f.city == job.source;
+      });
+  const int recipe = RecipeIndex(job.recipe);
+  if (site == save.facilities.end() || recipe < 0) {
+    return -1;
+  }
+  const auto* worker = Artisan(save, *site, Recipes()[recipe], job.artisan);
+  return worker ? worker->npc : -1;
+}
+void AssignWorkshopShifts(Save& save) {
+  // Use the same replacements as the forecast, before the crew is frozen.
+  for (auto& job : save.production) {
+    job.artisan = WorkshopArtisan(save, job);
+  }
+}
 namespace {
 std::vector<int> FreeWorkers(const Save& save, int city) {
   std::vector<int> crew;
   const auto& office = save.cabinets[city];
+  std::vector<int> reserved;
+  for (const auto& job : save.production) {
+    if (job.source == city) {
+      reserved.push_back(WorkshopArtisan(save, job));
+    }
+  }
   for (const auto& c : save.citizens) {
     if (c.city != city || FieldWorker(save, city, c.npc) ||
         c.state != "active" || c.job == "guard" || c.order.kind != "idle" ||
@@ -1544,11 +1632,7 @@ std::vector<int> FreeWorkers(const Save& save, int city) {
                     [&](const auto& pupil) {
                       return pupil.lessons && pupil.teacher == c.npc;
                     }) ||
-        std::any_of(save.production.begin(), save.production.end(),
-                    [&](const auto& job) {
-                      return job.facility == c.workplace ||
-                             job.artisan == c.npc;
-                    }) ||
+        std::find(reserved.begin(), reserved.end(), c.npc) != reserved.end() ||
         (save.research_left && Proficiency(c, "school"))) {
       continue;
     }
@@ -1599,7 +1683,8 @@ CivicOrder NextProject(const Save& save, int city) {
     }
   }
   if (!rules.product_target ||
-      stock[2] + stock[4] < office.reserve * CityPopulation(save, city) ||
+      stock[2] + stock[4] <
+          office.reserve * FoodDemand(CityPopulation(save, city)) ||
       save.city_morale[city] < 30) {
     return {};
   }
@@ -1662,22 +1747,15 @@ CivicOrder NextProject(const Save& save, int city) {
       return {};
     }
   }
-  for (const auto& site : save.facilities) {
-    if (site.id != status.facility) {
-      continue;
-    }
-    const auto* worker = Artisan(save, site, recipe);
-    if (!worker || worker->npc == rules.rest) {
-      return {};
-    }
-    CivicOrder order;
-    order.recipe = recipe.id;
-    order.facility = site.id;
-    order.artisan = worker->npc;
-    order.price = status.fee;
-    return order;
+  if (status.artisan < 0) {
+    return {};
   }
-  return {};
+  CivicOrder order;
+  order.recipe = recipe.id;
+  order.facility = status.facility;
+  order.artisan = status.artisan;
+  order.price = status.fee;
+  return order;
 }
 ForeignPlan PlanEconomy(const Save& save, int city,
                         const std::vector<Npc>& natives, CivicPlan policy) {
@@ -1702,9 +1780,7 @@ ForeignPlan PlanEconomy(const Save& save, int city,
       for (int g = 0; g < kGoodTypes; ++g) {
         stock[g] -= cost[g];
       }
-      std::erase_if(plan.crew, [&](int id) {
-        return GetCitizen(save, id)->workplace == plan.order.facility;
-      });
+      std::erase(plan.crew, plan.order.artisan);
     } else if (!plan.order.building.empty()) {
       const auto* def = BuildingPlan(plan.order.building);
       stock[0] -= def->wood;
@@ -1738,12 +1814,7 @@ ForeignPlan PlanEconomy(const Save& save, int city,
   }
   const auto climate = TownClimate(save, city);
   const bool coastal = climate.fishing;
-  plan.unfed = plan.workers;
-  for (int good : {2, 4}) {
-    const int eaten = std::min(stock[good], plan.unfed);
-    stock[good] -= eaten;
-    plan.unfed -= eaten;
-  }
+  plan.unfed = ConsumeMeals(stock, plan.workers);
   // Households and wartime repairs consume actual materials. Hungry towns
   // can still forage enough to recover without a player bailout.
   // Suspend fortification work when civilian supplies run short. Otherwise
@@ -1773,19 +1844,20 @@ ForeignPlan PlanEconomy(const Save& save, int city,
                       (plan.morale < 30 ? (plan.unfed ? 2 : 1) : 0));
   const int food = coastal ? 4 : 2;
   const int reserve = stock[2] + stock[4];
+  const int demand = FoodDemand(plan.workers);
   const int goal =
-      std::max({kFoodReserve, office.reserve * plan.workers,
+      std::max({kFoodReserve, office.reserve * demand,
                 office.rules.targets[2] + office.rules.targets[4]});
   const int capacity = std::max(1, plan.available + labor + climate.food);
   const bool repairing = (policy == CivicPlan::kReeds && stock[3] < 3) ||
                          (policy == CivicPlan::kTimber && stock[0] < 3);
   const int protected_labor =
-      repairing ? std::min(labor,
-                           std::max(0, reserve - office.reserve * plan.workers))
-                : 0;
-  const int planned = std::clamp(
-      goal + (policy == CivicPlan::kFood ? plan.workers * 2 : 0) - reserve, 0,
-      std::max(0, capacity - protected_labor));
+      repairing
+          ? std::min(labor, std::max(0, reserve - office.reserve * demand))
+          : 0;
+  const int planned =
+      std::clamp(goal + (policy == CivicPlan::kFood ? demand * 2 : 0) - reserve,
+                 0, std::max(0, capacity - protected_labor));
   // Spoiled harvests still consume labor; no second assignment that day.
   const bool broken = Interrupted(save, city, Hazard::kBreakdown);
   const bool lost =
@@ -1854,7 +1926,7 @@ ForeignPlan PlanEconomy(const Save& save, int city,
       (save.turn + 1) % 8 == 0 &&
       city < static_cast<int>(save.cabinets.size()) &&
       !save.cabinets[city].sawmill && stock[0] >= 32 && stock[1] >= 5 &&
-      stock[2] + stock[4] >= std::max(20, office.reserve * plan.workers) &&
+      stock[2] + stock[4] >= std::max(20, office.reserve * demand) &&
       liquid >= 70) {
     stock[0] -= 12;
     stock[1] -= 5;
@@ -1930,6 +2002,47 @@ ForeignPlan PreviewTown(const Save& save, int city, CivicPlan plan) {
     return {};
   }
   return PlanEconomy(save, city, {}, plan);
+}
+MealForecast ForecastMeals(const Save& save, int city) {
+  const auto policy = save.cabinets.at(city).plan;
+  const auto plan = PreviewTown(
+      save, city,
+      policy == CivicPlan::kReview ? GovernorChoice(save, city) : policy);
+  const auto& stock = save.stocks.at(city);
+  const int food = stock[2] + stock[4];
+  const int morale = save.city_morale.at(city);
+  MealForecast result{
+      plan.workers, plan.available, plan.harvest, plan.morale, {}};
+  // Keep orders uses ResolveStrategyUpkeep, not the municipal simulation.
+  const bool hold = policy == CivicPlan::kHold;
+  const int demand = FoodDemand(plan.workers);
+  if (hold) {
+    result.harvest = 0;
+    result.morale = morale;
+    if (plan.workers) {
+      const int change =
+          food < demand
+              ? -10
+              : 3 + QuoteHouseholdUse(save, city, plan.workers).morale;
+      result.morale = std::clamp(morale + change, 0, 100);
+    }
+  }
+  if (hold ? food < demand : plan.unfed > 0) {
+    result.advice =
+        "Deliver berries or fish before meals. Harvest comes later.";
+  } else if (hold) {
+    result.advice = "Keep orders: no town harvest. Reopen in Towns.";
+  } else if (!plan.available) {
+    result.advice = "No free workers. Stop personal orders in town.";
+  } else if (plan.morale < morale) {
+    result.advice = "Check timber and reeds for household upkeep.";
+  } else if (food < 5 * demand && plan.harvest < demand) {
+    result.advice = "Free local workers and approve Food in Towns.";
+  } else {
+    result.advice =
+        "The town eats before harvesting. Weather can reduce yields.";
+  }
+  return result;
 }
 ForeignPlan PlanForeignEconomy(const Save& save, int city,
                                const std::vector<Npc>& natives) {
@@ -2783,9 +2896,14 @@ int TickProduction(Save& save, double elapsed_seconds) {
                      [&](const auto& site) { return site.id == it->facility; });
     const auto& recipe = Recipes()[RecipeIndex(it->recipe)];
     if (save.strategy_mode && f != save.facilities.end()) {
-      const auto* worker = Artisan(save, *f, recipe);
-      if (unstaffed.contains(f->id) || !worker || it->source != f->city ||
-          it->destination != f->city || RecipeFacility(recipe) != f->kind) {
+      const auto* worker = Artisan(save, *f, recipe, it->artisan);
+      // A replacement may already be on the approved harvesting crew. Wait
+      // for the next planning phase instead of giving them both shifts.
+      const bool changed = save.turn_steps && OwnsCity(save, it->source) &&
+                           worker && worker->npc != it->artisan;
+      if (unstaffed.contains(f->id) || !worker || changed ||
+          it->source != f->city || it->destination != f->city ||
+          RecipeFacility(recipe) != f->kind) {
         unstaffed.insert(f->id);
         it->due += elapsed_seconds;
         ++it;
@@ -2914,9 +3032,14 @@ void TickNation(Save& save, float dt) {
     }
   }
   for (auto& plot : save.plots) {
-    if (plot.good == 2 && !plot.ready &&
-        Interrupted(save, plot.city, Hazard::kCropFailure)) {
-      plot.due += dt;
+    if (plot.good == 2 && !plot.ready) {
+      // due stores remaining growth at normal speed. Never reset a crop
+      // at a season boundary or charge both penalties for the same step.
+      if (Interrupted(save, plot.city, Hazard::kCropFailure)) {
+        plot.due += dt;
+      } else if (WinterGrowth(save, plot.city)) {
+        plot.due += dt * .5;
+      }
     }
     plot.ready = save.game_time >= plot.due;
   }

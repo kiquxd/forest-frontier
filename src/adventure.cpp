@@ -57,6 +57,7 @@ void SyncCitizens(Save& save) {
             [&](const auto& worker) { return worker.npc == npc.id; });
         if (master != save.local_artisans.end()) {
           c.position = master->position;
+          c.health = master->health;
           c.practice = master->practice;
           c.workplace = master->workplace;
           save.local_artisans.erase(master);

@@ -1,12 +1,15 @@
 #include <cmath>
+#include <map>
 #include <stdexcept>
 #include <unordered_set>
 #include <utility>
 
 #include "adventure.hpp"
+#include "alpine.hpp"
 #include "careers.hpp"
 #include "conditions.hpp"
 #include "construction.hpp"
+#include "discoveries.hpp"
 #include "exchange.hpp"
 #include "freight.hpp"
 #include "management_actions.hpp"
@@ -17,6 +20,57 @@
 
 namespace frontier {
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Vec, x, y)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Mountain, summit, height, seed)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RidgeRecord, peak, surveyed, surveyed_by,
+                                   provisions, pioneers, winter, first, state,
+                                   date, ascents, remaining, anchors, hoist,
+                                   partner, partner_state, contract_end,
+                                   proceeds, camps, events)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(RopeTeam, city, state, peak, members, start,
+                                   lane, stage, progress, food, gear, fatigue,
+                                   rest, exposure, cargo, extraction, departure,
+                                   returning, sheltered, rescued, cache_order,
+                                   used_lanes, direct_pitches, equipment,
+                                   status)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(BaseCamp, peak, position, state, founded,
+                                   founders, coastal)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(AlpineState, bases, records, teams, samples,
+                                   kits, orders, tools)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Edition, publisher, writer, turn,
+                                   coordinates)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Finding, subject, site, city, author, state,
+                                   date, access, readers, released, reporter,
+                                   log, exclusive, until, ridge, editions,
+                                   counters)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Registry, entries, trust, prestige, policies,
+                                   queue)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(MarinePod, animals, condition)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(
+    Logbook, mission, departure, storms, observations, sightings, treaty_turns,
+    distress, rescue, raft_turns, survivor, catch_count, iron, lot, quantity,
+    track, settler, settler_home, pickup, kit, supply_trips, companions,
+    field_food, field_turns, acclimatization, summit_reached, ridge_target)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(CoastResident, level, posting, lessons,
+                                   shifts, lost_turn)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(CoastalShip, sail_turn, allowance, sailed,
+                                   arrived, construction, hull, destination,
+                                   cargo, rations, leg, deliveries, exchanged,
+                                   returning, lost, founding, position, course)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(CoastalFleet, visits, pilotage, post_level,
+                                   second, sail_turn, allowance, sailed,
+                                   arrived, timber, reeds, provisions,
+                                   construction, hull, destination, cargo,
+                                   rations, leg, deliveries, imports, exchanged,
+                                   returning, lost, factor_post, founding,
+                                   factor_food, factor_stores, position, course)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Coast, summit, first_climber, summit_turn,
+                                   ascents, manual, manuscripts, residents,
+                                   names, contact, surveyed, catalogued, trust,
+                                   treaty_until, iron, market, settlers, food,
+                                   morale, stage, building, exports, fleet)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(ImportHouse, stock, sales)
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(VoyageReport, ship, crew, result, turn,
+                                   track, chart)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FreightLot, good, quantity, price, fee,
                                    transit_turns)
 NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(FreightNotice, source, buyer, source_owner,
@@ -154,6 +208,7 @@ nlohmann::json WriteNation(const Save& save) {
     return j;
   }
   j["state_trait"] = save.state_trait;
+  j["planet_turns"] = kPlanets.at(save.planet).turns;
   j["controlled"] = save.controlled_npc;
   j["strategy_mode"] = save.strategy_mode;
   j["turn"] = save.turn;
@@ -165,6 +220,20 @@ nlohmann::json WriteNation(const Save& save) {
   j["money_supply"] = save.money_supply;
   j["exchange"] = WriteExchange(save.exchange);
   j["ports"] = save.ports;
+  j["ship_names"] = save.ship_names;
+  j["coasts"] = save.coasts;
+  j["registry"] = save.registry;
+  j["alpine"] = save.alpine;
+  j["pods"] = save.pods;
+  // Integer keys serialize as an array of pairs. Keep its order stable
+  // even when a mid-turn reload changes the hash table's bucket layout.
+  j["fishing_pressure"] = std::map<uint64_t, int>(save.fishing_pressure.begin(),
+                                                  save.fishing_pressure.end());
+  j["imports"] = save.imports;
+  j["reports"] = save.reports;
+  j["circuits"] = save.circuits;
+  j["world_circuit"] = {save.circumnavigator, save.circumnavigation_turn,
+                        save.circumnavigation_ship};
   j["discoverers"] = save.discoverers;
   j["survey_camps"] = save.survey_camps;
   j["freshwater"] = save.freshwater;
@@ -180,6 +249,7 @@ nlohmann::json WriteNation(const Save& save) {
         {"repairer", yard.repairer}, {"turns", yard.repair_turns},
         {"charts", yard.charts},     {"soundings", save.ports[i].soundings}};
     const auto& ship = save.ports[i];
+    j["ports"][i]["log"] = ship.log;
     j["ports"][i]["sailing"] = {ship.sail_turn, ship.allowance, ship.sailed,
                                 ship.stopped};
     if (save.ports[i].freight.rounds) {
@@ -202,6 +272,7 @@ nlohmann::json WriteNation(const Save& save) {
   j["wrecks"] = save.wrecks;
   for (size_t i = 0; i < save.wrecks.size(); ++i) {
     j["wrecks"][i]["merchant"] = save.wrecks[i].merchant;
+    j["wrecks"][i]["log"] = save.wrecks[i].log;
     j["wrecks"][i]["spares"] = save.wrecks[i].spares;
     j["wrecks"][i]["specialist"] = save.wrecks[i].specialist;
   }
@@ -211,6 +282,11 @@ nlohmann::json WriteNation(const Save& save) {
   j["city_products"] = save.city_products;
   j["housing"] = save.housing;
   j["cabinets"] = save.cabinets;
+  for (size_t city = 0; city < save.cabinets.size(); ++city) {
+    if (save.cabinets[city].greenhouse) {
+      j["cabinets"][city]["greenhouse"] = true;
+    }
+  }
   j["research_topic"] = save.research_topic;
   j["research_left"] = save.research_left;
   j["dispatches"] = save.dispatches;
@@ -220,6 +296,7 @@ nlohmann::json WriteNation(const Save& save) {
       masters.push_back({{"npc", worker.npc},
                          {"city", worker.city},
                          {"site", worker.workplace},
+                         {"health", worker.health},
                          {"position", {worker.position.x, worker.position.y}},
                          {"practice", worker.practice}});
     }
@@ -253,10 +330,14 @@ nlohmann::json WriteNation(const Save& save) {
          {"work_priority", c.work_priority},
          {"origin", c.origin},
          {"practice", c.practice},
+         {"skin", c.skin},
          {"workplace", c.workplace},
          {"studying", c.studying},
          {"lessons", c.lessons},
          {"teacher", c.teacher},
+         {"navigation_mentor", c.navigation_mentor},
+         {"explorer_parent", c.explorer_parent},
+         {"discoveries", c.discoveries},
          {"commander", c.commander},
          {"renown", c.renown},
          {"reputation", c.reputation},
@@ -500,10 +581,29 @@ void ReadNation(const nlohmann::json& j, Save& save) {
     c->work_priority = row.value("work_priority", 1);
     c->origin = row.value("origin", c->city);
     c->practice = row.value("practice", decltype(c->practice){});
+    c->skin = row.value("skin", std::string{});
+    if (!c->skin.empty()) {
+      const auto choices = UnlockedSkins(*c);
+      Require(
+          std::find(choices.begin(), choices.end(), c->skin) != choices.end(),
+          "Appearance requires a personal qualification");
+    }
     c->workplace = row.value("workplace", uint64_t{0});
     c->studying = row.value("studying", std::string{});
     c->lessons = row.value("lessons", 0);
     c->teacher = row.value("teacher", -1);
+    c->navigation_mentor = row.value("navigation_mentor", -1);
+    c->explorer_parent = row.at("explorer_parent");
+    c->discoveries = row.at("discoveries");
+    Require(
+        c->discoveries >= 0 && c->discoveries <= 1000000 &&
+            (c->explorer_parent == -1 ||
+             (c->discoveries && c->explorer_parent == c->navigation_mentor)),
+        "Invalid explorer succession");
+    Require(
+        c->navigation_mentor == -1 || (c->navigation_mentor != npc &&
+                                       GetCitizen(save, c->navigation_mentor)),
+        "Invalid navigation mentor");
     c->commander = row.value("commander", -1);
     c->renown = row.value("renown", 0);
     c->reputation = row.at("reputation");
@@ -520,13 +620,12 @@ void ReadNation(const nlohmann::json& j, Save& save) {
               "Invalid qualification");
     }
     if (c->workplace || c->lessons) {
-      Require(std::any_of(
-                  save.facilities.begin(), save.facilities.end(),
-                  [&](const auto& f) {
-                    return f.id == c->workplace &&
-                           (!c->lessons || c->studying == f.kind ||
-                            (f.kind == "school" && FieldCourse(c->studying)));
-                  }),
+      Require(std::any_of(save.facilities.begin(), save.facilities.end(),
+                          [&](const auto& f) {
+                            return f.id == c->workplace &&
+                                   (!c->lessons || c->studying == f.kind ||
+                                    TeachesCourse(f.kind, c->studying));
+                          }),
               "Invalid work site");
     }
     Require(c->work_priority >= 0 && c->work_priority <= 2,
@@ -607,7 +706,9 @@ void ReadNation(const nlohmann::json& j, Save& save) {
            c->order.kind == "plant" || c->order.kind == "route" ||
            c->order.kind == "unload" || c->order.kind == "attack") &&
               ((c->order.good >= 0 && c->order.good <= 4) ||
-               c->order.good == 6) &&
+               c->order.good == 6 ||
+               (c->order.kind == "gather" &&
+                (c->order.good == 7 || c->order.good == 8))) &&
               (c->order.kind != "plant" || c->order.good == 0 ||
                c->order.good == 2 || c->order.good == 3) &&
               (voyage || patrol ||
@@ -652,6 +753,8 @@ void ReadNation(const nlohmann::json& j, Save& save) {
     worker.origin = worker.city = row.at("city").get<int>();
     worker.position = Position(row.at("position"));
     worker.workplace = row.at("site");
+    worker.health = row.at("health");
+    Require(worker.health > 0 && worker.health <= 100, "Invalid local health");
     worker.practice = row.at("practice").get<decltype(worker.practice)>();
     Require(
         city_ok(worker.city) && represented.insert(worker.city).second &&
@@ -682,6 +785,13 @@ void ReadNation(const nlohmann::json& j, Save& save) {
   Require(j.at("production").is_array() && j.at("production").size() <= 2048,
           "Too many production jobs");
   save.state_trait = j.at("state_trait");
+  const int horizon = j.value("planet_turns", kPlanets[kDefaultPlanet].turns);
+  save.planet = 0;
+  while (save.planet < int(kPlanets.size()) &&
+         kPlanets[save.planet].turns != horizon) {
+    ++save.planet;
+  }
+  Require(save.planet < int(kPlanets.size()), "Invalid planet size");
   (void)Character(save.state_trait);
   for (const auto& row : j.at("production")) {
     WorkshopJob job{row.at("id"),
@@ -916,6 +1026,10 @@ void ReadNation(const nlohmann::json& j, Save& save) {
                              })),
           "Invalid research project");
   Require(save.cabinets.size() == save.stocks.size(), "Invalid state registry");
+  for (size_t city = 0; city < save.cabinets.size(); ++city) {
+    save.cabinets[city].greenhouse =
+        j.at("cabinets").at(city).value("greenhouse", false);
+  }
   const int native_count = static_cast<int>(locals.size());
   for (int city = 0; city < static_cast<int>(save.cabinets.size()); ++city) {
     const auto& c = save.cabinets[city];
@@ -1104,6 +1218,23 @@ void ReadNation(const nlohmann::json& j, Save& save) {
           "World predates staged tenders; start a new world");
   ReadExchange(j.at("exchange"), save);
   save.ports = j.value("ports", std::vector<Port>{});
+  save.ship_names = j.value("ship_names", decltype(save.ship_names){});
+  save.coasts = j.value("coasts", decltype(save.coasts){});
+  save.registry = j.at("registry").get<Registry>();
+  save.alpine = j.at("alpine").get<AlpineState>();
+  ValidateRegistry(save);
+  save.pods = j.at("pods").get<decltype(save.pods)>();
+  save.fishing_pressure =
+      j.value("fishing_pressure", decltype(save.fishing_pressure){});
+  save.imports = j.value("imports", decltype(save.imports){});
+  save.reports = j.value("reports", decltype(save.reports){});
+  save.circuits = j.value("circuits", std::array<int, 3>{-1, -1, -1});
+  if (j.contains("world_circuit")) {
+    const auto& record = j.at("world_circuit");
+    save.circumnavigator = record.at(0);
+    save.circumnavigation_turn = record.at(1);
+    save.circumnavigation_ship = record.at(2);
+  }
   save.freight_board = j.value("freight_board", std::vector<FreightNotice>{});
   save.freight_rating = j.value("freight_rating", 0);
   save.next_freight_board = j.value("next_freight_board", int64_t{});
@@ -1116,6 +1247,7 @@ void ReadNation(const nlohmann::json& j, Save& save) {
     port.works = j.at("ports").at(i).value("works", PortWorks{});
     port.contract = j.at("ports").at(i).value("contract", SeaContract{});
     const auto& row = j.at("ports").at(i);
+    port.log = row.value("log", Logbook{});
     if (row.contains("annexes")) {
       const auto& extra = row.at("annexes");
       auto& yard = port.works;
@@ -1159,11 +1291,13 @@ void ReadNation(const nlohmann::json& j, Save& save) {
   for (size_t i = 0; i < save.wrecks.size(); ++i) {
     auto& wreck = save.wrecks[i];
     wreck.merchant = j.at("wrecks").at(i).value("merchant", false);
+    wreck.log = j.at("wrecks").at(i).value("log", Logbook{});
     wreck.spares = j.at("wrecks").at(i).value("spares", 0);
     wreck.specialist = j.at("wrecks").at(i).value("specialist", -1);
     entity(wreck.ship_id);
   }
   ValidatePorts(save);
+  ValidateAlpine(save);
   Require(MoneySupply(save) == save.money_supply, "Money ledger mismatch");
 }
 }  // namespace frontier

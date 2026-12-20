@@ -120,13 +120,19 @@ int main() {
                                       "Remember the forge.");
     Check(note == 0 && save.map_notes.size() == 1,
           "Explored locations accept notes");
+    const frontier::Vec remote{3200, 1700};
+    Check(frontier::StoreMapNote(save, -1, remote, false, "Planned stop", "") ==
+                  1 &&
+              !frontier::ExploredAt(save.explored, remote) &&
+              frontier::DeleteMapNote(save, 1),
+          "Surface notes do not need or award a visit");
     bool rejected = false;
     try {
-      frontier::StoreMapNote(save, -1, {100000, 100000}, false, "Hidden", "");
+      frontier::StoreMapNote(save, -1, remote, true, "Sonar", "");
     } catch (const std::exception&) {
       rejected = true;
     }
-    Check(rejected, "Unknown locations reject notes");
+    Check(rejected, "Seafloor notes still require a sonar survey");
     save.player = frontier::Settlements()[save.home_city].pos;
     save.facilities.push_back({save.home_city, "shipyard", save.player});
     save.skills.insert("crafting");

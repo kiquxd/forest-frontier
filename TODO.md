@@ -123,6 +123,10 @@ Deferred. Local guard companies, formation destinations, rations, personal ammun
 
 ## Supporting systems and longer-term gaps
 
+- [ ] Extend the six-world delivery and crafting runs to more starts, including planting and expansion beyond the initial boundary. The journey test uses deterministic weather. Forecasts omit weather shocks and future deliveries.
+- [ ] Extend readable, grouped layouts beyond Towns and the owned production catalogue. Check small windows, long labels and large text.
+- [ ] Benchmark the optional Qwen adapter against the base model on held-out questions, including topic changes, inland starts and incomplete lessons. Improve multilingual manual retrieval beyond keyword matches.
+
 ### Population, construction and public services
 
 - [ ] Connect residents to homes and households. Extend sponsored crisis migration to independent destinations and households. Model births, housing demand and district growth. Manual house placement already works: a completed house adds four places and an extension adds two.
@@ -136,9 +140,10 @@ Deferred. Local guard companies, formation destinations, rations, personal ammun
 ### Projects, progression and equipment
 
 - [ ] Expand supply, discovery, teaching and spare-item commissions into branching, multi-stage projects. Add objectives for more crafted goods and consequences for missed deadlines.
-- [ ] Add route guidance to explored delivery targets without revealing undiscovered survey sites. Offer travel-time sorting and clearer comparisons of monetary and nonmonetary rewards.
+- [ ] Add route guidance to delivery targets without revealing undiscovered survey sites. Offer travel-time sorting and clearer comparisons of monetary and nonmonetary rewards.
 - [ ] Separate completed task history from the live board. Prevent the 2,048-record limit from blocking new work without dropping escrow, pending contracts or permanent reward evidence.
-- [ ] Guide a new player from food gathering to the first staffed workshop, road shipment, foreign contract and either victory path. Explain which prerequisite is missing and where to meet it.
+- [ ] Improve winter resilience outside farm-first starts: 30/176 towns went hungry with one worker busy and no personal deliveries. Monitor short gaps between deliveries (3/178 six-person starts on Hold) and compare farm surpluses with demand and trade.
+- [ ] Resolve blocked workbench trips and validate later guide goals. Only 4/60 farm-first runs made contact by turn 50. Extend guidance to road shipments, foreign contracts and victory.
 - [ ] Replace tool and vessel ownership flags where separate copies need distinct locations or properties. Add item quality, garment and accessory slots without breaking counted inventory or consuming weapons on attack.
 - [ ] Develop state traits through campaign choices while keeping shared bonuses distinct from individual backgrounds and professional skills.
 
@@ -152,23 +157,27 @@ Deferred. Local guard companies, formation destinations, rations, personal ammun
 ### Vessels and underwater exploration
 
 - [ ] Allow site selection and incoming berth choice at multi-pier ports. Route port roads around obstacles and connect them to the road network. Extend single-lot storage and single-cart handling. Reconcile local personal vessels with commissioned hulls.
-- [ ] Extend the captain's fixed diplomatic landing to free-roaming shore parties. Add passenger service, autonomous fleets, custom freight courses and diversion around blocked lanes. Support strategic diving, underwater work and camp placement orders where appropriate.
-- [ ] Add town water supplies, rescue missions and chart trading. Extend decorative marine life and ice with schools, drift, fog and night navigation.
+- [ ] Extend fixed landings to free-roaming shore parties. Add general passenger service, custom freight courses and diversion around blocked lanes. Support strategic diving, underwater work and camp placement orders where appropriate.
+- [ ] Add town water supplies and archived chart trading. Extend captain-only raft rescues, ordinary fishing hulls and fixed seasonal pod migrations to multi-person recovery, dedicated fishing vessels and population dynamics.
 - [ ] Extend beam and draft checks with vessel traffic, inertia, steering and buoyancy while preserving local 2D collision geometry.
 - [ ] Investigate depth, ballast, pressure and camera presentation beyond the two current layers. Treat any change to the underlying geometry as a separate design decision.
 - [ ] Extend sonar beyond loaded contacts and straight unobstructed rays. Account for terrain availability, acoustic reach, energy and noise. Add wreck exploration and underwater encounters.
 
 ### Terrain, navigation and maps
 
-- [ ] Expand the three northern landmasses beyond fixed landfalls and freshwater paths. Add civilizations, distinct local goods, named discoveries and ships, expedition reports and circumnavigation. Connect sea weather to local conditions.
-- [ ] Bring settlers, tools and materials to surveyed camps by sea. Establish towns with governors and supply routes.
-- [ ] Model soil fertility. Replace abstract management-plot timers with staffed work while preserving exact harvesting and planting targets.
+- [ ] Connect sea weather to local conditions. Explorer households track adoption through mentorship, not biological relationships. Voyage charts retain 128 reports.
+- [ ] Expand three-settler colonies and mixed-home evacuation logistics. Extend the northern councils beyond eight postings, two hulls, one post, bilateral pilotage and three sailing manuals to mainland-scale government and technology markets.
+- [ ] Extend persistent pioneer bases with expedition dispatch and supply lines. Add inland plotting and branching Caravel routes beyond bounded dry approaches. Rendered mountain relief is illustrative rather than surveyed.
+- [ ] Extend local aid and caches to dispatched rescue, injury treatment, individual gear, repairs and regular ore freight into workshop production. Independent teams currently use one artisan.
+- [ ] Extend single-round discovery counters, private exchange, information exclusivity and joint hoists to broader concessions, secondary trade and foreign publishing. Complete state chronicles and field translations.
+- [ ] Model soil fertility. Replace abstract management-plot timers with staffed work while preserving exact harvesting and planting targets. Greenhouses currently apply town-wide.
 - [ ] Extend town-level daily risks and seasonal yields to moving weather fronts, visible weather and a day/night cycle. Add persistent wildlife populations, breeding and predator-prey behavior. Explore caves and elevation without silently changing local collision rules.
-- [ ] Design multi-leg travel beyond local movement range. Combine existing road routes and bounded local connectors; surface blocked destinations, unexplored segments, transit rights and route changes.
+- [ ] Design multi-leg travel beyond local movement range. Combine existing road routes and bounded local connectors; surface blocked destinations, transit rights and route changes.
 - [ ] Preserve safe road replacement and bridge occupancy checks while adding maintenance, traffic limits, negotiated rights of way and controller plotting. Distinguish local scenery from usable freight roads.
 - [ ] Stress-test off-camera work and freight beyond the service cache and event budget. Verify fair progress, no duplicate work and no time advance while required terrain is unavailable.
 - [ ] Improve crowded movement, local separation, narrow gates and vessel contacts. Keep collision checks consistent with movement previews and actual route execution.
-- [ ] Extend atlas detail across zoom levels. Show historical and current borders, supply routes, production forecasts, threatened roads and military movements subject to discovery and visibility.
+- [ ] Check waterfront sites and routes against regenerated lake shores in existing worlds. Lake centers remain fixed; atlas relief does not block ordinary travel.
+- [ ] Scale regional geography beyond the fixed starting towns. Replace illustrative town paths and regional tree clusters with surveyed geometry. Show historical and current borders, supply routes, production forecasts, threatened roads and military movements subject to discovery and visibility.
 
 ### Local model and NPC conversations
 
@@ -180,11 +189,11 @@ Deferred. Local guard companies, formation destinations, rations, personal ammun
 
 ### Presentation, controls and accessibility
 
-- [ ] Complete Russian, French, Spanish, Italian and Portuguese translations for detailed management rows, reports, orders, items, dialogue and the full manual beyond its 14 short guides. Check long labels, variable quantities and keyboard hints in each language.
+- [ ] Complete Russian, French, Spanish, Italian and Portuguese translations for detailed management rows, reports, orders, items, dialogue and the full manual beyond its 15 short guides. Check long labels, variable quantities and keyboard hints in each language.
 
 - [ ] Extend architectural variation, interiors, profession-specific animation and interaction feedback. Make occupied workshops, waiting workers and stalled cargo distinguishable at a glance.
 - [ ] Improve waves, tides and shoreline presentation. Expand the soundtrack and ambient mix while retaining independent volume controls and positional effects.
-- [ ] Exercise free-camera movement, exact-target mouse orders, large text and nested menu dismissal. Update old manual-control smoke workflows for strategy commands. Preserve keyboard focus, shortcut bindings and modal isolation.
+- [ ] Exercise free-camera movement, exact-target mouse orders, large text and nested menu dismissal beyond the Economy → Production smoke. Update old manual-control smoke workflows for strategy commands. Preserve keyboard focus, shortcut bindings and modal isolation.
 - [ ] Complete controller navigation, remapping, text entry and map plotting. Add screen-reader support, configurable colors and alternatives to color-only status indicators.
 
 ### Persistence, balance and distribution

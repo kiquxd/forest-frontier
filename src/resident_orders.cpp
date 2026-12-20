@@ -22,7 +22,7 @@ constexpr float kWorkReach = 58;
 constexpr int kCarryBatch = 10;
 
 Action WorkRequirements(const Save& save, const Citizen& c, int good) {
-  std::string skill = good == 4 ? "fishing" : good == 6 ? "tools" : "gathering";
+  std::string skill = good == 4 ? "fishing" : good >= 6 ? "tools" : "gathering";
   if (!HasSkill(save, skill) ||
       !MissingSkillPrerequisites(save, skill).empty()) {
     return {false, "Learn the full " + SkillName(skill) + " branch first"};
@@ -33,6 +33,14 @@ Action WorkRequirements(const Save& save, const Citizen& c, int good) {
   if (good == 6 &&
       (!c.cargo.pickaxe || !save.technologies.contains("ironworking"))) {
     return {false, "Ore mining needs this resident's pickaxe and Ironworking"};
+  }
+  if (good == 7 &&
+      (!c.cargo.pickaxe || !save.technologies.contains("shipbuilding"))) {
+    return {false, "Copper needs this resident's pickaxe and Shipbuilding"};
+  }
+  if (good == 8 &&
+      (!c.cargo.pickaxe || !save.technologies.contains("crystallurgy"))) {
+    return {false, "Crystal needs this resident's pickaxe and Crystallurgy"};
   }
   return {true, "Ready"};
 }
@@ -52,7 +60,7 @@ bool Safe(const World& world, const Save& save, Vec position) {
       if (world.ActiveAt(enemy.pos) && !save.defeated.contains(enemy.id) &&
           (!enemy.kind ||
            save.relations.at(enemy.city).treaty == Treaty::kWar) &&
-          Length(enemy.pos - position) < 240) {
+          Length(enemy.pos - position) < kWorkDangerRadius) {
         return false;
       }
     }
@@ -65,22 +73,51 @@ bool Land(const Save& save, Vec point) {
          BridgeAt(save, point);
 }
 // Use the existing local planner, explicitly independent of the selected
-// resident's vessel and underwater layer. Work remains explored/home-town;
+// resident's vessel and underwater layer. Work remains home-town;
 // explicit strategic movement may scout active-area land outside that town.
 bool FreeMovement(const Save& save, const Citizen& resident) {
   return save.strategy_mode && ((resident.order.kind == "route" &&
                                  resident.order.phase != "patrol") ||
                                 resident.order.kind == "attack");
 }
-bool Plan(const World& world, const Save& save, Citizen& c, Vec destination) {
-  auto route = world.Path(c.position, destination, save, true);
+bool Plan(const World& world, const Save& save, Citizen& c, Vec destination,
+          bool retry = false) {
+  // The coarse grid can snap a valid approach outside the town or across
+  // a tree. Use the bounded, town-aware planner for short work trips.
+  const bool local_work =
+      (c.order.kind == "gather" || c.order.kind == "plant") &&
+      Length(destination - c.position) <= 480;
+  std::vector<Vec> route;
+  if (retry && local_work) {
+    // Shift the fine grid's origin to the depot or site on retries. The
+    // first step back onto that grid must be physically reachable.
+    auto reverse = world.Path(destination, c.position, save, true, c.city);
+    if (!reverse.empty() && Length(reverse.back() - c.position) <= 16 &&
+        Length(world.Move(c.position, reverse.back() - c.position, save, 12,
+                          false, true) -
+               reverse.back()) < 1) {
+      route.assign(reverse.rbegin(), reverse.rend());
+    }
+  }
+  if (route.empty()) {
+    route = world.Path(c.position, destination, save, true,
+                       local_work ? c.city : -1);
+  }
   if (Length(c.position - destination) > 16 &&
       (route.empty() || Length(route.back() - destination) > 35)) {
     return false;
   }
+  // A snapped end cell can lie on the other side of a rock. Reject that
+  // approach while we can still choose another side of the same target.
+  if (local_work) {
+    const Vec last = route.empty() ? c.position : route.back();
+    if (Length(world.Move(last, destination - last, save, 12, false, true) -
+               destination) > 1) {
+      return false;
+    }
+  }
   for (auto point : route) {
-    if ((!FreeMovement(save, c) &&
-         (!InTown(save, c.city, point) || !ExploredAt(save.explored, point))) ||
+    if ((!FreeMovement(save, c) && !InTown(save, c.city, point)) ||
         !Land(save, point) ||
         (FreeMovement(save, c) && !world.ActiveAt(point)) ||
         (c.order.kind != "attack" && !Safe(world, save, point))) {
@@ -93,18 +130,30 @@ bool Plan(const World& world, const Save& save, Citizen& c, Vec destination) {
   c.order.route = std::move(route);
   return true;
 }
-bool Approach(const World& world, const Save& save, Citizen& c, Vec target) {
+bool Approach(const World& world, const Save& save, Citizen& c, Vec target,
+              bool retry = false) {
   static const std::array<Vec, 8> kOffsets = {
       Vec{36, 0},  Vec{-36, 0},  Vec{0, 36},   Vec{0, -36},
       Vec{26, 26}, Vec{-26, 26}, Vec{26, -26}, Vec{-26, -26}};
-  for (auto offset : kOffsets) {
+  // Retry a blocked trip from the next side of the same bush or depot.
+  // Changing the approach never changes the resource reservation.
+  size_t first = 0;
+  if (retry) {
+    for (size_t i = 0; i < kOffsets.size(); ++i) {
+      if (Length(target + kOffsets[i] - c.order.destination) < 1) {
+        first = i + 1;
+        break;
+      }
+    }
+  }
+  for (size_t i = 0; i < kOffsets.size(); ++i) {
+    const auto offset = kOffsets[(first + i) % kOffsets.size()];
     Vec point = target + offset;
     if ((FreeMovement(save, c) || InTown(save, c.city, point)) &&
         Land(save, point) &&
-        (FreeMovement(save, c) || ExploredAt(save.explored, point)) &&
         (c.order.kind == "attack" || Safe(world, save, point)) &&
         world.Clear(point, save, 12, false, true) &&
-        Plan(world, save, c, point)) {
+        Plan(world, save, c, point, retry)) {
       return true;
     }
   }
@@ -178,12 +227,15 @@ void Sail(World& world, Save& save, Citizen& c, float dt) {
     order.status = OpenWater(save, c.position) ? "At anchor" : "Landed";
   }
 }
-bool Walk(World& world, const Save& save, Citizen& c, float dt) {
+bool Walk(World& world, const Save& save, Citizen& c, float dt,
+          const Vec* work_site = nullptr) {
   if (Length(c.position - c.order.destination) < 8) {
     c.order.route.clear();
     return true;
   }
-  if (c.order.route.empty() && !Plan(world, save, c, c.order.destination)) {
+  if (c.order.route.empty() &&
+      !(work_site ? Approach(world, save, c, *work_site, true)
+                  : Plan(world, save, c, c.order.destination))) {
     Wait(c, "Blocked route; waiting");
     return false;
   }
@@ -196,8 +248,7 @@ bool Walk(World& world, const Save& save, Citizen& c, float dt) {
   }
   Vec goal = c.order.route.front();
   if ((c.order.kind != "attack" && !Safe(world, save, goal)) ||
-      (!FreeMovement(save, c) &&
-       (!InTown(save, c.city, goal) || !ExploredAt(save.explored, goal))) ||
+      (!FreeMovement(save, c) && !InTown(save, c.city, goal)) ||
       (FreeMovement(save, c) && !world.ActiveAt(goal)) || !Land(save, goal)) {
     Wait(c, "Unsafe route; waiting");
     return false;
@@ -251,8 +302,7 @@ bool FindResource(World& world, const Save& save, Citizen& c) {
   std::vector<Candidate> candidates;
   auto add = [&](const Resource& r, bool planted) {
     if (ResourceGood(r.kind) == c.order.good && InTown(save, c.city, r.pos) &&
-        ExploredAt(save.explored, r.pos) && Safe(world, save, r.pos) &&
-        world.chunks.contains(ChunkAt(r.pos)) &&
+        Safe(world, save, r.pos) && world.chunks.contains(ChunkAt(r.pos)) &&
         !Reserved(save, c, r.id, planted)) {
       candidates.push_back({&r, planted});
     }
@@ -292,8 +342,8 @@ bool FindResource(World& world, const Save& save, Citizen& c) {
 }
 bool PlantSite(const World& world, const Save& save, int city, Vec point) {
   if (!InTown(save, city, point) || !Land(save, point) ||
-      !ExploredAt(save.explored, point) || RoadAt(save, point, 36) ||
-      PathAt(point) || !world.Clear(point, save, 30, false, true)) {
+      RoadAt(save, point, 36) || PathAt(point) ||
+      !world.Clear(point, save, 30, false, true)) {
     return false;
   }
   for (const auto& p : save.plots) {
@@ -342,7 +392,8 @@ void DeliverCargo(World& world, Save& save, Citizen& c, float dt) {
     return;
   }
   order.status = "Carrying goods to warehouse";
-  if (!Walk(world, save, c, dt)) {
+  const auto depot = WarehousePosition(c.city);
+  if (!Walk(world, save, c, dt, &depot)) {
     return;
   }
   int& amount = GoodCount(c.cargo, order.good);
@@ -381,7 +432,15 @@ void GatherResource(World& world, Save& save, Citizen& c, float dt) {
           Wait(c, "Warehouse route blocked");
         }
       } else {
-        Wait(c, "No reachable explored resources; waiting");
+        const bool ripening =
+            order.good == 2 &&
+            std::any_of(save.plots.begin(), save.plots.end(),
+                        [&](const auto& plot) {
+                          return plot.city == c.city && plot.good == 2 &&
+                                 plot.resource.id && !plot.ready;
+                        });
+        Wait(c, ripening ? "Waiting for planted berries to ripen"
+                         : kNoReachableResource);
       }
     }
     return;
@@ -391,7 +450,7 @@ void GatherResource(World& world, Save& save, Citizen& c, float dt) {
     return;
   }
   order.status = "Walking to resource";
-  if (order.phase == "travel" && Walk(world, save, c, dt)) {
+  if (order.phase == "travel" && Walk(world, save, c, dt, &target->pos)) {
     order.phase = "work";
   }
   if (order.phase == "work") {
@@ -425,7 +484,7 @@ void GatherResource(World& world, Save& save, Citizen& c, float dt) {
       }
     }
     if (order.progress >= duration) {
-      auto result = HarvestInto(save, c.cargo, false, *target);
+      auto result = HarvestInto(save, c.cargo, false, *target, c.npc);
       order.phase = "seek";
       order.target = 0;
       order.progress = 0;
@@ -494,7 +553,7 @@ void PlantResources(World& world, Save& save, Citizen& c, float dt) {
         order.progress = 0;
       }
     } else if (!FindPlantSite(world, save, c)) {
-      Wait(c, "No clear explored planting site; waiting");
+      Wait(c, "No clear planting site; waiting");
     }
     return;
   }
@@ -561,7 +620,8 @@ const std::vector<WorkOrderDef>& WorkOrders() {
       {"Gather berries", "gather", 2}, {"Gather reeds", "gather", 3},
       {"Plant trees", "plant", 0},     {"Plant berries", "plant", 2},
       {"Plant reeds", "plant", 3},     {"Fish", "gather", 4},
-      {"Mine iron ore", "gather", 6}};
+      {"Mine iron ore", "gather", 6},  {"Mine copper", "gather", 7},
+      {"Mine crystal", "gather", 8}};
   return kOrders;
 }
 namespace {
@@ -682,12 +742,11 @@ Action OrderResidentRoute(const World& world, Save& save, int npc,
   for (Vec point : waypoints) {
     if (!std::isfinite(point.x) || !std::isfinite(point.y) ||
         !InTown(save, resident->city, point) || !Land(save, point) ||
-        !ExploredAt(save.explored, point) || !world.ActiveAt(point) ||
-        !world.Clear(point, save, 12, false, true) ||
+        !world.ActiveAt(point) || !world.Clear(point, save, 12, false, true) ||
         !Plan(world, save, candidate, point) ||
         std::any_of(candidate.order.route.begin(), candidate.order.route.end(),
                     [&](Vec step) { return !world.ActiveAt(step); })) {
-      return {false, "Every point must have a clear explored local land route"};
+      return {false, "Every point must have a clear local land route"};
     }
     candidate.position = point;
   }
@@ -772,8 +831,7 @@ Action PlantResourceAt(const World& world, Save& save, int city, int good,
   if (!save.nation || !OwnsCity(save, city) || !HasSkill(save, "gathering") ||
       !Renewable(good) || !PlantSite(world, save, city, position) ||
       !Safe(world, save, position)) {
-    return {false,
-            "Planting needs a safe, clear, explored land site in your town"};
+    return {false, "Planting needs a safe, clear land site in your town"};
   }
   auto quote = CheckPlantResource(save, city, good);
   if (!quote.ok) {
@@ -1001,9 +1059,8 @@ Action BuildPointOrder(const World& world, const Save& save, int npc,
       resident->underwater || !std::isfinite(position.x) ||
       !std::isfinite(position.y) ||
       (!movement && (!InTown(save, resident->city, position) ||
-                     !InTown(save, resident->city, resident->position) ||
-                     !ExploredAt(save.explored, position)))) {
-    return {false, "Choose an explored site in this free resident's home town"};
+                     !InTown(save, resident->city, resident->position)))) {
+    return {false, "Choose a site in this free resident's home town"};
   }
   candidate = *resident;
   candidate.order = {};
@@ -1073,7 +1130,6 @@ Action BuildPointOrder(const World& world, const Save& save, int npc,
       for (const auto& entry : chunk.enemies) {
         if (entry.id == target && !save.defeated.contains(target) &&
             world.ActiveAt(entry.pos) &&
-            save.visible_surface.contains(MapCell(entry.pos)) &&
             (!entry.kind ||
              save.relations[entry.city].treaty == Treaty::kWar)) {
           enemy = &entry;
@@ -1116,7 +1172,7 @@ Action BuildPointOrder(const World& world, const Save& save, int npc,
       return {false, "Resource is unavailable or reserved by another resident"};
     }
     order.good = ResourceGood(resource->kind);
-    if (order.good < 0 || (order.good > 4 && order.good != 6)) {
+    if (order.good < 0 || order.good == 5 || order.good > 8) {
       return {false, "This surface work order cannot harvest this deposit"};
     }
     const auto requirement = WorkRequirements(save, candidate, order.good);
@@ -1124,7 +1180,7 @@ Action BuildPointOrder(const World& world, const Save& save, int npc,
       return requirement;
     }
     if (!Approach(world, save, candidate, position)) {
-      return {false, "No safe explored approach to this resource"};
+      return {false, "No safe approach to this resource"};
     }
     order.phase = "travel";
   } else if (command == "plant_tree" || command == "plant_berries" ||

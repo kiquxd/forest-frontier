@@ -28,7 +28,9 @@ int Outlook(const Save& save, int city) {
   const int governor = save.cabinets[city].governor;
   const int bias = static_cast<int>(Hash(save.seed + governor) % 3) - 1;
   return std::clamp(
-      Food(save, city) / std::max(1, CityPopulation(save, city)) + bias, 0, 12);
+      Food(save, city) / std::max(1, FoodDemand(CityPopulation(save, city))) +
+          bias,
+      0, 12);
 }
 const CityTask* OpenOrder(const Save& save, const Dispatch& letter) {
   for (const auto& task : save.city_tasks) {
@@ -45,8 +47,8 @@ bool CanSupplyCapital(const Save& save, int city) {
   return !OwnsCity(save, city) && OwnsCity(save, home) &&
          save.relations[city].opinion >= 20 && FreightCityAccess(save, city) &&
          Food(save, city) >= 30 &&
-         Food(save, home) <
-             save.cabinets[home].reserve * CityPopulation(save, home) &&
+         Food(save, home) < save.cabinets[home].reserve *
+                                FoodDemand(CityPopulation(save, home)) &&
          ConnectedCities(save, city, home) &&
          std::none_of(
              save.freight_carts.begin(), save.freight_carts.end(),
@@ -120,8 +122,8 @@ bool Active(const Save& save, const Dispatch& d) {
   }
   if (d.kind == "aid") {
     return OwnsCity(save, d.city) &&
-           Food(save, d.city) <
-               save.cabinets[d.city].reserve * CityPopulation(save, d.city);
+           Food(save, d.city) < save.cabinets[d.city].reserve *
+                                    FoodDemand(CityPopulation(save, d.city));
   }
   if (d.kind == "repairs") {
     return OwnsCity(save, d.city) && save.city_morale[d.city] < 70;
@@ -158,7 +160,8 @@ bool Active(const Save& save, const Dispatch& d) {
 Action Relief(Save& save, int city) {
   const auto& cabinet = save.cabinets[city];
   if (save.treasury[city] < 50 ||
-      Food(save, city) < cabinet.reserve * CityPopulation(save, city) ||
+      Food(save, city) <
+          cabinet.reserve * FoodDemand(CityPopulation(save, city)) ||
       save.stocks[city][0] < 3 || save.city_morale[city] >= 70) {
     return {false,
             "Need 3 wood, 50 town coins, food reserves and morale below 70"};
@@ -192,7 +195,7 @@ void Govern(Save& save, int city) {
   }
   if (cabinet.review_turn && save.turn >= cabinet.review_turn) {
     const int actual =
-        Food(save, city) / std::max(1, CityPopulation(save, city));
+        Food(save, city) / std::max(1, FoodDemand(CityPopulation(save, city)));
     RecordHistory(save, "forecast",
                   "Food remaining: forecast " +
                       std::to_string(std::max(0, cabinet.forecast - 1)) +
@@ -257,7 +260,8 @@ void Govern(Save& save, int city) {
   if (cabinet.governor < 0) {
     return;
   }
-  if (Food(save, city) < cabinet.reserve * CityPopulation(save, city)) {
+  if (Food(save, city) <
+      cabinet.reserve * FoodDemand(CityPopulation(save, city))) {
     Contact(save, city, "aid");
   } else if (save.city_morale[city] < 70) {
     if (cabinet.allowance >= 10 && Relief(save, city).ok) {
@@ -518,7 +522,7 @@ std::string AdviserOpinion(const Save& save, int city, int role) {
       plan.overhead + plan.order.price + (plan.build_sawmill ? 20 : 0);
   const bool short_food =
       Food(save, city) <
-      (cabinet.reserve + (cautious ? 2 : 0) + local) * plan.workers;
+      (cabinet.reserve + (cautious ? 2 : 0) + local) * FoodDemand(plan.workers);
   if (role) {
     if (short_food) {
       return motive +
@@ -735,8 +739,9 @@ Action AnswerDispatch(Save& save, uint64_t id, const std::string& answer) {
         if (!OwnsCity(save, from) || from == city) {
           continue;
         }
-        const int spare = Food(save, from) - save.cabinets[from].reserve *
-                                                 CityPopulation(save, from);
+        const int spare =
+            Food(save, from) - save.cabinets[from].reserve *
+                                   FoodDemand(CityPopulation(save, from));
         const int good = save.stocks[from][2] >= save.stocks[from][4] ? 2 : 4;
         const int count = std::min({spare, save.stocks[from][good], 12});
         if (count > 0 && DispatchFreight(save, from, city, good, count).ok) {

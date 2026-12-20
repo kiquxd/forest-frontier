@@ -151,9 +151,8 @@ Action QuoteConstruction(const World& world, const Save& save, int city,
   if (!Beds(kind) && count >= FacilityLimit(save, city, kind)) {
     return {false, "Building limit reached, including work in progress"};
   }
-  if (!world.ActiveAt(point) || !ExploredAt(save.explored, point) ||
-      SurfaceCityAt(save, point) != city) {
-    return {false, "Choose explored, active land in this town"};
+  if (!world.ActiveAt(point) || SurfaceCityAt(save, point) != city) {
+    return {false, "Choose active land in this town"};
   }
   if (!ValidProjectSite(save, {city, kind, point, BuildTurns(kind)})) {
     return {false,
@@ -164,8 +163,8 @@ Action QuoteConstruction(const World& world, const Save& save, int city,
   if (kind != "extension") {
     const Vec center = point + Unproject({0, -21});
     for (Vec corner : BuildingOutline({point, 0})) {
-      if (!world.ActiveAt(corner) || !ExploredAt(save.explored, corner)) {
-        return {false, "Explore the full building footprint first"};
+      if (!world.ActiveAt(corner)) {
+        return {false, "Keep the full building footprint in the active area"};
       }
     }
     if (!world.Clear(center, save, 51, false, true)) {

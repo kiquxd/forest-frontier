@@ -297,7 +297,7 @@ int main(int argc, char** argv) {
           "Plant a renewable forest plot");
     Advance(save, 600);
     int grown_before = save.stocks[home][0];
-    Check(frontier::HarvestPlot(save, 0).ok &&
+    Check(frontier::HarvestPlot(save, save.plots.size() - 1).ok &&
               save.stocks[home][0] == grown_before + 20,
           "Mature trees yield a renewable wood batch");
     Check(!save.travelers.empty() &&
@@ -548,9 +548,82 @@ int main(int argc, char** argv) {
       pupil->practice.erase("mining");
       training.skills.insert({"geology", "mining", "tools", "crafting"});
       training.skills.erase("gathering");
-      Check(!frontier::Study(training, second, school->id, "mining").ok,
+      Check(!frontier::Study(training, second, school->id, "mining").ok &&
+                !frontier::Study(training, second, school->id, "climber").ok,
             "Field courses require the full knowledge branch");
       training.skills.insert("gathering");
+      auto garden = training;
+      garden.skills.insert("construction");
+      garden.stocks[home][0] = 16;
+      garden.stocks[home][1] = 8;
+      garden.stocks[home][3] = 6;
+      Check(!frontier::ChooseSkin(garden, second, "farming").ok &&
+                frontier::Study(garden, second, school->id, "farming").ok,
+            "Study farming");
+      frontier::FinishLessons(garden);
+      frontier::FinishLessons(garden);
+      const auto* farmer = frontier::GetCitizen(garden, second);
+      const auto outfit = farmer->outfit;
+      const auto clothes = farmer->clothes;
+      Check(farmer->skin.empty() &&
+                frontier::ChooseSkin(garden, second, "farming").ok &&
+                !frontier::ChooseSkin(garden, first, "farming").ok &&
+                farmer->outfit == outfit && farmer->clothes == clothes,
+            "Graduation unlocks a personal look without reallocating gear");
+      Check(!frontier::BuildGreenhouse(garden, home).ok &&
+                frontier::Study(garden, second, school->id, "farming").ok,
+            "Farmer 1 cannot build a greenhouse");
+      for (int i = 0; i < 3; ++i) {
+        frontier::FinishLessons(garden);
+      }
+      garden.turn = 270;
+      garden.plots.push_back({home, 2, garden.game_time + 180, false});
+      auto outside = garden;
+      Check(frontier::BuildGreenhouse(garden, home).ok &&
+                !frontier::BuildGreenhouse(garden, home).ok &&
+                garden.stocks[home][0] == 0 && garden.stocks[home][1] == 0 &&
+                garden.stocks[home][3] == 0,
+            "Pay once for frost protection");
+      frontier::WriteSave(folder / "farm.json", garden);
+      garden = frontier::LoadSave(folder / "farm.json");
+      Check(frontier::GetCitizen(garden, second)->skin == "farming" &&
+                frontier::ChooseSkin(garden, second, "").ok &&
+                frontier::GetCitizen(garden, second)->skin.empty(),
+            "The chosen look survives reload and can be reset");
+      auto forged = frontier::WriteNation(garden);
+      auto& model = forged["residents"].at(0);
+      model["practice"].erase("climber");
+      model["skin"] = "climber";
+      auto copy = garden;
+      bool blocked = false;
+      try {
+        frontier::ReadNation(forged, copy);
+      } catch (const std::exception& error) {
+        blocked = std::string(error.what()).find("personal qualification") !=
+                  std::string::npos;
+      }
+      Check(blocked, "A saved look cannot bypass a missing qualification");
+      for (auto* farm : {&garden, &outside}) {
+        farm->game_time += 180;
+        frontier::TickNation(*farm, 180);
+      }
+      Check(garden.plots.back().ready && !outside.plots.back().ready &&
+                frontier::Proficiency(*frontier::GetCitizen(garden, second),
+                                      "farming") == 2,
+            "Winter protection and training survive reload");
+      outside.game_time += 180;
+      frontier::TickNation(outside, 180);
+      Check(outside.plots.back().ready,
+            "Winter delays crops without killing them");
+      auto climbing = training;
+      Check(frontier::Study(climbing, second, school->id, "climber").ok,
+            "Mountaineer course unavailable");
+      frontier::FinishLessons(climbing);
+      frontier::FinishLessons(climbing);
+      const auto* guide = frontier::GetCitizen(climbing, second);
+      Check(frontier::Proficiency(*guide, "climber") == 1 &&
+                !frontier::Proficiency(*guide, "geology"),
+            "Mountaineering and geological surveys need distinct training");
       Check(frontier::Study(training, second, school->id, "geology").ok,
             "Study geology at the school");
       frontier::WriteSave(folder / "geology.json", training);

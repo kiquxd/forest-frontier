@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -193,12 +194,21 @@ void Chronicle(frontier::World& world, frontier::Save save,
             frontier::SearchCampaignHistory(save, "dissolution", town, former)
                     .size() == 1,
         "Extinct crown remains addressable after repeated mid-turn reloads");
+  const auto resumed = frontier::WriteNation(save);
+  const auto baseline = frontier::WriteNation(uninterrupted);
+  for (const auto& [key, value] : baseline.items()) {
+    if (resumed.at(key) != value) {
+      std::cerr << "Diverged after reload: " << key << '\n';
+    }
+  }
+  Check(save.fishing_pressure == uninterrupted.fishing_pressure,
+        "Reload changed actual fishing pressure");
   Check(save.turn == 100 &&
             save.history.back().id == uninterrupted.history.back().id &&
             save.stocks == uninterrupted.stocks &&
             save.treasury == uninterrupted.treasury &&
             save.city_morale == uninterrupted.city_morale &&
-            frontier::WriteNation(save) == frontier::WriteNation(uninterrupted),
+            resumed == baseline,
         "100 turns with interrupted saves reproduce the uninterrupted economy "
         "and government");
 }
@@ -384,13 +394,33 @@ void TownDecisions(frontier::Save save,
             independent.proceeds == joined.proceeds &&
             independent.overhead == joined.overhead,
         "Switching ownership alone does not change economic output");
-  Check(frontier::OrderResident(save, save.controlled_npc, "gather", 2).ok &&
-            frontier::PendingTown(save) == 1,
-        "Manual orders decide only their own town");
+  save.stocks[home][2] =
+      frontier::FoodDemand(frontier::CityPopulation(save, home));
+  save.stocks[home][4] = 0;
+  const auto free = frontier::ForecastMeals(save, home).available;
+  Check(
+      frontier::DecideTown(save, home, CivicPlan::kFood).ok &&
+          frontier::OrderResident(save, save.controlled_npc, "gather", 2).ok &&
+          frontier::PendingTown(save) == home,
+      "A changed crew reopens the approved town plan");
   frontier::ApproveTowns(save, false);
-  Check(save.cabinets[home].plan == CivicPlan::kHold &&
+  const auto shared = frontier::ForecastMeals(save, home);
+  Check(save.cabinets[home].plan > CivicPlan::kHold &&
+            shared.available == free - 1 && shared.harvest > 0 &&
             save.cabinets[1].plan != CivicPlan::kReview,
-        "Bulk approval preserves manual plans");
+        "Bulk approval uses remaining workers alongside personal orders");
+  auto cancelled = save;
+  Check(frontier::CancelResidentOrder(cancelled, save.controlled_npc).ok &&
+            frontier::PendingTown(cancelled) == home &&
+            cancelled.cabinets[1].plan == save.cabinets[1].plan &&
+            frontier::ForecastMeals(cancelled, home).available == free,
+        "Cancellation returns one worker and reopens only the affected town");
+  Check(frontier::DecideTown(cancelled, home, CivicPlan::kHold).ok &&
+            frontier::OrderResident(cancelled, save.controlled_npc, "gather", 2)
+                .ok &&
+            cancelled.cabinets[home].plan == CivicPlan::kHold &&
+            frontier::ForecastMeals(cancelled, home).harvest == 0,
+        "Explicit Keep orders remains in force");
   Check(frontier::DecideTown(save, 1, CivicPlan::kReeds).ok &&
             !frontier::DecideTown(save, 2, CivicPlan::kFood).ok,
         "Edit an owned town only");
@@ -416,6 +446,11 @@ void TownDecisions(frontier::Save save,
   save.turn_steps = 1;
   frontier::FinishTurnEconomy(save);
   frontier::FinishTurnEconomy(save);
+  Check(save.stocks[home][2] + save.stocks[home][4] == shared.harvest &&
+            frontier::GetCitizen(save, save.controlled_npc)->order.kind ==
+                "gather",
+        "After reload the remaining crew harvests once without cancelling the "
+        "order");
   Check(frontier::PendingTown(save) == home && save.stocks[1] == quote.stock &&
             frontier::MoneySupply(save) == money,
         "Reload preserves an edited plan and applies food exactly once");
@@ -526,6 +561,61 @@ void RegionalCraft(frontier::Save save,
         "No automatic regional output without a local artisan");
   auto* worker = frontier::GetCitizen(save, save.controlled_npc);
   worker->workplace = bench.id;
+  {
+    auto shared = save;
+    for (auto& c : shared.citizens) {
+      if (c.city == home && c.state == "active") {
+        c.workplace = bench.id;
+        c.position = bench.position;
+        c.practice["workbench"] = 0;
+      }
+    }
+    auto crew = [&] {
+      return frontier::PreviewTown(shared, home, frontier::CivicPlan::kFood)
+          .crew;
+    };
+    const auto everyone = crew();
+    const int artisan = frontier::CheckProduction(shared, index, home).artisan;
+    Check(everyone.size() > 1 && artisan >= 0 &&
+              frontier::QueueProduction(shared, index, home).ok &&
+              shared.production.back().artisan == artisan,
+          "Manual orders bind the quoted artisan immediately");
+    auto expected = everyone;
+    std::erase(expected, artisan);
+    Check(crew() == expected && expected.size() + 1 == everyone.size(),
+          "Other residents assigned to the same bench can harvest");
+    frontier::ApproveTowns(shared, false);
+    Check(frontier::OrderResident(shared, artisan, "gather", 0).ok &&
+              frontier::PendingTown(shared) == home,
+          "Reassigning the artisan reopens the changed municipal crew");
+    const auto substitute =
+        frontier::WorkshopArtisan(shared, shared.production.front());
+    Check(substitute >= 0 && substitute != artisan,
+          "Find a qualified replacement");
+    std::erase(expected, substitute);
+    Check(crew() == expected, "The replacement cannot also harvest");
+    auto cancelled = shared;
+    Check(frontier::CancelProduction(cancelled, cancelled.production.front().id)
+                  .ok &&
+              frontier::PreviewTown(cancelled, home, frontier::CivicPlan::kFood)
+                          .crew.size() +
+                      1 ==
+                  everyone.size(),
+          "Cancellation releases the substitute but not the personal worker");
+    frontier::ApproveTowns(shared, false);
+    Check(frontier::BeginStrategyTurn(shared, nullptr, ClearDay).ok &&
+              shared.production.front().artisan == substitute &&
+              shared.cabinets[home].approved_terms.crew == expected,
+          "Commit the same worker and municipal crew as the forecast");
+    const auto path = directory / "shift.json";
+    frontier::WriteSave(path, shared);
+    shared = frontier::LoadSave(path);
+    Check(shared.production.front().artisan == substitute &&
+              frontier::TickProduction(shared, 60) == 1 &&
+              frontier::GetCitizen(shared, substitute)
+                      ->practice.at("workbench") == 1,
+          "Only the named replacement gets practice after reload");
+  }
   Check(frontier::QueueProduction(save, index, home).ok &&
             save.stocks[home][0] == 26 && save.stocks[home][3] == 28,
         "Local specialty reserves town materials");
@@ -739,11 +829,13 @@ void Conditions(frontier::Save save, const std::filesystem::path& directory) {
     world->turn_steps = 1;
     frontier::FinishTurnEconomy(*world);
   }
-  Check(!save.plots.front().ready && spared.plots.front().ready &&
-            save.stocks[home][2] == 10 - frontier::CityPopulation(save, home) &&
-            spared.stocks[home][2] > save.stocks[home][2] &&
-            save.stocks[home][0] == spared.stocks[home][0],
-        "Lost food and delayed growth do not release extra labor");
+  Check(
+      !save.plots.front().ready && spared.plots.front().ready &&
+          save.stocks[home][2] ==
+              10 - frontier::FoodDemand(frontier::CityPopulation(save, home)) &&
+          spared.stocks[home][2] > save.stocks[home][2] &&
+          save.stocks[home][0] == spared.stocks[home][0],
+      "Lost food and delayed growth do not release extra labor");
   Check(save.cabinets[home].paid == upkeep &&
             frontier::MoneySupply(save) == balance &&
             save.treasury[home] <= treasury - upkeep + 6,
@@ -763,6 +855,288 @@ void Conditions(frontier::Save save, const std::filesystem::path& directory) {
             save.city_morale[home] == 58 &&
             frontier::MoneySupply(save) == balance,
         "Short payment cannot overdraw or charge twice");
+}
+uint64_t OpeningSeed(int n) {
+  return n < 6 ? std::array<int, 6>{42, 742019, 814013, 12233, 90321, 503}[n]
+               : 99995 + n;
+}
+
+void MineralAudit() {
+  using namespace frontier;
+  std::cout << "seed,tiles,iron,copper,crystal,ordinary_iron\n";
+  for (int n = 0; n < 12; ++n) {
+    const auto seed = OpeningSeed(n);
+    ConfigureWorld(seed);
+    int tiles = 0, iron = 0, copper = 0, crystal = 0, ordinary = 0;
+    for (int y = -880; y < -570; ++y) {
+      for (int x = -515; x < 515; ++x) {
+        const Vec p{(x + .5f) * kTileSize, (y + .5f) * kTileSize};
+        if (BiomeAt(p, seed) != Biome::kTundra || PathAt(p) ||
+            std::any_of(
+                Settlements().begin(), Settlements().end(),
+                [&](const auto& t) { return Length(p - t.pos) <= 370; })) {
+          continue;
+        }
+        ++tiles;
+        const auto id = ObjectId(x, y, seed);
+        const auto site = ForestResource(p, id, Biome::kTundra, seed);
+        const auto control = ForestResource(p, id, Biome::kWoodland, seed);
+        ordinary += control && control->kind == ResourceKind::kOre;
+        if (site) {
+          iron += site->kind == ResourceKind::kOre;
+          copper += site->kind == ResourceKind::kCopperOutcrop;
+          crystal += site->kind == ResourceKind::kCrystalOutcrop;
+        }
+      }
+    }
+    std::cout << seed << ',' << tiles << ',' << iron << ',' << copper << ','
+              << crystal << ',' << ordinary << '\n';
+    Check(tiles > 0 && iron > ordinary * 3 && copper && crystal,
+          "Tundra mineral density");
+  }
+}
+void SiteAudit() {
+  using namespace frontier;
+  std::cout << "seed,city,trees,stone,berries,ore,reachable,reachable_berries,"
+               "copper,crystal,tundra,people,garden\n";
+  for (int n = 0; n < 30; ++n) {
+    const auto seed = OpeningSeed(n);
+    World world(seed);
+    for (int city = 0; city < int(Settlements().size()); ++city) {
+      Save s;
+      s.seed = seed;
+      InitializeCampaign(s, false, city);
+      InitializeAdventure(s);
+      InitializeNation(s);
+      s.strategy_mode = true;
+      world.chunks.clear();
+      const auto center = Settlements()[city].pos;
+      const auto first = ChunkAt(center - Vec{450, 450});
+      const auto last = ChunkAt(center + Vec{450, 450});
+      for (int y = first.y; y <= last.y; ++y) {
+        for (int x = first.x; x <= last.x; ++x) {
+          Coord key{x, y};
+          world.chunks.emplace(key, GenerateChunk(key, seed));
+        }
+      }
+      world.SyncInfrastructure(s);
+      Check(UnlockProgress(s, "gathering").ok, "Starter gathering");
+      FoundBerryGarden(s);
+      const int people = CityPopulation(s, city);
+      Check(s.plots.size() == (people < 7 ? 2u : 3u),
+            "Garden sized for founding population");
+      for (const auto& plot : s.plots) {
+        const auto& bush = plot.resource;
+        const auto quote = QuoteResidentAt(world, s, s.controlled_npc,
+                                           "harvest", bush.pos, bush.id, true);
+        Check(plot.ready && bush.kind == ResourceKind::kBerry && quote.ok,
+              "Ripe founding bush must be accessible");
+        Check(world.Clear(bush.pos, s, 30, false, true),
+              "Garden needs clear planting ground");
+      }
+      s.explored.clear();
+      auto miner = s;
+      miner.skills.insert({"crafting", "tools"});
+      miner.technologies.insert(
+          {"ironworking", "shipbuilding", "crystallurgy"});
+      miner.inventory.pickaxe = true;
+      StoreControlled(miner);
+      std::array<int, 6> count{};
+      int reachable = 0, berries = 0;
+      for (const auto& [key, chunk] : world.chunks) {
+        for (const auto& r : chunk.resources) {
+          if (Length(r.pos - center) > CityRadius(s, city)) {
+            continue;
+          }
+          Check(ChunkAt(r.pos) == key, "Starter resource belongs to its chunk");
+          if (ResourceGood(r.kind) >= 6) {
+            Check(
+                !QuoteResidentAt(world, s, s.controlled_npc, "harvest", r.pos,
+                                 r.id)
+                        .ok &&
+                    QuoteResidentAt(world, miner, miner.controlled_npc,
+                                    "harvest", r.pos, r.id)
+                        .ok,
+                "Mineral requires equipment and knowledge, then a valid route");
+            ++count.at(ResourceGood(r.kind) - 3);
+            continue;
+          }
+          ++count.at(ResourceGood(r.kind));
+          const auto quote = QuoteResidentAt(world, s, s.controlled_npc,
+                                             "harvest", r.pos, r.id);
+          if (quote.ok) {
+            ++reachable;
+            berries += r.kind == ResourceKind::kBerry;
+          }
+        }
+      }
+      const bool tundra = BiomeAt(center, seed) == Biome::kTundra;
+      std::cout << seed << ',' << city << ',' << count[0] << ',' << count[1]
+                << ',' << count[2] << ',' << count[3] << ',' << reachable << ','
+                << berries << ',' << count[4] << ',' << count[5] << ','
+                << tundra << ',' << people << ',' << s.plots.size() << '\n';
+      Check(count == (tundra ? std::array{6, 2, 2, 3, 1, 1}
+                             : std::array{6, 2, 2, 1, 0, 0}),
+            "Starting resources and tundra bonus");
+      Check(reachable == 10 && berries == 2,
+            "All basic sites accessible before exploration");
+    }
+  }
+}
+
+void OpeningAudit(const std::string& mode) {
+  using namespace frontier;
+  const bool variations = mode != "--opening";
+  const bool resilience = mode == "--resilience";
+  const bool seasons = mode == "--seasons" || resilience;
+  const std::vector<std::string> policies =
+      resilience
+          ? std::vector<std::string>{"winter_break", "alternate_shifts",
+                                     "two_short_shifts", "one_with_reserve",
+                                     "two_with_reserve"}
+      : seasons ? std::vector<std::string>{"approve",
+                                           "one_busy",
+                                           "two_busy_recover",
+                                           "skip_fifth",
+                                           "rotate",
+                                           "mixed",
+                                           "one_busy_skip_fifth"}
+      : variations
+          ? std::vector<std::string>{"balanced",
+                                     "food",
+                                     "timber",
+                                     "reeds",
+                                     "industry",
+                                     "rotate",
+                                     "mixed",
+                                     "skip_fifth",
+                                     "skip_third",
+                                     "skip_half",
+                                     "skip_first_three",
+                                     "two_busy",
+                                     "half_busy",
+                                     "two_busy_food",
+                                     "two_busy_recover",
+                                     "one_busy_skip_fifth"}
+          : std::vector<std::string>{"approve", "one_free", "all_busy",
+                                     "keep",    "guided",   "one_busy"};
+  std::cout << "seed,city,town,type,biome,fishing,policy,population,start_food,"
+               "hungry_turns,min_morale,end_morale,end_food,min_end_food"
+            << (resilience ? ",personal_worker_turns" : "") << '\n';
+  for (int n = 0; n < (seasons ? 6 : 30); ++n) {
+    const uint64_t seed = OpeningSeed(n);
+    ConfigureWorld(seed);
+    for (int city = 0; city < int(Settlements().size()); ++city) {
+      for (const auto& policy : policies) {
+        Save s;
+        s.seed = seed;
+        InitializeCampaign(s, false, city);
+        InitializeAdventure(s);
+        InitializeNation(s);
+        s.strategy_mode = true;
+        const auto money = MoneySupply(s);
+        const int people = CityPopulation(s, city);
+        auto food = [&] { return s.stocks[city][2] + s.stocks[city][4]; };
+        const int initial = food();
+        int hungry = 0, low = s.city_morale[city], minimum = 100000;
+        int work_days = 0;
+        World world(seed);
+        world.SyncInfrastructure(s);
+        for (int turn = 0; turn < (seasons ? 360 : 50); ++turn) {
+          // Synthetic labor pressure: reserve residents without crediting
+          // personal deliveries. No path simulation in this economy fixture.
+          const bool recover =
+              (policy == "guided" && food() < FoodDemand(people) * 5) ||
+              (policy == "two_busy_recover" && food() < FoodDemand(people) * 3);
+          int free = people;
+          if (policy == "all_busy") {
+            free = 0;
+          } else if (policy == "one_free" || (policy == "guided" && !recover)) {
+            free = 1;
+          } else if (policy.starts_with("two_busy") && !recover) {
+            free -= 2;
+          } else if (policy == "half_busy") {
+            free -= people / 2;
+          } else if (policy.starts_with("one_busy")) {
+            --free;
+          } else if (policy == "winter_break" && turn < 270) {
+            --free;
+          } else if (policy == "alternate_shifts" && turn % 2 == 0) {
+            --free;
+          } else if (policy == "two_short_shifts" && turn % 3 == 0) {
+            free -= 2;
+          } else if (policy.ends_with("_with_reserve") &&
+                     food() >= FoodDemand(people) * 5 &&
+                     s.stocks[city][0] >= 5 && s.stocks[city][3] >= 5) {
+            free -= policy == "two_with_reserve" ? 2 : 1;
+          }
+          work_days += people - free;
+          for (auto& c : s.citizens) {
+            if (c.city == city && c.state == "active") {
+              c.order.kind = free > 0 ? "idle" : "move";
+              --free;
+            }
+          }
+          const auto previous = s.history.empty() ? 0 : s.history.back().id;
+          PlanExchange(s, city);
+          if (policy == "one_busy") {
+            MarkTownOrder(s, city);
+          }
+          const bool skip = (policy.ends_with("skip_fifth") && turn % 5 == 4) ||
+                            (policy == "skip_third" && turn % 3 == 2) ||
+                            (policy == "skip_half" && turn % 2 == 1) ||
+                            (policy == "skip_first_three" && turn < 3);
+          if (variations && !resilience && !skip && policy != "approve" &&
+              policy != "one_busy") {
+            constexpr std::array choices{CivicPlan::kBalanced, CivicPlan::kFood,
+                                         CivicPlan::kTimber, CivicPlan::kReeds,
+                                         CivicPlan::kIndustry};
+            const auto plan =
+                policy == "rotate" ? choices[turn % choices.size()]
+                : policy == "mixed"
+                    ? choices[Hash(seed + city * 101 + turn) % choices.size()]
+                : policy == "two_busy_food" || policy == "food"
+                    ? CivicPlan::kFood
+                : policy == "timber"   ? CivicPlan::kTimber
+                : policy == "reeds"    ? CivicPlan::kReeds
+                : policy == "industry" ? CivicPlan::kIndustry
+                                       : CivicPlan::kBalanced;
+            Check(DecideTown(s, city, plan).ok, "Manual plan");
+          }
+          ApproveTowns(s, policy == "keep" || skip);
+          if (recover) {
+            Check(DecideTown(s, city, CivicPlan::kFood).ok, "Food plan");
+          }
+          Check(BeginStrategyTurn(s, nullptr, TestDay).ok, "Opening turn");
+          RunMineTravel(world, s);
+          s.game_time += 30;
+          TickNation(s, 30);
+          TickProduction(s, 30);
+          s.turn_steps = 1;
+          FinishTurnEconomy(s);
+          Check(MoneySupply(s) == money, "Opening money");
+          hungry += std::any_of(
+              s.history.rbegin(), s.history.rend(), [&](const auto& event) {
+                return event.id > previous && event.city == city &&
+                       event.kind == "food_shortage";
+              });
+          low = std::min(low, s.city_morale[city]);
+          minimum = std::min(minimum, food());
+        }
+        const auto& town = Settlements()[city];
+        std::cout << seed << ',' << city << ',' << town.name << ',' << town.type
+                  << ',' << BiomeName(BiomeAt(town.pos, seed)) << ','
+                  << TownClimate(s, city).fishing << ',' << policy << ','
+                  << people << ',' << initial << ',' << hungry << ',' << low
+                  << ',' << s.city_morale[city] << ',' << food() << ','
+                  << minimum;
+        if (resilience) {
+          std::cout << ',' << work_days;
+        }
+        std::cout << '\n';
+      }
+    }
+  }
 }
 void Balance(frontier::DayRoll roll, int turns = 1000, bool holdout = false) {
   std::vector<uint64_t> seeds{42, 742019, 814013, 12233, 90321, 503};
@@ -822,8 +1196,8 @@ void Balance(frontier::DayRoll roll, int turns = 1000, bool holdout = false) {
         const auto& stock = save.stocks[city];
         const int food = stock[2] + stock[4];
         shortages += food == 0;
-        hungry += food < mouths[city];
-        low_food += food < 3 * mouths[city];
+        hungry += food < frontier::FoodDemand(mouths[city]);
+        low_food += food < 3 * frontier::FoodDemand(mouths[city]);
       }
       save.turn_steps = 1;
       frontier::FinishTurnEconomy(save);
@@ -973,6 +1347,9 @@ void Turns(frontier::World& world, const frontier::Save& initial,
   Check(frontier::AdvanceStrategyTurn(world, save, game) &&
             save.game_time == 0 && frontier::WriteNation(save) == planned,
         "Planning and render updates cannot advance the world");
+  Check(!frontier::BeginStrategyTurn(save).ok,
+        "Moving a resident cannot silently decide town policy");
+  frontier::ApproveTowns(save, true);
   Check(frontier::BeginStrategyTurn(save, nullptr, ClearDay).ok &&
             !frontier::BeginStrategyTurn(save).ok,
         "A single input cannot start two turns");
@@ -1046,6 +1423,7 @@ void TargetedWork(frontier::World& world, const frontier::Save& initial) {
             frontier::GetCitizen(save, npc)->order.target == berry.id,
         "Invalid replacement leaves the valid exact command intact");
   frontier::Gameplay game;
+  frontier::ApproveTowns(save, true);
   frontier::BeginStrategyTurn(save, nullptr, [](const auto&, int) {
     return frontier::DayConditions{frontier::Hazard::kCropFailure, true};
   });
@@ -1056,7 +1434,7 @@ void TargetedWork(frontier::World& world, const frontier::Save& initial) {
   frontier::ApproveTowns(save, true);
   frontier::BeginStrategyTurn(save, nullptr, ClearDay);
   Finish(world, save, game);
-  const int upkeep = frontier::CityPopulation(save, 0);
+  const int upkeep = frontier::FoodDemand(frontier::CityPopulation(save, 0));
   Check(save.harvested.contains(berry.id) &&
             save.stocks[0][2] == stock + 2 - 2 * upkeep &&
             frontier::GetCitizen(save, npc)->cargo.berries == 0 &&
@@ -1064,10 +1442,55 @@ void TargetedWork(frontier::World& world, const frontier::Save& initial) {
         "One harvest delivers exactly its yield then stops; food upkeep is "
         "separate");
   save.explored.clear();
-  const auto hidden = frontier::PickCommandTarget(world, save, berry.pos);
-  Check(hidden.resource == 0 && hidden.npc == -1 && hidden.city == -1,
-        "Inspecting the fog never reveals hidden object IDs");
+  const auto selected = frontier::PickCommandTarget(world, save, save.player);
+  Check(selected.npc == npc && save.explored.empty(),
+        "Selecting a resident needs no survey history and grants none");
   world.chunks.at({0, 0}).resources.clear();
+}
+void SurfaceHarvests(frontier::World& world, frontier::Save save) {
+  using namespace frontier;
+  const int npc = save.controlled_npc;
+  Gameplay game;
+  save.skills.insert({"crafting", "tools"});
+  const Vec point{155, 95};
+  for (auto kind :
+       {ResourceKind::kCopperOutcrop, ResourceKind::kCrystalOutcrop}) {
+    const int good = ResourceGood(kind);
+    const Resource site{save.next_entity++, point, kind, 0};
+    world.chunks.at({0, 0}).resources = {site};
+    auto issue = [&] {
+      return OrderResidentAt(world, save, npc, "harvest", point, site.id).ok;
+    };
+    save.inventory.pickaxe = false;
+    Check(!issue(), "A mineral outcrop needs a personal pickaxe");
+    save.inventory.pickaxe = true;
+    save.technologies.insert(good == 7 ? "shipbuilding" : "crystallurgy");
+    Check(issue(), "Qualified outcrop order");
+    const int before = save.stocks[0][good];
+    ApproveTowns(save, true);
+    Check(BeginStrategyTurn(save, nullptr, ClearDay).ok, "Outcrop turn");
+    Finish(world, save, game);
+    Check(save.stocks[0][good] == before + 1 &&
+              save.harvested.contains(site.id) && !issue(),
+          "Mineral delivery is physical and finite");
+  }
+  world.chunks.at({0, 0}).resources.clear();
+  GetCitizen(save, npc)->practice["farming"] = 0;
+  const Resource bush{save.next_entity++, point, ResourceKind::kBerry, 0};
+  save.plots.push_back({0, 2, save.game_time, true, bush});
+  const int berries = save.stocks[0][2];
+  Check(OrderResidentAt(world, save, npc, "harvest", point, bush.id, true).ok,
+        "Farmer harvest");
+  ApproveTowns(save, true);
+  Check(BeginStrategyTurn(save, nullptr, ClearDay).ok, "Farm turn");
+  Finish(world, save, game);
+  Check(
+      save.stocks[0][2] == berries + 16 - FoodDemand(CityPopulation(save, 0)) &&
+          save.plots.size() == 1 && !save.plots.front().ready &&
+          save.plots.front().resource.id != bush.id &&
+          !Harvest(save, bush).ok &&
+          GetCitizen(save, npc)->practice.at("farming") == 1,
+      "Farmer delivers a single crop and leaves a new unripe target");
 }
 void PlantAndUnload(frontier::World& world, frontier::Save save) {
   const int npc = save.controlled_npc;
@@ -1076,6 +1499,7 @@ void PlantAndUnload(frontier::World& world, frontier::Save save) {
   Check(frontier::OrderResidentAt(world, save, npc, "plant_tree", {310, 0}).ok,
         "Plant command accepts an explicit clear site");
   frontier::Gameplay game;
+  frontier::ApproveTowns(save, true);
   frontier::BeginStrategyTurn(save, nullptr, ClearDay);
   Finish(world, save, game);
   Check(save.plots.size() == 1 &&
@@ -1083,7 +1507,8 @@ void PlantAndUnload(frontier::World& world, frontier::Save save) {
                              frontier::Vec{310, 0}) < 1 &&
             save.stocks[0][0] == wood - 2 &&
             save.stocks[0][2] ==
-                berries - 2 - frontier::CityPopulation(save, 0) &&
+                berries - 2 -
+                    frontier::FoodDemand(frontier::CityPopulation(save, 0)) &&
             frontier::MoneySupply(save) == wallet,
         "Resident fetches real supplies, plants once at the exact site and "
         "conserves money");
@@ -1092,6 +1517,7 @@ void PlantAndUnload(frontier::World& world, frontier::Save save) {
   frontier::StoreControlled(save);
   Check(frontier::OrderResidentAt(world, save, npc, "unload", {55, 55}).ok,
         "Warehouse accepts return and unload order");
+  frontier::ApproveTowns(save, true);
   frontier::BeginStrategyTurn(save);
   Finish(world, save, game);
   Check(save.inventory.wood == 0 && save.inventory.stone == 0 &&
@@ -1100,6 +1526,12 @@ void PlantAndUnload(frontier::World& world, frontier::Save save) {
         "arrives");
 }
 void Economy(frontier::Save save) {
+  std::array<int, frontier::kGoodTypes> food{};
+  food[2] = 1;
+  food[4] = 2;
+  Check(frontier::ConsumeMeals(food, 4) == 1 && !food[2] && !food[4] &&
+            frontier::FoodDemand(5) == 5,
+        "Each resident consumes one unit, including odd populations");
   const auto coins = frontier::MoneySupply(save);
   save.stocks[0][2] = 0;
   save.stocks[0][4] = 0;
@@ -1107,7 +1539,7 @@ void Economy(frontier::Save save) {
   frontier::ResolveStrategyUpkeep(save);
   Check(save.city_morale[0] == 20 && frontier::MoneySupply(save) == coins,
         "Food shortage lowers morale without minting or spending money");
-  save.stocks[0][4] = frontier::CityPopulation(save, 0);
+  save.stocks[0][4] = frontier::FoodDemand(frontier::CityPopulation(save, 0));
   frontier::ResolveStrategyUpkeep(save);
   Check(save.city_morale[0] == 23 && save.stocks[0][4] == 0,
         "Fish can feed the actual city population exactly once");
@@ -1122,6 +1554,16 @@ void Economy(frontier::Save save) {
             save.completed_commissions == 1,
         "Charter counts only an actual successful commission, once");
   const auto goals = frontier::StrategyObjectives(save);
+  const int meals = frontier::FoodDemand(frontier::CityPopulation(save, 0));
+  save.stocks[0][2] = meals * 5 - 1;
+  save.stocks[0][4] = 0;
+  auto reserve = frontier::StateGoals(save, 0).front();
+  Check(reserve.current < reserve.target,
+        "A partial meal cannot cover the fifth turn");
+  ++save.stocks[0][4];
+  reserve = frontier::StateGoals(save, 0).front();
+  Check(reserve.current == reserve.target,
+        "Fish and berries both count toward the town reserve");
   Check(goals.size() == 5 && !save.charter_victory,
         "Charter victory has explicit, unmet goals in a starting town");
 }
@@ -1177,6 +1619,7 @@ void GuardTactics(frontier::World& world, frontier::Save save) {
             .ok,
         "A melee guard accepts an explicit target");
   frontier::Gameplay duel;
+  frontier::ApproveTowns(save, true);
   frontier::BeginStrategyTurn(save);
   AdvanceReady(world, save, duel, 14);
   enemies[0].pos = save.player + frontier::Vec{39, 0};
@@ -1210,6 +1653,7 @@ void Voyage(frontier::World& world, frontier::Save save,
         "Launch is a plan until next turn");
   frontier::Gameplay game;
   save.inventory.wood = 7;
+  frontier::ApproveTowns(save, true);
   frontier::BeginStrategyTurn(save, nullptr, [](const auto&, int) {
     return frontier::DayConditions{frontier::Hazard::kGale, true};
   });
@@ -1234,11 +1678,13 @@ void Voyage(frontier::World& world, frontier::Save save,
   Check(frontier::OrderResidentAt(world, save, id, "survey", lake).ok &&
             save.explored_underwater.empty(),
         "Survey waits for turn");
+  frontier::ApproveTowns(save, true);
   frontier::BeginStrategyTurn(save, nullptr, ClearDay);
   Finish(world, save, resumed);
   Check(!save.explored_underwater.empty() &&
             frontier::OrderResidentAt(world, save, id, "sail", beach).ok,
         "Sonar maps contacts before return");
+  frontier::ApproveTowns(save, true);
   frontier::BeginStrategyTurn(save, nullptr, ClearDay);
   Finish(world, save, resumed);
   Check(frontier::Length(save.player - beach) < .1f, "Vessel returns to shore");
@@ -1268,6 +1714,7 @@ void CombatOrders(frontier::World& world, frontier::Save save,
     Check(frontier::OrderResidentAt(world, patrol, id, "patrol", {240, 90}).ok,
           "A Militia guard can patrol between two town posts");
     frontier::Gameplay drill;
+    frontier::ApproveTowns(patrol, true);
     frontier::BeginStrategyTurn(patrol);
     AdvanceReady(world, patrol, drill, 10);
     Check(patrol.player.x > 100 && patrol.player.x < 240,
@@ -1343,6 +1790,7 @@ void CombatOrders(frontier::World& world, frontier::Save save,
               siege() && support->order.phase == "siege",
           "Both archers accept the garrison target");
     frontier::Gameplay fight;
+    frontier::ApproveTowns(team, true);
     frontier::BeginStrategyTurn(team);
     AdvanceReady(world, team, fight, 20);
     Check(team.inventory.ammo == 4, "No early siege shot");
@@ -1362,6 +1810,7 @@ void CombatOrders(frontier::World& world, frontier::Save save,
              .ok,
         "Attack cannot bypass full Militia ancestor requirements");
   frontier::Gameplay game;
+  frontier::ApproveTowns(save, true);
   frontier::BeginStrategyTurn(save);
   AdvanceReady(world, save, game, 20);
   Check(save.inventory.ammo < 4 &&
@@ -1661,6 +2110,696 @@ void NaturalOnboarding(const std::filesystem::path& directory) {
         "ledger");
   Construction(world, save, directory);
 }
+void LoadLocalTerrain(frontier::World& world, const frontier::Save& s) {
+  world.Request(s.player, 1);
+  const auto deadline =
+      std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  while (world.Pending() && std::chrono::steady_clock::now() < deadline) {
+    world.Integrate(32);
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+  }
+  Check(!world.Pending(), "Journey terrain timeout");
+  world.SyncInfrastructure(s);
+}
+
+// Use ordinary short move orders. A strait or a mountain can stop the scout.
+void SeekContact(frontier::World& world, frontier::Save& s, bool cautious) {
+  using namespace frontier;
+  const auto* resident = GetCitizen(s, s.controlled_npc);
+  if (!cautious && resident->order.kind == "route" &&
+      resident->order.retry == 0) {
+    return;
+  }
+  Vec delta{};
+  float distance = 1e7f;
+  for (int i = 0; i < int(Settlements().size()); ++i) {
+    const auto offset = Settlements()[i].pos - s.player;
+    if (!s.relations[i].discovered && Length(offset) < distance) {
+      delta = offset;
+      distance = Length(offset);
+    }
+  }
+  const auto angle = std::atan2(delta.y, delta.x);
+  for (float step : {600.f, 300.f, 140.f, 72.f}) {
+    if (cautious ? step > 300 : step < 140) {
+      continue;
+    }
+    for (float bend : {0.f, .35f, -.35f, .7f, -.7f, 1.f, -1.f, 1.4f, -1.4f}) {
+      if (!cautious && std::abs(bend) > 1) {
+        continue;
+      }
+      const auto p =
+          s.player + Vec{std::cos(angle + bend), std::sin(angle + bend)} *
+                         std::min(step, distance);
+      if (cautious &&
+          std::any_of(
+              world.chunks.begin(), world.chunks.end(), [&](const auto& entry) {
+                const auto& enemies = entry.second.enemies;
+                return std::any_of(
+                    enemies.begin(), enemies.end(), [&](const auto& enemy) {
+                      return !enemy.kind && !s.defeated.contains(enemy.id) &&
+                             Length(enemy.pos - p) < 320;
+                    });
+              })) {
+        continue;
+      }
+      if (OrderResidentAt(world, s, s.controlled_npc, "move", p).ok) {
+        return;
+      }
+    }
+  }
+}
+
+void PlayStyles(const std::filesystem::path& directory, bool live,
+                bool cautious = false) {
+  using namespace frontier;
+  std::cout
+      << "seed,city,people,style,weather,hits,hungry,first_hunger,min_food,min_"
+         "morale,food_turns,hold_turns,gathered,crafted,expanded,contact,last_"
+         "goal,final_food,final_morale,first_resident_state,farm_turn\n";
+  for (int n = 0; n < (cautious ? 30 : 12); ++n) {
+    const auto seed = OpeningSeed(n);
+    const auto initial = LoadSave(
+        CreateSaveSlot(directory / std::to_string(seed), "Styles", seed));
+    for (std::string style :
+         {"guide_wood", "guide_stone", "approve", "balanced", "industry",
+          "rotate", "mixed", "skip_fifth", "skip_third", "early_skip",
+          "keep_only", "keep_work", "keep_farm", "two_workers", "two_recover",
+          "three_turn_buffer"}) {
+      if (cautious && !style.starts_with("guide")) {
+        continue;
+      }
+      Save s = initial;
+      World world(seed);
+      LoadLocalTerrain(world, s);
+      Gameplay game;
+      game.Explore(s, 900, 650, 1, &world);
+      const int city = s.home_city, founder = s.controlled_npc,
+                people = CityPopulation(s, city);
+      const auto money = MoneySupply(s);
+      const bool guide = style.starts_with("guide");
+      const bool farm = style == "keep_farm";
+      const auto bench = std::find_if(
+          s.facilities.begin(), s.facilities.end(), [&](const auto& f) {
+            return f.city == city && f.kind == "workbench";
+          });
+      Check(bench != s.facilities.end(), "No bench");
+      const auto site = bench->id;
+      const auto axe =
+          std::find_if(Recipes().begin(), Recipes().end(),
+                       [](const auto& r) { return r.result == "axe"; });
+      Check(axe != Recipes().end(), "No axe");
+      auto food = [&] { return s.stocks[city][2] + s.stocks[city][4]; };
+      int low = food(), morale = s.city_morale[city], first = 0, hungry = 0,
+          hits = 0, holds = 0, food_turns = 0;
+      int second = -1, alternative = 0, farm_turn = 0;
+      int farmer = founder;
+      bool reported = false;
+      for (int turn = 1; turn <= 50; ++turn) {
+        if (!HasControlled(s)) {
+          for (const auto& person : s.citizens) {
+            if (person.city == city && person.state == "active" &&
+                SelectResident(s, person.npc).ok) {
+              LoadLocalTerrain(world, s);
+              break;
+            }
+          }
+        }
+        Check(HasControlled(s), "No active resident");
+        const auto goals = StateGoals(s, city);
+        const int goal = OpeningGoalIndex(goals);
+        if (guide && goal == 3 && GetCitizen(s, farmer)->state != "active") {
+          for (const auto& worker : s.citizens) {
+            if (worker.city == city && worker.state == "active" &&
+                worker.order.kind == "idle" &&
+                SelectResident(s, worker.npc).ok) {
+              farmer = worker.npc;
+              LoadLocalTerrain(world, s);
+              break;
+            }
+          }
+        }
+        if (guide && goal >= 5 && s.controlled_npc == farmer) {
+          if (!farm_turn) {
+            farm_turn = turn - 1;
+          }
+          for (const auto& worker : s.citizens) {
+            if (worker.city == city && worker.npc != farmer &&
+                worker.state == "active" && Proficiency(worker, "workbench") &&
+                SelectResident(s, worker.npc).ok) {
+              break;
+            }
+          }
+        }
+        const int id = s.controlled_npc;
+        const bool recover =
+            (guide && goal == 0) ||
+            ((style == "two_recover" || style == "three_turn_buffer") &&
+             food() < FoodDemand(people) * 3);
+        const auto& order = GetCitizen(s, id)->order;
+        if (recover) {
+          if (order.kind != "idle" && !(guide && id == farmer)) {
+            CancelResidentOrder(s, id);
+            reported = false;
+          }
+          if (second >= 0) {
+            CancelResidentOrder(s, second);
+            second = -1;
+          }
+        } else if (style != "keep_only" && !(guide && goal == 1)) {
+          if (!HasSkill(s, "gathering")) {
+            Check(UnlockProgress(s, "gathering").ok, "Learn Gathering");
+          }
+          if (turn == 1 && style.starts_with("two_")) {
+            for (const auto& c : s.citizens) {
+              if (c.npc != id && c.city == city && c.state == "active") {
+                second = c.npc;
+                break;
+              }
+            }
+            Check(OrderResident(s, second, "gather", 1).ok, "Second worker");
+          }
+          if (guide && (goal == 2 || goal == 3)) {
+            auto* pupil = GetCitizen(s, farmer);
+            if (pupil->state == "active" && !pupil->lessons &&
+                pupil->order.kind == "idle" &&
+                !Study(s, farmer, site, "farming").ok) {
+              Check(ReportToWork(world, s, farmer, site).ok,
+                    "Report for farming");
+            }
+          } else if (guide && goal == 4) {
+            if (GetCitizen(s, farmer)->order.kind == "idle") {
+              Check(OrderResident(s, farmer, "gather", 2).ok,
+                    "Repeat farm harvests");
+            }
+          } else if (guide && id == farmer) {
+            // A lone Farmer keeps the food route instead of changing jobs.
+          } else if (farm) {
+            if (order.kind == "idle" ||
+                (order.kind == "gather" && s.plots.empty())) {
+              OrderResident(s, id, "plant", 2);
+            } else if (order.kind == "plant" && s.plots.size() >= 2) {
+              OrderResident(s, id, "gather", 2);
+            }
+          } else if (s.gathered < 5) {
+            if (order.kind == "idle" || order.status == kNoReachableResource) {
+              const int good = guide ? (style == "guide_wood" ? 0 : 1)
+                               : alternative == 0 ? 2
+                                                  : (alternative + 1) % 2;
+              ++alternative;
+              Check(OrderResident(s, id, "gather", good).ok, "Gather order");
+            }
+          } else if (s.crafted < 4) {
+            if (!HasSkill(s, "tools")) {
+              CancelResidentOrder(s, id);
+              Check(UnlockProgress(s, "crafting").ok &&
+                        UnlockProgress(s, "tools").ok,
+                    "Tools");
+            }
+            if (!reported) {
+              reported = ReportToWork(world, s, id, site).ok;
+            } else if (cautious && order.kind == "route" &&
+                       order.status == "Blocked route; waiting") {
+              CancelResidentOrder(s, id);
+              for (const auto& person : s.citizens) {
+                if (person.npc != id && person.city == city &&
+                    Proficiency(person, "workbench") &&
+                    ReportToWork(world, s, person.npc, site).ok) {
+                  break;
+                }
+              }
+            }
+            if (reported &&
+                std::none_of(
+                    s.production.begin(), s.production.end(),
+                    [&](const auto& job) { return job.facility == site; })) {
+              QueueProduction(s, axe - Recipes().begin(), city, site);
+            }
+          } else if (guide && goal == 8) {
+            if (!HasSkill(s, "construction")) {
+              UnlockProgress(s, "construction");
+            }
+            ExpandCity(s, city);
+          } else if (guide && goal == 9) {
+            SeekContact(world, s, cautious);
+          } else if (guide && goal == 10 && s.gathered < 10 &&
+                     (order.kind == "idle" ||
+                      order.status == kNoReachableResource)) {
+            OrderResident(s, id, "gather", alternative++ % 3);
+          }
+        }
+        CivicPlan plan = CivicPlan::kReview;
+        if (style.starts_with("keep_") ||
+            (style == "early_skip" && turn <= 3) ||
+            (style == "skip_fifth" && turn % 5 == 0) ||
+            (style == "skip_third" && turn % 3 == 0)) {
+          plan = CivicPlan::kHold;
+        } else if (recover) {
+          plan = CivicPlan::kFood;
+        } else if (guide && goal == 1) {
+          plan = s.stocks[city][0] < 5 ? CivicPlan::kTimber : CivicPlan::kReeds;
+        } else if (guide || style == "balanced" ||
+                   style == "three_turn_buffer") {
+          plan = CivicPlan::kBalanced;
+        } else if (style == "industry") {
+          plan = CivicPlan::kIndustry;
+        } else if (style == "rotate" || style == "mixed") {
+          constexpr std::array plans{CivicPlan::kFood, CivicPlan::kReeds,
+                                     CivicPlan::kTimber, CivicPlan::kIndustry,
+                                     CivicPlan::kBalanced};
+          plan = plans[(style == "mixed" ? Hash(seed + turn) : turn) %
+                       plans.size()];
+        }
+        if (plan != CivicPlan::kReview) {
+          Check(DecideTown(s, city, plan).ok, "Custom plan");
+        }
+        ApproveTowns(s, false);
+        const auto previous = s.history.empty() ? 0 : s.history.back().id;
+        Check(BeginStrategyTurn(s, &world, live ? RollDay : TestDay).ok,
+              "Styles turn");
+        const auto& office = s.cabinets[city];
+        hits += office.day.hit;
+        holds += office.plan == CivicPlan::kHold;
+        food_turns += office.plan == CivicPlan::kFood;
+        Finish(world, s, game);
+        if (guide && goal >= 9) {
+          LoadLocalTerrain(world, s);
+        }
+        game.Explore(s, 900, 650, 1, &world);
+        Check(MoneySupply(s) == money, "Style ledger");
+        low = std::min(low, food());
+        morale = std::min(morale, s.city_morale[city]);
+        if (std::any_of(s.history.rbegin(), s.history.rend(),
+                        [&](const auto& e) {
+                          return e.id > previous && e.city == city &&
+                                 e.kind == "food_shortage";
+                        })) {
+          ++hungry;
+          if (!first) {
+            first = turn;
+          }
+        }
+      }
+      const auto goals = StateGoals(s, city);
+      if (guide && !goals[8].current) {
+        const auto* actor = GetCitizen(s, s.controlled_npc);
+        const auto quote =
+            CheckProduction(s, axe - Recipes().begin(), city, site);
+        std::cerr << seed << ' ' << style << " worker=" << actor->order.kind
+                  << " status=" << actor->order.status
+                  << " position=" << actor->position.x << ','
+                  << actor->position.y << " reported=" << reported
+                  << " missing="
+                  << (quote.missing.empty() ? "none" : quote.missing.front())
+                  << '\n';
+      }
+      std::cout << seed << ',' << city << ',' << people << ',' << style << ','
+                << (live ? "live" : "paired") << ',' << hits << ',' << hungry
+                << ',' << first << ',' << low << ',' << morale << ','
+                << food_turns << ',' << holds << ',' << s.gathered << ','
+                << s.crafted << ',' << goals[8].current << ','
+                << goals[9].current << ','
+                << goals[OpeningGoalIndex(goals)].title << ',' << food() << ','
+                << s.city_morale[city] << ',' << GetCitizen(s, founder)->state
+                << ',' << farm_turn << std::endl;
+    }
+  }
+}
+
+// Compare the warehouse-funded Growth buttons with physical planting orders.
+// No free stock, forced maturation, personal cargo credit or daily food
+// override.
+void HouseholdSeasons(const std::filesystem::path& directory,
+                      bool farms = false, bool starter = false) {
+  using namespace frontier;
+  std::cout << "seed,city,people,policy,planted,harvested,first_hunger,hungry,"
+               "min_food,min_morale,wood,food";
+  if (farms) {
+    std::cout << ",last_crop,last_delivery,ready,cargo,status,first_delivery";
+  }
+  std::cout << '\n';
+  for (int n = 0; n < (starter ? 30 : 7); ++n) {
+    const auto seed = OpeningSeed(n);
+    const auto initial = LoadSave(
+        CreateSaveSlot(directory / std::to_string(seed), "Household", seed));
+    for (std::string style :
+         {"keep_growth", "timber_growth", "keep_gardener", "balanced_gardener",
+          "rotate_gardener", "keep_farmer", "balanced_farmer",
+          "keep_one_farmer", "keep_two_farmer", "keep_start_farmer",
+          "bridge_start_farmer"}) {
+      if (starter != style.ends_with("_start_farmer")) {
+        continue;
+      }
+      if (farms && !style.ends_with("farmer")) {
+        continue;
+      }
+      auto s = initial;
+      World world(seed);
+      LoadLocalTerrain(world, s);
+      Gameplay game;
+      const auto money = MoneySupply(s);
+      const int city = s.home_city, id = s.controlled_npc;
+      const int population = CityPopulation(s, city);
+      Check(s.plots.size() == (population < 7 ? 2u : 3u) &&
+                std::all_of(s.plots.begin(), s.plots.end(),
+                            [&](const auto& plot) {
+                              return plot.ready && plot.city == city &&
+                                     plot.good == 2 && plot.resource.id;
+                            }),
+            "Founding harvest survives reload");
+      if (!starter) {
+        // Isolate the original planting experiments from inherited crops.
+        s.plots.clear();
+      }
+      int first_delivery = 0;
+      int last_crop = 0, last_delivery = 0;
+      Check(UnlockProgress(s, "gathering").ok, "Learn Gathering");
+      const bool train = style.ends_with("farmer");
+      const int beds = style == "keep_one_farmer"   ? 1
+                       : style == "keep_two_farmer" ? 2
+                                                    : 3;
+      const auto classroom = std::find_if(
+          s.facilities.begin(), s.facilities.end(), [&](const auto& f) {
+            return f.city == city && TeachesCourse(f.kind, "farming");
+          });
+      Check(!train || classroom != s.facilities.end(), "Missing training site");
+      const auto classroom_id = train ? classroom->id : 0;
+      auto harvests = [&] {
+        const auto& practice = GetCitizen(s, id)->practice;
+        return practice.contains("farming") ? practice.at("farming") : 0;
+      };
+      auto food = [&] { return s.stocks[city][2] + s.stocks[city][4]; };
+      int planted = s.plots.size(), harvested = 0, hungry = 0, first = 0,
+          low = food(), morale = s.city_morale[city];
+      for (int turn = 1; turn <= 360; ++turn) {
+        const auto plots = static_cast<int>(s.plots.size());
+        const auto* actor = GetCitizen(s, id);
+        if (train && !Proficiency(*actor, "farming")) {
+          if (!actor->lessons && !Study(s, id, classroom_id, "farming").ok &&
+              actor->order.kind == "idle") {
+            Check(ReportToWork(world, s, id, classroom_id).ok,
+                  "Reach training site");
+          }
+        } else if (starter) {
+          if (actor->order.kind == "idle") {
+            Check(OrderResident(s, id, "gather", 2).ok,
+                  "Gather founding crops");
+          }
+        } else if (beds < 3 && actor->order.kind == "idle") {
+          if (plots == beds) {
+            Check(OrderResident(s, id, "gather", 2).ok, "Gather planted fruit");
+          } else {
+            bool ordered = false;
+            for (int i = 0; i < 64 && !ordered; ++i) {
+              const float angle = i * .09817477f;
+              const auto point = Settlements()[city].pos +
+                                 Vec{std::cos(angle), std::sin(angle)} * 326.f;
+              ordered =
+                  OrderResidentAt(world, s, id, "plant_berries", point).ok;
+            }
+            Check(ordered, "Choose an exact planting site");
+          }
+        } else if (style.ends_with("growth")) {
+          for (int i = plots - 1; i >= 0; --i) {
+            if (s.plots[i].ready && HarvestPlot(s, i).ok) {
+              ++harvested;
+            }
+          }
+          while (s.plots.size() < 3 && PlantResource(s, city, 2).ok) {
+            ++planted;
+          }
+        } else if (beds == 3) {
+          const auto& order = GetCitizen(s, id)->order;
+          if (order.kind == "idle" || (order.kind == "gather" && !plots)) {
+            Check(OrderResident(s, id, "plant", 2).ok, "Plant berries");
+          } else if (order.kind == "plant" && plots == 3) {
+            Check(OrderResident(s, id, "gather", 2).ok, "Gather fruit");
+          }
+        }
+        auto plan = CivicPlan::kBalanced;
+        if (style.starts_with("keep_") || (starter && first_delivery)) {
+          plan = CivicPlan::kHold;
+        } else if (style == "timber_growth") {
+          plan = CivicPlan::kTimber;
+        } else if (style == "rotate_gardener") {
+          plan = turn % 2 ? CivicPlan::kTimber : CivicPlan::kReeds;
+        }
+        const auto previous = s.history.empty() ? 0 : s.history.back().id;
+        Check(DecideTown(s, city, plan).ok &&
+                  BeginStrategyTurn(s, &world, TestDay).ok,
+              "Household turn");
+        const auto initial_xp = harvests();
+        const int before = GetCitizen(s, id)->cargo.berries;
+        Finish(world, s, game);
+        if (train && harvests() > initial_xp) {
+          last_crop = turn;
+        }
+        if (train && (before > 0 || harvests() > initial_xp) &&
+            GetCitizen(s, id)->cargo.berries == 0 &&
+            GetCitizen(s, id)->order.kind == "gather") {
+          last_delivery = turn;
+          if (!first_delivery) {
+            first_delivery = turn;
+          }
+        }
+        if (train || style.ends_with("gardener")) {
+          const int change = static_cast<int>(s.plots.size()) - plots;
+          planted += std::max(0, change);
+          harvested = train ? harvests() : harvested + std::max(0, -change);
+        }
+        Check(MoneySupply(s) == money, "Household ledger");
+        low = std::min(low, food());
+        morale = std::min(morale, s.city_morale[city]);
+        if (std::any_of(s.history.rbegin(), s.history.rend(),
+                        [&](const auto& event) {
+                          return event.id > previous && event.city == city &&
+                                 event.kind == "food_shortage";
+                        })) {
+          ++hungry;
+          if (!first) {
+            first = turn;
+          }
+        }
+      }
+      std::cout << seed << ',' << city << ',' << population << ',' << style
+                << ',' << planted << ',' << harvested << ',' << first << ','
+                << hungry << ',' << low << ',' << morale << ','
+                << s.stocks[city][0] << ',' << food();
+      if (farms) {
+        const auto* worker = GetCitizen(s, id);
+        std::cout << ',' << last_crop << ',' << last_delivery << ','
+                  << std::count_if(s.plots.begin(), s.plots.end(),
+                                   [](const auto& plot) { return plot.ready; })
+                  << ',' << worker->cargo.berries << ',' << worker->order.status
+                  << ',' << first_delivery;
+      }
+      std::cout << std::endl;
+    }
+  }
+}
+
+// Exercise the real order and turn loops without fixture terrain, free
+// technology, extra materials or the synthetic labor used by OpeningAudit.
+void OpeningJourneys(const std::filesystem::path& directory) {
+  using namespace frontier;
+  std::cout << "seed,scenario,people,first_delivery,berries,tools,first_axe,"
+               "axes,low_food,minimum_morale,hungry_turns,food_plan_turns,no_"
+               "sites_turns,gathered,workshop_zero_crew,wild_bushes,"
+               "seen_bushes,harvested_bushes,local_sites,seen_sites,bushes_"
+               "unblocked_by_map\n";
+  for (int seed : {742019, 42, 503, 814013, 12233, 90321}) {
+    auto initial = LoadSave(
+        CreateSaveSlot(directory / std::to_string(seed), "Journey", seed));
+    for (std::string mode :
+         {"berries", "rush", "adaptive", "paced", "reserve", "orchard"}) {
+      const bool rush = mode == "rush";
+      auto s = initial;
+      World world(s.seed);
+      LoadLocalTerrain(world, s);
+      Gameplay game;
+      const int city = s.home_city;
+      const int people = CityPopulation(s, city);
+      const auto money = MoneySupply(s);
+      const int id = s.controlled_npc;
+      const auto bench = std::find_if(
+          s.facilities.begin(), s.facilities.end(), [&](const auto& f) {
+            return f.city == city && f.kind == "workbench";
+          });
+      Check(bench != s.facilities.end(), "Missing starter workbench");
+      const auto site = bench->id;
+      const auto axe = std::find_if(
+          Recipes().begin(), Recipes().end(),
+          [](const auto& recipe) { return recipe.result == "axe"; });
+      Check(axe != Recipes().end(), "Missing axe");
+      const int recipe = axe - Recipes().begin();
+      auto food = [&] { return s.stocks[city][2] + s.stocks[city][4]; };
+      auto axes = [&] {
+        const auto& products = s.city_products[city];
+        const auto it = products.find("axe");
+        return it == products.end() ? 0 : it->second;
+      };
+      auto busy = [&] {
+        return std::any_of(
+            s.production.begin(), s.production.end(),
+            [&](const auto& job) { return job.facility == site; });
+      };
+      const int reserve = mode == "reserve" ? 5 : mode == "paced" ? 4 : 0;
+      int blocked = 0;
+      int low = food(), morale = s.city_morale[city], hungry = 0,
+          recoveries = 0, waiting = 0;
+      int delivered = 0, first_delivery = 0, tools = 0, first_axe = 0,
+          queued = 0;
+      bool reported = false;
+      game.Explore(s, 900, 650, 1, &world);
+      Check(UnlockProgress(s, "gathering").ok, "Learn Gathering");
+      Check(OrderResident(s, id, "gather", 2).ok, "Gather berries");
+      std::vector<int> others;
+      for (const auto& c : s.citizens) {
+        if (rush && c.city == city && c.npc != id && c.state == "active") {
+          others.push_back(c.npc);
+        }
+      }
+      for (int npc : others) {
+        Check(OrderResident(s, npc, "gather", 0).ok, "Gather timber");
+      }
+      int idle_turns = 0;
+      int alternative = 0;
+      for (int turn = 1; turn <= 50; ++turn) {
+        if (mode == "orchard" && alternative >= 3 && s.gathered < 5) {
+          // Once wood, stone and reeds have been tried, grow the missing sites.
+          const auto& order = GetCitizen(s, id)->order;
+          const int plots = static_cast<int>(s.plots.size());
+          if (order.kind == "plant" && plots >= 5 - s.gathered) {
+            Check(OrderResident(s, id, "gather", 2).ok,
+                  "Wait for the berry crop");
+          } else if (order.kind == "gather" && idle_turns &&
+                     plots < 5 - s.gathered) {
+            Check(OrderResident(s, id, "plant", 2).ok,
+                  "Plant berries from the warehouse");
+          }
+        } else if (!rush && mode != "berries" && !tools && idle_turns >= 1 &&
+                   s.gathered < 5) {
+          CancelResidentOrder(s, id);
+          Check(OrderResident(s, id, "gather",
+                              std::array{0, 1, 3, 2}[alternative++ % 4])
+                    .ok,
+                "Change gathering target");
+          idle_turns = 0;
+        }
+        const bool recover = food() < FoodDemand(people) * (rush ? 2 : 5);
+        if (recover) {
+          ++recoveries;
+          for (int npc : others) {
+            CancelResidentOrder(s, npc);
+          }
+          others.clear();
+        }
+        if (!tools && s.gathered >= 5) {
+          UnlockProgress(s, "crafting");
+          if (UnlockProgress(s, "tools").ok) {
+            tools = turn;
+            CancelResidentOrder(s, id);
+          }
+        }
+        if (tools && !reported) {
+          reported = ReportToWork(world, s, id, site).ok;
+        }
+        if (reported && queued < 4 && food() >= FoodDemand(people) * reserve &&
+            !busy()) {
+          const auto result = QueueProduction(s, recipe, city, site);
+          if (result.ok) {
+            ++queued;
+          }
+        }
+        if (recover) {
+          Check(DecideTown(s, city, CivicPlan::kFood).ok, "Choose food");
+        }
+        ApproveTowns(s, false);
+        blocked += busy() &&
+                   PreviewTown(s, city, s.cabinets[city].plan).available == 0;
+        const auto previous = s.history.empty() ? 0 : s.history.back().id;
+        Check(BeginStrategyTurn(s, &world, TestDay).ok, "Journey turn");
+        const auto gathered = s.gathered;
+        while (s.turn_steps > 0) {
+          const auto before = GetCitizen(s, id)->cargo.berries;
+          AdvanceReady(world, s, game, 1);
+          const auto after = GetCitizen(s, id)->cargo.berries;
+          if (before > after && !tools &&
+              GetCitizen(s, id)->order.kind == "gather") {
+            delivered += before - after;
+            if (!first_delivery) {
+              first_delivery = turn;
+            }
+          }
+        }
+        game.Explore(s, 900, 650, 1, &world);
+        Check(MoneySupply(s) == money, "Journey money");
+        if (axes() && !first_axe) {
+          first_axe = turn;
+        }
+        const auto& order = GetCitizen(s, id)->order;
+        idle_turns = gathered == s.gathered && order.kind == "gather"
+                         ? idle_turns + 1
+                         : 0;
+        waiting += order.status == kNoReachableResource;
+        low = std::min(low, food());
+        morale = std::min(morale, s.city_morale[city]);
+        hungry += std::any_of(
+            s.history.rbegin(), s.history.rend(), [&](const auto& event) {
+              return event.id > previous && event.city == city &&
+                     event.kind == "food_shortage";
+            });
+      }
+      // Count the whole town, including unexplored sites. Natural resources
+      // stay in the chunk after picking; harvested IDs mark depleted sites.
+      const auto center = Settlements()[city].pos;
+      const float radius = CityRadius(s, city);
+      const auto lo = ChunkAt(center - Vec{radius + 10, radius + 10});
+      const auto hi = ChunkAt(center + Vec{radius + 10, radius + 10});
+      int bushes = 0, seen = 0, picked = 0, sites = 0, known = 0, unblocked = 0;
+      for (int y = lo.y; y <= hi.y; ++y) {
+        for (int x = lo.x; x <= hi.x; ++x) {
+          const auto& chunk = world.chunks.at({x, y});
+          for (const auto& r : chunk.resources) {
+            if (Length(r.pos - center) > radius || ResourceGood(r.kind) > 3) {
+              continue;
+            }
+            ++sites;
+            const bool explored = ExploredAt(s.explored, r.pos);
+            known += explored;
+            if (r.kind == ResourceKind::kBerry) {
+              ++bushes;
+              seen += explored;
+              picked += s.harvested.contains(r.id);
+              // Probe an identical position with only the fog of war removed.
+              if (explored && !s.harvested.contains(r.id) &&
+                  !QuoteResidentAt(world, s, id, "harvest", r.pos, r.id).ok) {
+                auto mapped = s;
+                const auto first = MapCell(center - Vec{radius, radius});
+                const auto last = MapCell(center + Vec{radius, radius});
+                for (int row = first.y; row <= last.y; ++row) {
+                  for (int col = first.x; col <= last.x; ++col) {
+                    mapped.explored.insert({col, row});
+                  }
+                }
+                unblocked +=
+                    QuoteResidentAt(world, mapped, id, "harvest", r.pos, r.id)
+                        .ok;
+              }
+            }
+          }
+        }
+      }
+      std::cout << seed << ',' << mode << ',' << people << ',' << first_delivery
+                << ',' << delivered << ',' << tools << ',' << first_axe << ','
+                << axes() << ',' << low << ',' << morale << ',' << hungry << ','
+                << recoveries << ',' << waiting << ',' << s.gathered << ','
+                << blocked << ',' << bushes << ',' << seen << ',' << picked
+                << ',' << sites << ',' << known << ',' << unblocked
+                << std::endl;
+    }
+  }
+}
 void Benchmark(frontier::World& world, const frontier::Save& initial) {
   using Clock = std::chrono::steady_clock;
   std::vector<double> samples;
@@ -1672,6 +2811,7 @@ void Benchmark(frontier::World& world, const frontier::Save& initial) {
       save = initial;
       game = frontier::Gameplay{};
       frontier::OrderResident(save, save.controlled_npc, "gather", 0);
+      frontier::ApproveTowns(save, true);
       frontier::BeginStrategyTurn(save);
     }
     const auto start = Clock::now();
@@ -1694,6 +2834,21 @@ int main(int argc, char** argv) {
        std::to_string(
            std::chrono::steady_clock::now().time_since_epoch().count()));
   try {
+    if (argc == 2 && std::string(argv[1]) == "--minerals") {
+      MineralAudit();
+      return 0;
+    }
+    if (argc == 2 && std::string(argv[1]) == "--sites") {
+      SiteAudit();
+      return 0;
+    }
+    if (argc == 2 && (std::string(argv[1]) == "--opening" ||
+                      std::string(argv[1]) == "--policies" ||
+                      std::string(argv[1]) == "--seasons" ||
+                      std::string(argv[1]) == "--resilience")) {
+      OpeningAudit(argv[1]);
+      return 0;
+    }
     if (argc == 2 && std::string(argv[1]) == "--balance-stress") {
       Balance(TestDay, 40000);
       return 0;
@@ -1717,6 +2872,30 @@ int main(int argc, char** argv) {
       return 0;
     }
     std::filesystem::create_directories(directory);
+    if (argc == 2 && std::string(argv[1]) == "--starter-farms") {
+      HouseholdSeasons(directory, true, true);
+      std::filesystem::remove_all(directory);
+      return 0;
+    }
+    if (argc == 2 && (std::string(argv[1]) == "--households" ||
+                      std::string(argv[1]) == "--farms")) {
+      HouseholdSeasons(directory, std::string(argv[1]) == "--farms");
+      std::filesystem::remove_all(directory);
+      return 0;
+    }
+    if (argc == 2 && (std::string(argv[1]) == "--styles" ||
+                      std::string(argv[1]) == "--styles-live" ||
+                      std::string(argv[1]) == "--guide")) {
+      PlayStyles(directory, std::string(argv[1]) == "--styles-live",
+                 std::string(argv[1]) == "--guide");
+      std::filesystem::remove_all(directory);
+      return 0;
+    }
+    if (argc == 2 && std::string(argv[1]) == "--journeys") {
+      OpeningJourneys(directory);
+      std::filesystem::remove_all(directory);
+      return 0;
+    }
     const auto save = Initial();
     TownDecisions(save, directory);
     Conditions(save, directory);
@@ -1733,6 +2912,7 @@ int main(int argc, char** argv) {
     Turns(world, save, directory);
     Terrain(world);
     TargetedWork(world, save);
+    SurfaceHarvests(world, save);
     Terrain(world);
     PlantAndUnload(world, save);
     Economy(save);

@@ -1,0 +1,25 @@
+seed,city,people,style,weather,hits,hungry,first_hunger,min_food,min_morale,food_turns,hold_turns,gathered,crafted,expanded,contact,last_goal,final_food,final_morale,first_resident_state
+42,22,6,guide_wood,paired,9,0,0,24,70,2,0,6,4,1,0,Make contact,30,100,dead
+42,22,6,guide_berries,paired,9,0,0,24,70,1,0,6,4,1,0,Make contact,30,100,dead
+742019,19,4,guide_wood,paired,4,0,0,26,70,0,0,5,4,1,0,Make contact,30,100,active
+742019,19,4,guide_berries,paired,4,0,0,26,70,0,0,7,4,1,0,Make contact,30,100,active
+814013,26,5,guide_wood,paired,5,0,0,25,70,0,0,6,4,1,0,Make contact,30,100,active
+814013,26,5,guide_berries,paired,5,0,0,25,70,0,0,7,4,1,0,Make contact,30,100,dead
+12233,20,5,guide_wood,paired,6,0,0,25,70,0,0,5,4,1,0,Make contact,30,100,dead
+12233,20,5,guide_berries,paired,6,0,0,25,70,0,0,6,4,1,0,Make contact,30,100,dead
+90321,11,5,guide_wood,paired,4,0,0,25,70,0,0,6,4,1,0,Make contact,30,100,active
+90321,11,5,guide_berries,paired,4,0,0,25,70,0,0,6,4,1,0,Make contact,30,100,active
+503,14,4,guide_wood,paired,4,0,0,26,70,0,0,5,4,1,0,Make contact,30,100,active
+503,14,4,guide_berries,paired,4,0,0,26,70,0,0,6,4,1,0,Make contact,30,100,active
+100001,27,4,guide_wood,paired,5,0,0,27,70,0,0,5,4,1,0,Household supplies,30,100,dead
+100001,27,4,guide_berries,paired,5,0,0,18,70,9,0,7,4,1,0,Household supplies,20,78,active
+100002,9,4,guide_wood,paired,8,0,0,21,70,0,0,5,4,1,0,Make contact,26,100,active
+100002,9,4,guide_berries,paired,8,0,0,22,70,0,0,7,4,1,0,Make contact,26,100,active
+100003,11,4,guide_wood,paired,8,0,0,24,70,0,0,6,4,1,0,Make contact,24,100,active
+100003,11,4,guide_berries,paired,8,0,0,25,70,0,0,6,4,1,0,Household supplies,28,100,active
+100004,21,4,guide_wood,paired,5,0,0,26,70,0,0,5,4,1,0,Household supplies,28,100,dead
+100004,21,4,guide_berries,paired,5,0,0,26,70,0,0,7,4,1,0,Household supplies,30,100,dead
+100005,6,6,guide_wood,paired,8,0,0,24,70,1,0,5,4,1,0,Five turns of food,24,100,active
+100005,6,6,guide_berries,paired,8,0,0,24,70,1,0,7,4,1,0,Five turns of food,24,100,active
+100006,9,4,guide_wood,paired,13,0,0,26,70,0,0,5,4,1,0,Make contact,30,100,active
+100006,9,4,guide_berries,paired,13,0,0,25,70,0,0,7,4,1,0,Make contact,30,100,active

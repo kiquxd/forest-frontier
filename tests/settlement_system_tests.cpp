@@ -25,23 +25,6 @@ int RecipeIndex(const std::string& id) {
   }
   throw std::runtime_error("Missing recipe");
 }
-void ExploreRoute(frontier::Save& save,
-                  const std::vector<frontier::Vec>& points) {
-  for (size_t i = 1; i < points.size(); ++i) {
-    int steps = static_cast<int>(
-        std::ceil(frontier::Length(points[i] - points[i - 1]) / 12));
-    for (int j = 0; j <= steps; ++j) {
-      auto cell = frontier::MapCell(points[i - 1] +
-                                    (points[i] - points[i - 1]) *
-                                        (static_cast<float>(j) / steps));
-      for (int y = -1; y <= 1; ++y) {
-        for (int x = -1; x <= 1; ++x) {
-          save.explored.insert({cell.x + x, cell.y + y});
-        }
-      }
-    }
-  }
-}
 }  // namespace
 int main() {
   auto folder =
@@ -113,17 +96,14 @@ int main() {
     std::vector<frontier::Vec> route{frontier::Settlements()[home].pos,
                                      {1100, -1100},
                                      frontier::Settlements()[partner].pos};
-    Check(!frontier::BuildRoad(save, home, partner, route).ok &&
-              save.roads.empty(),
-          "Unknown road cannot be built partially");
-    ExploreRoute(save, route);
+    save.explored.clear();
     auto quote = frontier::QuoteRoad(save, home, partner, route);
     if (!quote.ok || quote.bridge_tiles == 0) {
       std::cerr << quote.message << " bridges " << quote.bridge_tiles << '\n';
     }
     Check(quote.ok && quote.bridge_tiles > 0 &&
               quote.wood == quote.land_tiles + quote.bridge_tiles * 4,
-          "Explored route includes more expensive bridges");
+          "Bridge costs apply even without prior visits");
     save.inventory.wood = 0;
     auto stone = save.inventory.stone;
     Check(!frontier::BuildRoad(save, home, partner, route).ok &&

@@ -5,11 +5,15 @@
 #include <stdexcept>
 
 #include "adventure.hpp"
+#include "alpine.hpp"
+#include "careers.hpp"
 #include "exchange.hpp"
+#include "freight.hpp"
 #include "gameplay.hpp"
 #include "maritime.hpp"
 #include "mine_fixture.hpp"
 #include "nation.hpp"
+#include "ocean.hpp"
 #include "sea_trade.hpp"
 #include "strategy.hpp"
 #include "vessels.hpp"
@@ -557,6 +561,7 @@ void PortImprovements(frontier::Save s, int other, int receiver, bool stress) {
               s.stocks[home][6] == before[6] - plan.iron,
           "Upgrade changed ship or charged twice");
   }
+  Check(frontier::NameHull(s, home, 0, "Ardent").ok, "Cannot name idle hull");
   Check(!frontier::UpgradePier(s, home, 0).ok &&
             frontier::ExchangeHull(s, home, 0).ok,
         "Dry dock unavailable");
@@ -575,6 +580,7 @@ void PortImprovements(frontier::Save s, int other, int receiver, bool stress) {
   tick();
   reload();
   Check(s.ports.front().ship_id == original && s.ports.front().hull == 61 &&
+            frontier::ShipName(s, s.ports.front()) == "Ardent" &&
             s.ports.front().voyages == 7 &&
             s.ports.front().works.reserve.ship_id == replacement &&
             !s.city_products[home]["boat"],
@@ -585,6 +591,75 @@ void PortImprovements(frontier::Save s, int other, int receiver, bool stress) {
   Check(s.ports.front().hull == 100 && s.stocks[home][0] == wood - 4,
         "Free or stalled refit");
   const auto before_line = s;
+  {
+    auto fishery = s;
+    auto& boat = fishery.ports.front();
+    auto ground = fishery;
+    ground.fishing_pressure.clear();
+    ground.pods = {};
+    ground.turn = 12;
+    ground.turn_steps = 1;
+    const auto whale = frontier::PodPosition(ground, 1, ground.turn);
+    const int fish = frontier::SchoolSize(ground, whale);
+    frontier::AdvanceOcean(ground);
+    // Whales and dolphins can feed in the same cell.
+    int consumed = 0;
+    for (const auto& item : ground.fishing_pressure) {
+      consumed += item.second;
+    }
+    Check(frontier::SchoolSize(ground, whale) <= fish - 3 &&
+              consumed == 2 * frontier::kOceanPods,
+          "Pod feeding drift");
+    auto hungry = ground;
+    for (int i = 2; i <= 4; ++i) {
+      hungry.turn = i * 12;
+      const auto at = frontier::PodPosition(hungry, 1, hungry.turn);
+      frontier::HaulNets(hungry, at, 40);
+      frontier::AdvanceOcean(hungry);
+    }
+    Check(hungry.pods[1].animals == 2,
+          "Depleted grounds did not affect whale survival");
+    for (int pod = 0; pod < frontier::kOceanPods; ++pod) {
+      for (int turn = 0; turn < 960; turn += 6) {
+        const auto point = frontier::PodPosition(ground, pod, turn);
+        Check(
+            frontier::TerrainAt(point, ground.seed) == frontier::Terrain::kDeep,
+            "Migration crossed land");
+      }
+    }
+    ground.turn = 3;
+    ground.turn_steps = 1;
+    const int shoal = frontier::SchoolSize(ground, boat.dock);
+    Check(frontier::HaulNets(ground, boat.dock, 40) == shoal &&
+              frontier::HaulNets(ground, boat.dock, 40) == 0,
+          "School harvested twice");
+    frontier::AdvanceOcean(ground);
+    Check(frontier::SchoolSize(ground, boat.dock) == 1,
+          "Fishing ground did not recover");
+    boat.merchant = false;
+    fishery.stocks[home][4] = 500;
+    const auto trip =
+        frontier::SendMission(fishery, home, 0, 1, frontier::Mission::kFish);
+    Check(trip.ok, trip.message.c_str());
+    const auto provisions = fishery.stocks[home][4];
+    bool caught = false;
+    for (int i = 0; i < 350 && boat.phase != "berth"; ++i) {
+      fishery.turn_steps = 1;
+      frontier::AdvancePorts(fishery);
+      ++fishery.turn;
+      fishery.turn_steps = 0;
+      frontier::ValidatePorts(fishery);
+      if (boat.log.catch_count) {
+        caught = true;
+        Check(fishery.stocks[home][4] == provisions,
+              "Catch credited before unloading");
+      }
+    }
+    Check(caught, "Nets stayed empty");
+    Check(boat.phase == "berth" && boat.model, "Fishing boat did not return");
+    Check(fishery.stocks[home][4] > provisions && !fishery.reports.empty(),
+          "Missing fish or journal");
+  }
   s.technologies.insert("navigation_school");
   s.technologies.insert("shipbuilding");
   s.technologies.insert("cartography");
@@ -971,6 +1046,133 @@ void ParallelShipping(frontier::Save s, int other, int second, bool stress) {
 }
 void Shipping(bool stress = false, uint64_t seed = 503) {
   auto s = Start(seed, true);
+  if (seed == 503) {
+    auto abroad = s;
+    auto& shore = abroad.coasts[1];
+    shore.iron = 20;
+    auto closed = abroad;
+    closed.coasts[1].Person(frontier::CoastRole::kShipwright).level = 0;
+    closed.coasts[1].Person(frontier::CoastRole::kArtisan).level = 0;
+    closed.coasts[1].Person(frontier::CoastRole::kFisher).level = 0;
+    closed.coasts[1].Person(frontier::CoastRole::kForester).level = 0;
+    closed.turn_steps = 1;
+    for (int t = 0; t < 48; ++t) {
+      frontier::AdvanceOcean(closed);
+      ++closed.turn;
+    }
+    Check(!closed.coasts[1].fleet.hull &&
+              !closed.coasts[1].Person(frontier::CoastRole::kPilot).level &&
+              closed.coasts[1].iron == 20 &&
+              closed.coasts[1].fleet.provisions == 90 &&
+              closed.coasts[1].fleet.timber == 40,
+          "Absent northern specialists taught or crafted");
+    for (int i = 0; i < 10; ++i) {
+      abroad.turn_steps = 1;
+      frontier::AdvanceOcean(abroad);
+      ++abroad.turn;
+    }
+    Check(shore.fleet.timber == 22 && shore.fleet.reeds == 10 &&
+              shore.fleet.hull == 100 &&
+              shore.Person(frontier::CoastRole::kPilot).lessons == 6,
+          "Unfunded or unstaffed foreign ship");
+    for (int i = 0; i < 300 && !shore.fleet.deliveries; ++i) {
+      frontier::AdvanceOcean(abroad);
+      ++abroad.turn;
+      frontier::ValidateOcean(abroad);
+    }
+    Check(shore.fleet.deliveries == 1 && shore.fleet.returning &&
+              shore.fleet.exchanged &&
+              frontier::MoneySupply(abroad) == abroad.money_supply,
+          "Independent fleet failed barter");
+    {
+      auto pair = abroad;
+      auto& town = pair.coasts[1];
+      auto& yard = town.fleet;
+      const int timber = yard.timber;
+      const int reeds = yard.reeds;
+      const auto shifts = town.Person(frontier::CoastRole::kShipwright).shifts;
+      for (int i = 0; i < 9; ++i) {
+        frontier::AdvanceOcean(pair);
+        ++pair.turn;
+      }
+      Check(yard.second.hull == 100 &&
+                town.Person(frontier::CoastRole::kSecondPilot).lessons == 6 &&
+                town.Person(frontier::CoastRole::kShipwright).shifts ==
+                    shifts + 9 &&
+                yard.timber <= timber - 17 && yard.reeds <= reeds - 7,
+            "Second hull bypassed shared yard or pilot training");
+      yard.provisions = 90;
+      town.market[0] = 6;
+      for (auto& neighbor : pair.coasts) {
+        neighbor.market[0] = 6;
+      }
+      for (int i = 0; i < 31 && yard.second.destination < 0; ++i) {
+        frontier::AdvanceOcean(pair);
+        ++pair.turn;
+      }
+      Check(yard.second.destination >= 0 && yard.destination >= 0 &&
+                yard.second.cargo == 2 && yard.second.rations == 40,
+            "Second crew did not sail independently");
+      yard.second.hull = 1;
+      yard.second.rations = 0;
+      frontier::AdvanceOcean(pair);
+      ++pair.turn;
+      frontier::ValidateOcean(pair);
+      Check(yard.second.lost && !yard.lost &&
+                town.Person(frontier::CoastRole::kPilot).posting ==
+                    frontier::Posting::kShip &&
+                town.Person(frontier::CoastRole::kSecondPilot).posting ==
+                    frontier::Posting::kLost,
+            "One wreck affected both crews");
+    }
+    const auto origin = shore.fleet.position;
+    abroad.turn_steps = 150;
+    frontier::AdvanceSailing(abroad);
+    const auto midpoint = shore.fleet.position;
+    frontier::AdvanceSailing(abroad);
+    Check(frontier::Length(midpoint - origin) > 0 &&
+              frontier::Length(midpoint - origin) < 140 &&
+              frontier::Length(midpoint - shore.fleet.position) == 0,
+          "Foreign ship overspent its turn");
+    abroad.turn_steps = 1;
+    for (int i = 0; i < 600 && shore.fleet.factor_post < 0; ++i) {
+      frontier::AdvanceOcean(abroad);
+      ++abroad.turn;
+      frontier::ValidateOcean(abroad);
+    }
+    Check(shore.fleet.factor_post >= 0 && shore.fleet.factor_food > 0 &&
+              shore.Person(frontier::CoastRole::kFactor).posting ==
+                  frontier::Posting::kPost &&
+              shore.Person(frontier::CoastRole::kPilot).posting ==
+                  frontier::Posting::kShip,
+          "Foreign factor never landed");
+    {
+      auto independent = abroad;
+      const auto& fleet = independent.coasts[1].fleet;
+      bool pact = false;
+      for (int i = 0; i < 2400; ++i) {
+        frontier::AdvanceOcean(independent);
+        ++independent.turn;
+        frontier::ValidateOcean(independent);
+        for (int partner : {0, 2}) {
+          pact |= fleet.pilotage[partner] > independent.turn;
+        }
+      }
+      Check(pact && fleet.post_level == 3 &&
+                frontier::MoneySupply(independent) == independent.money_supply,
+            "Northern partners failed to establish pilotage or grow a port");
+    }
+    shore.fleet.hull = 1;
+    shore.fleet.rations = 0;
+    frontier::AdvanceOcean(abroad);
+    ++abroad.turn;
+    frontier::ValidateOcean(abroad);
+    Check(shore.fleet.lost &&
+              shore.Person(frontier::CoastRole::kPilot).lost_turn ==
+                  abroad.turn &&
+              !shore.Person(frontier::CoastRole::kFactor).lost_turn,
+          "Wreck killed the factor ashore");
+  }
   s.skills = {"gathering", "fishing", "sailing", "crafting", "tools"};
   auto& c = *frontier::GetCitizen(s, s.controlled_npc);
   const int home = c.city;
@@ -1245,6 +1447,102 @@ void Shipping(bool stress = false, uint64_t seed = 503) {
       mate.workplace = yard.id;
       mate.practice["sailor"] = 0;
     }
+    if (model.number == 9 && seed == 503) {
+      auto market = fleet;
+      market.stocks[home][6] = 4;
+      market.stocks[home][4] = 500;
+      market.skills.insert("trading");
+      auto& coast = market.coasts[1];
+      Check(
+          !frontier::SendMission(market, home, 0, 1, frontier::Mission::kTrade)
+                  .ok &&
+              market.stocks[home][6] == 4,
+          "Unknown partner took goods");
+      coast.surveyed = coast.contact = true;
+      coast.trust = 1;
+      {
+        auto books = market;
+        auto& guild = books.coasts[1];
+        guild.trust = 2;
+        guild.iron = 1;
+        books.turn = 23;
+        books.turn_steps = 1;
+        const auto reeds = guild.fleet.reeds;
+        frontier::AdvanceOcean(books);
+        ++books.turn;
+        books.turn_steps = 0;
+        Check(guild.manuscripts == 1 && guild.fleet.reeds == reeds - 1,
+              "Chart workshop did not consume reeds");
+        auto order = frontier::SendMission(books, home, 0, 1,
+                                           frontier::Mission::kManual);
+        Check(order.ok, order.message.c_str());
+        auto& boat = books.ports.front();
+        bool loaded = false;
+        for (int i = 0; i < 600 && boat.phase != "berth"; ++i) {
+          books.turn_steps = 1;
+          frontier::AdvancePorts(books);
+          ++books.turn;
+          books.turn_steps = 0;
+          frontier::ValidatePorts(books);
+          if (boat.phase == "return") {
+            Check(!guild.manual && boat.log.quantity == 1 && !boat.log.iron,
+                  "Manual learned before delivery");
+            loaded = true;
+          }
+        }
+        Check(loaded && guild.manual && !books.stocks[home][6],
+              "Manual did not reach home");
+      }
+      auto sale = frontier::SendMission(market, home, 0, 1,
+                                        frontier::Mission::kTrade, 1);
+      Check(sale.ok, sale.message.c_str());
+      auto& merchant = market.ports.front();
+      for (int i = 0; i < 350 && merchant.phase != "berth"; ++i) {
+        Check(!frontier::SellImport(market, home, 4).ok,
+              "Sold a lot still at sea");
+        market.turn_steps = 1;
+        frontier::AdvancePorts(market);
+        ++market.turn;
+        market.turn_steps = 0;
+        frontier::ValidatePorts(market);
+        if (merchant.phase == "embarking") {
+          Check(coast.iron == 4 && coast.market[1] == 2,
+                "No exchange on landing");
+        }
+      }
+      Check(coast.Person(frontier::CoastRole::kPilot).lessons == 6,
+            "Foreign pilot did not train");
+      if (!merchant.model) {
+        Check(market.imports.empty() && !market.wrecks.empty() &&
+                  frontier::MoneySupply(market) == market.money_supply,
+              "Lost cargo credited");
+        market = fleet;
+        market.turn += 12;
+        market.skills.insert("trading");
+        market.stocks[home][6] = 4;
+        market.stocks[home][4] = 500;
+        market.coasts[1].surveyed = market.coasts[1].contact = true;
+        market.coasts[1].trust = 1;
+        Check(frontier::SendMission(market, home, 0, 1,
+                                    frontier::Mission::kTrade, 1)
+                  .ok,
+              "Second crossing refused");
+        for (int i = 0; i < 350 && market.ports.front().phase != "berth"; ++i) {
+          market.turn_steps = 1;
+          frontier::AdvancePorts(market);
+          ++market.turn;
+          market.turn_steps = 0;
+        }
+      }
+      Check(market.imports[home].stock[4] == 2, "Imports not delivered");
+      const auto price = frontier::ImportPrice(market, home, 4);
+      const int balance = market.coins;
+      Check(frontier::SellImport(market, home, 4).ok &&
+                market.coins == balance + price &&
+                frontier::MoneySupply(market) == market.money_supply &&
+                frontier::ImportPrice(market, home, 4) < price,
+            "Overseas sale ledger or demand drift");
+    }
     const auto order = frontier::DispatchShip(fleet, home, other, 1, 1);
     if (port.IsSurvey()) {
       Check(!order.ok && !frontier::FitMerchant(fleet, home, 0).ok,
@@ -1263,10 +1561,108 @@ void Shipping(bool stress = false, uint64_t seed = 503) {
         std::filesystem::remove(path);
         return loaded;
       };
+      if (model.number == 10 && seed == 503) {
+        auto rescue = fleet;
+        auto& target = rescue.ports.at(1);
+        auto& pilot = *frontier::GetCitizen(rescue, shipwright.npc);
+        pilot.job = "idle";
+        pilot.practice["navigator"] = pilot.practice["captain"] = 1;
+        target.model = 10;
+        target.ship_id = rescue.next_entity++;
+        target.hull = 100;
+        rescue.stocks[other][4] = 500;
+        auto launch = frontier::DispatchShip(rescue, other, -3, 0, 0);
+        Check(launch.ok, launch.message.c_str());
+        auto step = [&] {
+          rescue.turn_steps = 1;
+          frontier::AdvancePorts(rescue);
+          ++rescue.turn;
+          rescue.turn_steps = 0;
+          frontier::ValidatePorts(rescue);
+        };
+        for (int i = 0; i < 120 && target.phase != "unloading"; ++i) {
+          step();
+        }
+        Check(target.phase == "unloading", "Missing rescue rendezvous");
+        target.phase = "distress";
+        target.log.distress = 240;
+        target.leg = int(target.course.size()) - 2;
+        target.hull = 10;
+        auto lifeboat = rescue;
+        const int stranded = target.captain;
+        lifeboat.ports[1].log.distress = 1;
+        auto tick_raft = [](frontier::Save& state) {
+          state.turn_steps = 1;
+          frontier::AdvancePorts(state);
+          ++state.turn;
+          state.turn_steps = 0;
+          frontier::ValidatePorts(state);
+        };
+        tick_raft(lifeboat);
+        Check(lifeboat.wrecks.back().log.raft_turns == 180 &&
+                  frontier::SeaDuty(lifeboat, stranded) &&
+                  !lifeboat.ports[1].model,
+              "Timed-out expedition lost raft or retained its hull");
+        auto expired = round_trip(lifeboat);
+        expired.wrecks.back().log.raft_turns = 1;
+        frontier::AdvancePorts(expired);
+        Check(expired.wrecks.back().log.raft_turns == 1,
+              "Planning consumed raft supplies");
+        tick_raft(expired);
+        Check(frontier::GetCitizen(expired, stranded)->state == "dead" &&
+                  !frontier::RescueTarget(expired),
+              "Expired survivor remained available");
+        const auto recover = frontier::SendMission(lifeboat, home, 0, 1,
+                                                   frontier::Mission::kRescue);
+        Check(recover.ok, recover.message.c_str());
+        Check(!frontier::RescueTarget(lifeboat), "Duplicate rescue target");
+        for (int i = 0; i < 180 && lifeboat.wrecks.back().log.raft_turns; ++i) {
+          tick_raft(lifeboat);
+        }
+        auto returning = round_trip(lifeboat);
+        const auto& boat = returning.ports.front();
+        Check(boat.log.survivor == stranded && frontier::ShipLoad(boat) == 1 &&
+                  frontier::SeaDuty(returning, stranded) &&
+                  !frontier::RescueTarget(returning),
+              "Survivor not aboard after reload");
+        for (int i = 0; i < 250 && boat.phase != "berth"; ++i) {
+          tick_raft(returning);
+        }
+        const auto* landed = frontier::GetCitizen(returning, stranded);
+        Check(boat.model && boat.phase == "berth" &&
+                  landed->state == "active" &&
+                  !frontier::SeaDuty(returning, stranded) &&
+                  landed->city == other &&
+                  frontier::Length(landed->position -
+                                   frontier::FreightDepot(home)) < 1 &&
+                  returning.wrecks.size() == 1 &&
+                  frontier::MoneySupply(returning) == returning.money_supply,
+              "Rescue changed identity, revived hull or skipped return trip");
+        const auto aid = frontier::SendMission(rescue, home, 0, 1,
+                                               frontier::Mission::kRescue);
+        Check(aid.ok, aid.message.c_str());
+        const auto saved = round_trip(rescue);
+        Check(saved.ports.front().log.rescue == target.ship_id &&
+                  saved.ports[1].log.distress == 240,
+              "Distress lost on reload");
+        for (int i = 0; i < 240 && target.phase == "distress"; ++i) {
+          step();
+        }
+        Check(target.phase == "return" && target.hull >= 30 &&
+                  rescue.ports.front().spares == 0 &&
+                  frontier::Length(target.position -
+                                   rescue.ports.front().position) < 2,
+              "Rescue failed to meet distressed ship");
+      }
       if (model.number == 11) {
         for (int region = 0; region < 3; ++region) {
           auto far = fleet;
           auto& vessel = far.ports.front();
+          if (seed == 503 && region == 1) {
+            frontier::GetCitizen(far, far.controlled_npc)->navigation_mentor =
+                shipwright.npc;
+            frontier::GetCitizen(far, shipwright.npc)->discoveries = 1;
+          }
           auto sail = frontier::DispatchShip(far, home, -7 - region, 0, 0);
           Check(sail.ok, sail.message.c_str());
           const int wood = far.stocks[home][0];
@@ -1296,6 +1692,426 @@ void Shipping(bool stress = false, uint64_t seed = 503) {
                     far.stocks[home][0] <= fleet.stocks[home][0] - 2 &&
                     frontier::MoneySupply(far) == far.money_supply,
                 "Northern camp supply or ledger drift");
+          if (seed == 503 && region == 1) {
+            const auto legacy = round_trip(far);
+            Check(
+                frontier::GetCitizen(legacy, legacy.controlled_npc)
+                            ->explorer_parent == shipwright.npc &&
+                    frontier::Biography(legacy, legacy.controlled_npc)
+                            .find("Generation 2") != std::string::npos &&
+                    frontier::Biography(legacy, shipwright.npc).find("Heir:") !=
+                        std::string::npos,
+                "Explorer house lost after a successful return");
+            Check(far.reports.size() == 1 &&
+                      !far.reports.back().track.empty() &&
+                      !far.reports.back().chart.empty() &&
+                      far.reports.back().result.find("2 findings") !=
+                          std::string::npos &&
+                      far.reports.back().result.ends_with(
+                          std::to_string(vessel.hull) + "% hull"),
+                  "Return chart or findings missing");
+            auto field = far;
+            field.ports.front().hull = 100;
+            field.inventory.pickaxe = false;
+            Check(!frontier::SendMission(field, home, 0, region,
+                                         frontier::Mission::kProspect)
+                       .ok,
+                  "Prospected without a pickaxe");
+            field.inventory.pickaxe = true;
+            const auto prospect = frontier::SendMission(
+                field, home, 0, region, frontier::Mission::kProspect);
+            Check(prospect.ok, prospect.message.c_str());
+            for (int i = 0; i < 300 && !field.coasts[region].surveyed; ++i) {
+              field.turn_steps = 1;
+              frontier::AdvancePorts(field);
+              ++field.turn;
+              field.turn_steps = 0;
+              frontier::ValidatePorts(field);
+            }
+            Check(field.coasts[region].surveyed &&
+                      field.ports.front().phase == "back to camp",
+                  "Prospecting party never reached the highlands");
+            {
+              auto alpine = far;
+              alpine.coasts[region].summit = field.coasts[region].summit;
+              alpine.coasts[region].surveyed = true;
+              auto& peak = alpine.coasts[region];
+              Check(peak.summit.y &&
+                        frontier::Length(peak.summit -
+                                         alpine.survey_camps[region]) > 1300,
+                    "Missing surveyed peak");
+              auto& boat = alpine.ports.front();
+              boat.hull = 100;
+              alpine.skills.insert("geology");
+              alpine.stocks[home].fill(400);
+              auto guide =
+                  std::find_if(alpine.citizens.begin(), alpine.citizens.end(),
+                               [&](const auto& c) {
+                                 return c.npc != alpine.controlled_npc &&
+                                        c.npc != shipwright.npc &&
+                                        c.state == "active" && c.job != "guard";
+                               });
+              Check(guide != alpine.citizens.end(), "Need a guide");
+              guide->city = home;
+              guide->position = yard.position;
+              guide->workplace = yard.id;
+              guide->cargo.pickaxe = true;
+              const int leader = guide->npc;
+              auto climb = [&]() {
+                return frontier::SendMission(alpine, home, 0, region,
+                                             frontier::Mission::kAscent);
+              };
+              Check(!climb().ok && alpine.stocks[home][3] == 400,
+                    "Unqualified climbing party");
+              guide->practice["climber"] = 8;
+              guide->cargo.pickaxe = false;
+              Check(!climb().ok, "Climbed without a personal pickaxe");
+              guide->cargo.pickaxe = true;
+              alpine.stocks[home][10] = 1;
+              const auto supplies = alpine.stocks[home];
+              Check(
+                  !climb().ok && alpine.stocks[home] == supplies &&
+                      boat.phase == "berth" &&
+                      !frontier::SeaDuty(alpine, leader),
+                  "Incomplete climbing kit consumed supplies or reserved crew");
+              alpine.stocks[home][10] = 400;
+              auto ascent = climb();
+              Check(ascent.ok, ascent.message.c_str());
+              Check(boat.specialist == leader &&
+                        alpine.stocks[home][3] == 396 &&
+                        alpine.stocks[home][10] == 398 &&
+                        frontier::ShipLoad(boat) == 18,
+                    "Missing climbing supplies");
+              bool saved = false;
+              for (int i = 0; i < 500 && boat.phase != "berth"; ++i) {
+                alpine.turn_steps = 1;
+                frontier::AdvancePorts(alpine);
+                ++alpine.turn;
+                alpine.turn_steps = 0;
+                frontier::ValidatePorts(alpine);
+                if (!saved && boat.log.acclimatization) {
+                  auto copy = round_trip(alpine);
+                  auto resting = copy;
+                  resting.turn_steps = 1;
+                  frontier::AdvancePorts(resting);
+                  Check(
+                      resting.ports.front().log.acclimatization + 1 ==
+                              boat.log.acclimatization &&
+                          frontier::Length(
+                              frontier::GetCitizen(resting, leader)->position -
+                              guide->position) < 1,
+                      "Acclimatization skipped or moved the party on reload");
+                  Check(copy.ports.front().log.field_food ==
+                                boat.log.field_food &&
+                            frontier::Length(
+                                frontier::GetCitizen(copy, leader)->position -
+                                guide->position) < 1,
+                        "Climbing party lost on reload");
+                  const auto camp = copy.survey_camps[region];
+                  const float distance =
+                      frontier::Length(guide->position - camp);
+                  Check(frontier::Descend(copy, home, 0).ok &&
+                            frontier::Length(
+                                frontier::GetCitizen(copy, leader)->position -
+                                camp) == distance,
+                        "Descent moved without a turn");
+                  copy.turn_steps = 1;
+                  frontier::AdvancePorts(copy);
+                  Check(frontier::Length(
+                            frontier::GetCitizen(copy, leader)->position -
+                            camp) < distance &&
+                            !copy.coasts[region].ascents,
+                        "Retreat credited a summit");
+                  saved = true;
+                }
+                if (boat.log.summit_reached &&
+                    peak.summit_turn == alpine.turn) {
+                  Check(frontier::Length(guide->position - peak.summit) < 1,
+                        "Remote summit credit");
+                }
+              }
+              Check(saved && boat.phase == "berth" &&
+                        peak.first_climber == leader && peak.ascents == 1 &&
+                        guide->cargo.pickaxe &&
+                        !frontier::SeaDuty(alpine, leader) &&
+                        frontier::Biography(alpine, leader)
+                                .find("First ascent") != std::string::npos,
+                    "Ascent or descent failed");
+              const auto primary = frontier::MountainAt(alpine, peak.summit);
+              Check(round_trip(alpine)
+                            .alpine.bases.at(primary.seed)
+                            .founders.front() == leader,
+                    "Missing pioneer base at coastal camp");
+              auto expedition = alpine;
+              expedition.ports.front().hull = 100;
+              auto base = expedition.survey_camps[region];
+              frontier::Mountain alternate{};
+              std::string rejection = "No rocky terrain";
+              for (int i = 1; i <= 27 && !alternate.height; ++i) {
+                for (int j = -27; j <= 27; ++j) {
+                  const auto point = base + frontier::Vec{96.f * j, -96.f * i};
+                  if (frontier::Length(point - base) > 2640) {
+                    continue;
+                  }
+                  if (!frontier::RockyPeak(point, expedition.seed)) {
+                    continue;
+                  }
+                  expedition.explored.insert(frontier::MapCell(point));
+                  auto target = frontier::MountainAt(expedition, point);
+                  const auto result =
+                      frontier::SailToRidge(expedition, home, target);
+                  rejection = result.message;
+                  if (result.ok) {
+                    alternate = target;
+                    break;
+                  }
+                }
+              }
+              Check(alternate.height, rejection.c_str());
+              expedition = round_trip(expedition);
+              for (int i = 0;
+                   i < 500 && expedition.ports.front().phase != "berth"; ++i) {
+                expedition.turn_steps = 1;
+                frontier::AdvancePorts(expedition);
+                ++expedition.turn;
+                expedition.turn_steps = 0;
+                frontier::ValidatePorts(expedition);
+              }
+              Check(expedition.ports.front().phase == "berth" &&
+                        expedition.coasts[region].ascents == 1 &&
+                        expedition.alpine.records.contains(alternate.seed) &&
+                        expedition.alpine.bases.at(alternate.seed).coastal &&
+                        round_trip(expedition)
+                                .alpine.records.at(alternate.seed)
+                                .first == leader,
+                    "Alternate peak changed the original summit record");
+            }
+            auto accord = far;
+            accord.skills.insert("trading");
+            accord.ports.front().hull = 100;
+            auto& partner = accord.coasts[region];
+            partner.contact = partner.surveyed = true;
+            partner.trust = 2;
+            const auto before_treaty = accord.stocks;
+            Check(!frontier::SendMission(accord, home, 0, region,
+                                         frontier::Mission::kAccord, 480)
+                          .ok &&
+                      before_treaty == accord.stocks,
+                  "Ruler granted excessive term");
+            auto dispatch = frontier::SendMission(
+                accord, home, 0, region, frontier::Mission::kAccord, 240);
+            Check(dispatch.ok, dispatch.message.c_str());
+            Check(!partner.treaty_until, "Treaty started before landfall");
+            for (int i = 0; i < 300 && !partner.treaty_until; ++i) {
+              accord.turn_steps = 1;
+              frontier::AdvancePorts(accord);
+              ++accord.turn;
+              accord.turn_steps = 0;
+            }
+            Check(partner.treaty_until == accord.turn + 240 &&
+                      round_trip(accord).coasts[region].treaty_until ==
+                          partner.treaty_until,
+                  "Chart treaty dates lost");
+            auto colony = far;
+            auto& ship = colony.ports.front();
+            ship.model = 9;
+            ship.hull = 100;
+            auto& shore = colony.coasts[region];
+            shore.contact = shore.surveyed = true;
+            shore.trust = 1;
+            auto& passenger = *std::find_if(
+                colony.citizens.begin(), colony.citizens.end(),
+                [&](const auto& person) {
+                  return person.state == "active" && person.job != "guard" &&
+                         person.npc != shipwright.npc &&
+                         person.npc != colony.controlled_npc;
+                });
+            passenger.city = home;
+            passenger.workplace = yard.id;
+            passenger.position = yard.position;
+            passenger.practice["docker"] = 1;
+            passenger.cargo.axe = true;
+            const int id = passenger.npc;
+            colony.stocks[home].fill(200);
+            const int population = frontier::CityPopulation(colony, home);
+            Check(!frontier::SendMission(colony, home, 0, region,
+                                         frontier::Mission::kColony, -1)
+                          .ok &&
+                      colony.stocks[home][0] == 200,
+                  "Reassigned anonymous passenger");
+            auto sent = frontier::SendMission(colony, home, 0, region,
+                                              frontier::Mission::kColony, id);
+            Check(sent.ok, sent.message.c_str());
+            Check(frontier::ShipLoad(ship) == 20 &&
+                      colony.stocks[home][10] == 199,
+                  "Missing settlement kit");
+            for (int t = 0; t < 270 && !shore.stage; ++t) {
+              colony.turn_steps = 1;
+              frontier::AdvancePorts(colony);
+              ++colony.turn;
+              colony.turn_steps = 0;
+              frontier::ValidatePorts(colony);
+            }
+            Check(shore.stage == 1 && shore.settlers.front() == id &&
+                      frontier::CityPopulation(colony, home) == population - 1,
+                  "Colony did not receive settler");
+            auto restored = round_trip(colony);
+            Check(frontier::SettledAbroad(restored, id) &&
+                      frontier::SeaDuty(restored, id) &&
+                      frontier::MoneySupply(restored) == restored.money_supply,
+                  "Settler lost on reload");
+            auto& outpost = restored.coasts[region];
+            auto evacuation = restored;
+            auto& transport = evacuation.ports.front();
+            evacuation.coasts[region].food = 200;
+            auto sail = [&]() {
+              evacuation.turn_steps = 1;
+              frontier::AdvancePorts(evacuation);
+              ++evacuation.turn;
+              evacuation.turn_steps = 0;
+              frontier::ValidatePorts(evacuation);
+            };
+            for (int t = 0; t < 300 && transport.phase != "berth"; ++t) {
+              sail();
+            }
+            transport.hull = 100;
+            {
+              auto group = evacuation;
+              auto& town = group.coasts[region];
+              auto other = std::find_if(
+                  group.citizens.begin(), group.citizens.end(),
+                  [&](const auto& c) {
+                    return c.state == "active" &&
+                           c.npc != group.controlled_npc && c.npc != id &&
+                           c.npc != shipwright.npc &&
+                           !frontier::SeaDuty(group, c.npc) &&
+                           !frontier::Proficiency(c, "captain") &&
+                           !frontier::Proficiency(c, "sailor");
+                  });
+              Check(other != group.citizens.end(), "Need a second settler");
+              const int mate = other->npc;
+              other->city = home;
+              other->workplace = 0;
+              other->position = group.survey_camps[region];
+              town.settlers.push_back(mate);
+              town.stage = 2;
+              auto& boat = group.ports.front();
+              Check(frontier::SendMission(group, home, 0, region,
+                                          frontier::Mission::kEvacuate, -2)
+                            .ok &&
+                        !frontier::ShipLoad(boat) && town.settlers.size() == 2,
+                    "Group picked up remotely");
+              for (int i = 0; i < 320 && boat.phase != "return"; ++i) {
+                group.turn_steps = 1;
+                frontier::AdvancePorts(group);
+                ++group.turn;
+                group.turn_steps = 0;
+                frontier::ValidatePorts(group);
+              }
+              Check(boat.ReturningGroup() && boat.log.Carries(mate) &&
+                        frontier::ShipLoad(boat) == 2 &&
+                        town.settlers.empty() &&
+                        frontier::SeaDuty(round_trip(group), mate),
+                    "Group lost during boarding");
+              for (int i = 0; i < 320 && boat.phase != "berth"; ++i) {
+                group.turn_steps = 1;
+                frontier::AdvancePorts(group);
+                ++group.turn;
+                group.turn_steps = 0;
+              }
+              Check(boat.phase == "berth" && !frontier::SeaDuty(group, mate) &&
+                        frontier::Length(
+                            frontier::GetCitizen(group, mate)->position -
+                            frontier::FreightDepot(home)) < 1,
+                    "Second passenger did not disembark");
+            }
+            {
+              auto line = evacuation;
+              line.stocks[home][4] = 500;
+              line.cabinets[home].protected_good = 4;
+              Check(!frontier::SetSupplyLine(line, home, 0, region, 3).ok &&
+                        line.stocks[home][4] == 500,
+                    "Supply line bypassed food protection");
+              line.cabinets[home].protected_good = -1;
+              const auto order =
+                  frontier::SetSupplyLine(line, home, 0, region, 3);
+              Check(order.ok, order.message.c_str());
+              auto repeat = round_trip(line);
+              auto& vessel = repeat.ports.front();
+              Check(vessel.log.supply_trips == 3 && vessel.log.settler < 0 &&
+                        repeat.stocks[home][4] == 490 - vessel.rations &&
+                        repeat.coasts[region].food ==
+                            evacuation.coasts[region].food,
+                    "Supply line prepaid or teleported fish");
+              for (int i = 0; i < 650 && vessel.log.supply_trips == 3; ++i) {
+                repeat.turn_steps = 1;
+                frontier::AdvancePorts(repeat);
+                ++repeat.turn;
+                repeat.turn_steps = 0;
+                frontier::ValidatePorts(repeat);
+              }
+              Check(vessel.log.supply_trips == 2 && vessel.phase == "loading" &&
+                        vessel.log.kit,
+                    "Supply line did not reload at home");
+              const auto stock = repeat.stocks;
+              Check(frontier::SetSupplyLine(repeat, home, 0, region, 0).ok &&
+                        vessel.log.supply_trips == 1 && stock == repeat.stocks,
+                    "Supply cancellation refunded cargo at sea");
+            }
+            auto rescue = frontier::SendMission(
+                evacuation, home, 0, region, frontier::Mission::kEvacuate, id);
+            Check(rescue.ok, rescue.message.c_str());
+            Check(!frontier::ShipLoad(transport) &&
+                      evacuation.coasts[region].settlers.size() == 1,
+                  "Remote evacuation");
+            auto late = evacuation;
+            auto& deserted = late.coasts[region];
+            deserted.food = 0;
+            deserted.morale = 3;
+            late.turn_steps = 1;
+            for (int t = 0; t < 300 && late.ports.front().phase != "return";
+                 ++t) {
+              frontier::AdvancePorts(late);
+              ++late.turn;
+            }
+            frontier::ValidatePorts(late);
+            Check(late.ports.front().phase == "return" &&
+                      late.ports.front().log.settler == -1 &&
+                      frontier::GetCitizen(late, id)->state == "dead",
+                  "Late evacuation resurrected a settler");
+            for (int t = 0; t < 300 && transport.phase != "return"; ++t) {
+              sail();
+            }
+            Check(transport.log.settler == id &&
+                      frontier::ShipLoad(transport) == 1 &&
+                      !evacuation.coasts[region].stage &&
+                      frontier::CityPopulation(evacuation, home) ==
+                          population - 1 &&
+                      frontier::SeaDuty(round_trip(evacuation), id),
+                  "Evacuee lost in transit");
+            for (int t = 0; t < 300 && transport.phase != "berth"; ++t) {
+              sail();
+            }
+            const auto* landed = frontier::GetCitizen(evacuation, id);
+            Check(landed->cargo.axe && !frontier::SeaDuty(evacuation, id) &&
+                      frontier::Length(landed->position -
+                                       frontier::FreightDepot(home)) < 1 &&
+                      frontier::CityPopulation(evacuation, home) == population,
+                  "Evacuee did not return home");
+            outpost.food = 0;
+            outpost.morale = 3;
+            for (int t = 0; t < 200 && outpost.stage; ++t) {
+              restored.turn_steps = 1;
+              frontier::AdvanceOcean(restored);
+              ++restored.turn;
+            }
+            restored.turn_steps = 0;
+            Check(!outpost.stage && outpost.settlers.empty() &&
+                      frontier::GetCitizen(restored, id)->state == "dead" &&
+                      restored.survey_camps[region].y,
+                  "Collapsed outpost resurrected a settler or erased its camp");
+            frontier::ValidateOcean(restored);
+          }
         }
       }
       const auto role = frontier::SurveySpecialty(port.model);
@@ -1316,6 +2132,129 @@ void Shipping(bool stress = false, uint64_t seed = 503) {
         specialist->position = yard.position;
         specialist->workplace = yard.id;
         specialist->practice[role] = 0;
+      }
+      if (model.number == 13 && seed == 503) {
+        for (int size = 0; size < int(frontier::kPlanets.size()); ++size) {
+          auto globe = fleet;
+          globe.planet = size;
+          frontier::GetCitizen(globe, globe.controlled_npc)
+              ->practice["captain"] = 100;
+          frontier::GetCitizen(globe, globe.controlled_npc)
+              ->practice["shipyard"] = 1;
+          globe.stocks[home][0] = 10;
+          // A departure at +60 on the longest route hits a storm front
+          // at 300 degrees. Use a later weather window for this crossing.
+          globe.turn += size == 5 ? 120 : 60;
+          globe.stocks[home][4] = 500;
+          auto custom = globe;
+          const auto edge = globe.Meridian();
+          auto plotted =
+              frontier::LaunchSurvey(custom, home, 0,
+                                     {{edge - 480, frontier::kWorldLane},
+                                      {-edge + 480, frontier::kWorldLane}});
+          Check(plotted.ok, plotted.message.c_str());
+          const auto& chart = custom.ports.front();
+          float span = 0;
+          int seams = 0;
+          for (int i = chart.stations.front() + 1; i <= chart.stations.back();
+               ++i) {
+            const auto a = chart.course[i - 1], b = chart.course[i];
+            if (frontier::MeridianPair(custom, a, b)) {
+              ++seams;
+            } else {
+              span += frontier::Length(a - b);
+            }
+          }
+          Check(seams == 1 && std::abs(span - 960) < 1,
+                "Custom survey took the long way around");
+          frontier::ValidatePorts(custom);
+          auto trip = frontier::SendMission(globe, home, 0, 1,
+                                            frontier::Mission::kCircumnavigate);
+          Check(trip.ok, trip.message.c_str());
+          const auto& route = globe.ports.front();
+          float distance = 0;
+          for (int i = route.stations[0] + 1; i <= route.stations.back(); ++i) {
+            const auto a = route.course[i - 1], b = route.course[i];
+            if (!frontier::MeridianPair(globe, a, b)) {
+              distance += frontier::Length(b - a);
+            }
+          }
+          Check(std::abs(distance - 2 * globe.Meridian()) < 1 &&
+                    round_trip(globe).planet == size,
+                "Wrong equatorial length or planet save");
+          for (auto point : {route.dock, route.course[route.stations[1]],
+                             frontier::Vec{-17000, -35000}}) {
+            Check(frontier::Length(
+                      frontier::AtlasPoint(
+                          globe, frontier::GlobeAngles(globe, point)) -
+                      point) < .1f,
+                  "Globe projection drift");
+          }
+          for (int t = 0;
+               t < 600 && route.phase != "berth" && route.phase != "distress";
+               ++t) {
+            globe.turn_steps = 1;
+            frontier::AdvancePorts(globe);
+            ++globe.turn;
+            globe.turn_steps = 0;
+          }
+          Check(globe.circumnavigator == globe.controlled_npc,
+                "World circuit incomplete");
+        }
+        auto world = fleet;
+        auto& barque = world.ports.front();
+        // The early departure meets a destructive front before the seam.
+        // A later expedition with a master captain can finish the circuit.
+        frontier::GetCitizen(world, world.controlled_npc)->practice["captain"] =
+            100;
+        world.turn += 60;
+        const auto launch = frontier::SendMission(
+            world, home, 0, 1, frontier::Mission::kCircumnavigate);
+        Check(launch.ok, launch.message.c_str());
+        bool wrapped = false;
+        for (int i = 0; i < 600 && barque.phase != "berth"; ++i) {
+          const auto before = barque.position;
+          world.turn_steps = 1;
+          frontier::AdvancePorts(world);
+          ++world.turn;
+          world.turn_steps = 0;
+          frontier::ValidatePorts(world);
+          Check(barque.model, "World circuit lost its barque");
+          auto delta = barque.position - before;
+          if (delta.x < -world.Meridian()) {
+            delta.x += 2 * world.Meridian();
+            Check(!wrapped && world.circumnavigator < 0,
+                  "Duplicate seam or premature award");
+            auto copy = round_trip(world);
+            Check(copy.ports.front().leg == barque.leg &&
+                      copy.ports.front().soundings == 2,
+                  "Meridian lost on reload");
+            Check(frontier::RecallSurvey(copy, home, 0).ok,
+                  "Cannot turn back past the meridian");
+            for (int j = 0; j < 10 && copy.ports.front().position.x < 0; ++j) {
+              copy.turn_steps = 1;
+              frontier::AdvancePorts(copy);
+              ++copy.turn;
+              copy.turn_steps = 0;
+              frontier::ValidatePorts(copy);
+            }
+            Check(copy.ports.front().position.x > 30000 &&
+                      copy.circumnavigator < 0,
+                  "Recall crossed the world or earned a false first");
+            wrapped = true;
+          }
+          Check(frontier::Length(delta) < 901,
+                "World route exceeded one turn of sailing");
+        }
+        Check(wrapped && barque.phase == "berth" &&
+                  world.circumnavigator == world.controlled_npc &&
+                  round_trip(world).circumnavigation_ship ==
+                      frontier::ShipName(world, barque),
+              "World circuit unfinished");
+        const auto& result = world.reports.back().result;
+        Check(result.find("whales") != std::string::npos &&
+                  result.find("dolphins") != std::string::npos,
+              "World log missed migrating pods");
       }
       auto launch_survey = frontier::DispatchShip(fleet, home, -3, 0, 0);
       Check(launch_survey.ok, launch_survey.message.c_str());

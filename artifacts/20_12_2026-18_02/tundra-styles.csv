@@ -1,0 +1,193 @@
+seed,city,people,style,weather,hits,hungry,first_hunger,min_food,min_morale,food_turns,hold_turns,gathered,crafted,expanded,contact,last_goal,final_food,final_morale,first_resident_state
+42,22,6,guide_wood,paired,9,0,0,27,70,0,0,6,4,1,0,Make contact,30,100,active
+42,22,6,guide_berries,paired,9,0,0,27,70,0,0,6,4,1,0,Make contact,30,100,dead
+42,22,6,approve,paired,9,0,0,27,70,0,0,6,4,0,0,Expand the town,30,100,active
+42,22,6,balanced,paired,9,0,0,27,70,0,0,6,4,0,0,Expand the town,30,100,active
+42,22,6,industry,paired,9,0,0,27,70,0,0,6,4,0,0,Expand the town,30,100,active
+42,22,6,rotate,paired,9,0,0,27,70,10,0,6,4,0,0,Expand the town,36,100,active
+42,22,6,mixed,paired,9,0,0,27,70,11,0,6,4,0,0,Expand the town,30,100,active
+42,22,6,skip_fifth,paired,9,0,0,27,70,0,10,6,4,0,0,Expand the town,27,100,active
+42,22,6,skip_third,paired,9,0,0,24,70,0,16,6,4,0,0,Expand the town,30,100,active
+42,22,6,early_skip,paired,9,0,0,27,70,0,3,6,4,0,0,Expand the town,30,100,active
+42,22,6,keep_only,paired,9,38,13,0,0,0,50,0,0,0,0,Five turns of food,0,0,active
+42,22,6,keep_work,paired,9,37,14,0,0,0,50,6,4,0,0,Five turns of food,0,0,active
+42,22,6,keep_farm,paired,9,0,0,2,70,0,50,14,0,0,0,Five turns of food,5,100,active
+42,22,6,two_workers,paired,9,0,0,27,70,0,0,8,4,0,0,Expand the town,30,100,active
+42,22,6,two_recover,paired,9,0,0,27,70,0,0,8,4,0,0,Expand the town,30,100,active
+42,22,6,three_turn_buffer,paired,9,0,0,27,70,0,0,6,4,0,0,Expand the town,30,100,active
+742019,19,4,guide_wood,paired,4,0,0,28,70,0,0,5,4,1,0,Make contact,30,100,active
+742019,19,4,guide_berries,paired,4,0,0,29,70,0,0,7,4,1,0,Make contact,30,100,active
+742019,19,4,approve,paired,4,0,0,29,70,0,0,7,4,0,0,Expand the town,30,100,active
+742019,19,4,balanced,paired,4,0,0,29,70,0,0,7,4,0,0,Expand the town,30,100,active
+742019,19,4,industry,paired,4,0,0,29,70,0,0,7,4,0,0,Expand the town,30,100,active
+742019,19,4,rotate,paired,4,0,0,30,70,10,0,7,4,0,0,Expand the town,34,100,active
+742019,19,4,mixed,paired,4,0,0,29,70,6,0,7,4,0,0,Expand the town,30,100,active
+742019,19,4,skip_fifth,paired,4,0,0,28,70,0,10,7,4,0,0,Expand the town,28,100,active
+742019,19,4,skip_third,paired,4,0,0,28,70,0,16,7,4,0,0,Expand the town,30,100,active
+742019,19,4,early_skip,paired,4,0,0,29,70,0,3,7,4,0,0,Expand the town,30,100,active
+742019,19,4,keep_only,paired,4,32,19,0,0,0,50,0,0,0,0,Five turns of food,0,0,active
+742019,19,4,keep_work,paired,4,30,21,0,0,0,50,7,4,0,0,Five turns of food,0,0,active
+742019,19,4,keep_farm,paired,4,35,16,0,0,0,50,2,0,0,0,Five turns of food,0,0,active
+742019,19,4,two_workers,paired,4,0,0,29,70,0,0,9,4,0,0,Expand the town,30,100,active
+742019,19,4,two_recover,paired,4,0,0,29,70,0,0,9,4,0,0,Expand the town,30,100,active
+742019,19,4,three_turn_buffer,paired,4,0,0,29,70,0,0,7,4,0,0,Expand the town,30,100,active
+814013,26,5,guide_wood,paired,5,0,0,27,70,0,0,6,4,1,0,Make contact,30,100,active
+814013,26,5,guide_berries,paired,5,0,0,27,70,0,0,7,4,1,0,Make contact,30,100,active
+814013,26,5,approve,paired,5,0,0,27,70,0,0,7,4,0,0,Expand the town,30,100,active
+814013,26,5,balanced,paired,5,0,0,27,70,0,0,7,4,0,0,Expand the town,30,100,active
+814013,26,5,industry,paired,5,0,0,27,70,0,0,7,4,0,0,Expand the town,30,100,active
+814013,26,5,rotate,paired,5,0,0,27,70,10,0,7,4,0,0,Expand the town,36,100,active
+814013,26,5,mixed,paired,5,0,0,27,70,10,0,7,4,0,0,Expand the town,30,100,active
+814013,26,5,skip_fifth,paired,5,0,0,24,70,0,10,7,4,0,0,Expand the town,27,100,active
+814013,26,5,skip_third,paired,5,0,0,24,70,0,16,7,4,0,0,Expand the town,30,100,active
+814013,26,5,early_skip,paired,5,0,0,27,70,0,3,7,4,0,0,Expand the town,30,100,active
+814013,26,5,keep_only,paired,5,38,13,0,0,0,50,0,0,0,0,Five turns of food,0,0,active
+814013,26,5,keep_work,paired,5,37,14,0,0,0,50,7,4,0,0,Five turns of food,0,0,active
+814013,26,5,keep_farm,paired,5,0,0,7,70,0,50,14,0,0,0,Five turns of food,7,100,active
+814013,26,5,two_workers,paired,5,0,0,27,70,0,0,9,4,0,0,Expand the town,30,100,active
+814013,26,5,two_recover,paired,5,0,0,27,70,0,0,9,4,0,0,Expand the town,30,100,active
+814013,26,5,three_turn_buffer,paired,5,0,0,27,70,0,0,7,4,0,0,Expand the town,30,100,active
+12233,20,5,guide_wood,paired,6,0,0,27,70,0,0,5,4,1,0,Make contact,30,100,dead
+12233,20,5,guide_berries,paired,6,0,0,27,70,0,0,6,4,1,0,Make contact,30,100,dead
+12233,20,5,approve,paired,6,0,0,27,70,0,0,6,4,0,0,Expand the town,30,100,active
+12233,20,5,balanced,paired,6,0,0,27,70,0,0,6,4,0,0,Expand the town,30,100,active
+12233,20,5,industry,paired,6,0,0,27,70,0,0,6,4,0,0,Expand the town,30,100,active
+12233,20,5,rotate,paired,6,0,0,27,70,10,0,6,4,0,0,Expand the town,36,100,active
+12233,20,5,mixed,paired,6,0,0,27,70,11,0,6,4,0,0,Expand the town,36,100,active
+12233,20,5,skip_fifth,paired,6,0,0,24,70,0,10,6,4,0,0,Expand the town,27,100,active
+12233,20,5,skip_third,paired,6,0,0,24,70,0,16,6,4,0,0,Expand the town,30,100,active
+12233,20,5,early_skip,paired,6,0,0,27,70,0,3,6,4,0,0,Expand the town,30,100,active
+12233,20,5,keep_only,paired,6,38,13,0,0,0,50,0,0,0,0,Five turns of food,0,0,active
+12233,20,5,keep_work,paired,6,37,14,0,0,0,50,6,4,0,0,Five turns of food,0,0,active
+12233,20,5,keep_farm,paired,6,3,40,0,70,0,50,14,0,0,0,Learn Tools,18,86,active
+12233,20,5,two_workers,paired,6,0,0,27,70,0,0,8,4,0,0,Expand the town,30,100,active
+12233,20,5,two_recover,paired,6,0,0,27,70,0,0,8,4,0,0,Expand the town,30,100,active
+12233,20,5,three_turn_buffer,paired,6,0,0,27,70,0,0,6,4,0,0,Expand the town,30,100,active
+90321,11,5,guide_wood,paired,4,0,0,27,70,0,0,6,4,1,0,Make contact,30,100,active
+90321,11,5,guide_berries,paired,4,0,0,27,70,0,0,6,4,1,0,Make contact,30,100,active
+90321,11,5,approve,paired,4,0,0,27,70,0,0,6,4,0,0,Expand the town,30,100,active
+90321,11,5,balanced,paired,4,0,0,27,70,0,0,6,4,0,0,Expand the town,30,100,active
+90321,11,5,industry,paired,4,0,0,27,70,0,0,6,4,0,0,Expand the town,30,100,active
+90321,11,5,rotate,paired,4,0,0,27,70,10,0,6,4,0,0,Expand the town,36,100,active
+90321,11,5,mixed,paired,4,0,0,27,70,15,0,6,4,0,0,Expand the town,30,100,active
+90321,11,5,skip_fifth,paired,4,0,0,27,70,0,10,6,4,0,0,Expand the town,27,100,active
+90321,11,5,skip_third,paired,4,0,0,24,70,0,16,6,4,0,0,Expand the town,30,100,active
+90321,11,5,early_skip,paired,4,0,0,27,70,0,3,6,4,0,0,Expand the town,30,100,active
+90321,11,5,keep_only,paired,4,38,13,0,0,0,50,0,0,0,0,Five turns of food,0,0,active
+90321,11,5,keep_work,paired,4,37,14,0,0,0,50,6,4,0,0,Five turns of food,0,0,active
+90321,11,5,keep_farm,paired,4,3,40,0,70,0,50,14,0,0,0,Learn Tools,18,86,active
+90321,11,5,two_workers,paired,4,0,0,27,70,0,0,8,4,0,0,Expand the town,30,100,active
+90321,11,5,two_recover,paired,4,0,0,27,70,0,0,8,4,0,0,Expand the town,30,100,active
+90321,11,5,three_turn_buffer,paired,4,0,0,27,70,0,0,6,4,0,0,Expand the town,30,100,active
+503,14,4,guide_wood,paired,4,0,0,28,70,0,0,5,4,1,0,Make contact,30,100,active
+503,14,4,guide_berries,paired,4,0,0,30,70,0,0,6,4,1,0,Make contact,30,100,active
+503,14,4,approve,paired,4,0,0,30,70,0,0,6,4,0,0,Expand the town,30,100,active
+503,14,4,balanced,paired,4,0,0,30,70,0,0,6,4,0,0,Expand the town,30,100,active
+503,14,4,industry,paired,4,0,0,30,70,0,0,6,4,0,0,Expand the town,30,100,active
+503,14,4,rotate,paired,4,0,0,30,70,10,0,6,4,0,0,Expand the town,34,100,active
+503,14,4,mixed,paired,4,0,0,30,70,9,0,6,4,0,0,Expand the town,30,100,active
+503,14,4,skip_fifth,paired,4,0,0,28,70,0,10,6,4,0,0,Expand the town,28,100,active
+503,14,4,skip_third,paired,4,0,0,28,70,0,16,6,4,0,0,Expand the town,30,100,active
+503,14,4,early_skip,paired,4,0,0,30,70,0,3,6,4,0,0,Expand the town,30,100,active
+503,14,4,keep_only,paired,4,32,19,0,0,0,50,0,0,0,0,Five turns of food,0,0,active
+503,14,4,keep_work,paired,4,30,21,0,0,0,50,6,4,0,0,Five turns of food,0,0,active
+503,14,4,keep_farm,paired,4,0,0,23,70,0,50,12,0,0,0,Learn Tools,37,100,active
+503,14,4,two_workers,paired,4,0,0,30,70,0,0,8,4,0,0,Expand the town,30,100,active
+503,14,4,two_recover,paired,4,0,0,30,70,0,0,8,4,0,0,Expand the town,30,100,active
+503,14,4,three_turn_buffer,paired,4,0,0,30,70,0,0,6,4,0,0,Expand the town,30,100,active
+100001,27,4,guide_wood,paired,5,0,0,28,70,0,0,5,0,0,0,Craft four items,30,100,active
+100001,27,4,guide_berries,paired,5,0,0,28,70,0,0,7,0,0,0,Craft four items,30,100,active
+100001,27,4,approve,paired,5,0,0,28,70,0,0,7,0,0,0,Craft four items,30,100,active
+100001,27,4,balanced,paired,5,0,0,28,70,0,0,7,0,0,0,Craft four items,30,100,active
+100001,27,4,industry,paired,5,0,0,28,70,0,0,7,0,0,0,Craft four items,30,100,active
+100001,27,4,rotate,paired,5,0,0,30,70,10,0,7,0,0,0,Craft four items,33,100,active
+100001,27,4,mixed,paired,5,0,0,30,70,7,0,7,0,0,0,Craft four items,34,100,active
+100001,27,4,skip_fifth,paired,5,0,0,26,70,0,10,7,0,0,0,Craft four items,28,100,active
+100001,27,4,skip_third,paired,5,0,0,26,70,0,16,7,0,0,0,Craft four items,30,100,active
+100001,27,4,early_skip,paired,5,0,0,28,70,0,3,7,0,0,0,Craft four items,30,100,active
+100001,27,4,keep_only,paired,5,32,19,0,0,0,50,0,0,0,0,Five turns of food,0,0,active
+100001,27,4,keep_work,paired,5,30,21,0,0,0,50,7,0,0,0,Five turns of food,0,0,active
+100001,27,4,keep_farm,paired,5,32,19,0,0,0,50,3,0,0,0,Five turns of food,0,0,active
+100001,27,4,two_workers,paired,5,0,0,24,70,0,0,9,0,0,0,Household supplies,24,100,active
+100001,27,4,two_recover,paired,5,0,0,24,70,0,0,9,0,0,0,Household supplies,24,100,active
+100001,27,4,three_turn_buffer,paired,5,0,0,28,70,0,0,7,0,0,0,Craft four items,30,100,active
+100002,9,4,guide_wood,paired,8,0,0,26,70,0,0,5,4,1,0,Make contact,28,100,active
+100002,9,4,guide_berries,paired,8,0,0,26,70,0,0,7,4,1,0,Make contact,28,100,active
+100002,9,4,approve,paired,8,0,0,26,70,0,0,7,4,0,0,Expand the town,28,100,active
+100002,9,4,balanced,paired,8,0,0,26,70,0,0,7,4,0,0,Expand the town,28,100,active
+100002,9,4,industry,paired,8,0,0,26,70,0,0,7,4,0,0,Expand the town,28,100,active
+100002,9,4,rotate,paired,8,0,0,26,70,10,0,7,4,0,0,Expand the town,28,100,active
+100002,9,4,mixed,paired,8,0,0,26,70,8,0,7,4,0,0,Expand the town,32,100,active
+100002,9,4,skip_fifth,paired,8,0,0,26,70,0,10,7,4,0,0,Expand the town,28,100,active
+100002,9,4,skip_third,paired,8,0,0,26,70,0,16,7,4,0,0,Expand the town,28,100,active
+100002,9,4,early_skip,paired,8,0,0,26,70,0,3,7,4,0,0,Expand the town,28,100,active
+100002,9,4,keep_only,paired,8,32,19,0,0,0,50,0,0,0,0,Five turns of food,0,0,active
+100002,9,4,keep_work,paired,8,30,21,0,0,0,50,7,4,0,0,Five turns of food,0,0,active
+100002,9,4,keep_farm,paired,8,0,0,25,70,0,50,14,0,0,0,Learn Tools,57,100,active
+100002,9,4,two_workers,paired,8,0,0,26,70,0,0,9,4,0,0,Expand the town,28,100,active
+100002,9,4,two_recover,paired,8,0,0,26,70,0,0,9,4,0,0,Expand the town,28,100,active
+100002,9,4,three_turn_buffer,paired,8,0,0,26,70,0,0,7,4,0,0,Expand the town,28,100,active
+100003,11,4,guide_wood,paired,8,0,0,28,70,0,0,6,4,1,0,Make contact,30,100,active
+100003,11,4,guide_berries,paired,8,0,0,28,70,0,0,6,4,1,0,Make contact,30,100,active
+100003,11,4,approve,paired,8,0,0,28,70,0,0,6,4,0,0,Expand the town,30,100,active
+100003,11,4,balanced,paired,8,0,0,28,70,0,0,6,4,0,0,Expand the town,30,100,active
+100003,11,4,industry,paired,8,0,0,28,70,0,0,6,4,0,0,Expand the town,30,100,active
+100003,11,4,rotate,paired,8,0,0,28,70,10,0,6,4,0,0,Expand the town,33,100,active
+100003,11,4,mixed,paired,8,0,0,28,70,8,0,6,4,0,0,Expand the town,30,100,active
+100003,11,4,skip_fifth,paired,8,0,0,26,70,0,10,6,4,0,0,Expand the town,26,100,active
+100003,11,4,skip_third,paired,8,0,0,24,70,0,16,6,4,0,0,Expand the town,29,100,active
+100003,11,4,early_skip,paired,8,0,0,28,70,0,3,6,4,0,0,Expand the town,30,100,active
+100003,11,4,keep_only,paired,8,32,19,0,0,0,50,0,0,0,0,Five turns of food,0,0,active
+100003,11,4,keep_work,paired,8,30,21,0,0,0,50,6,4,0,0,Five turns of food,0,0,active
+100003,11,4,keep_farm,paired,8,0,0,23,70,0,50,14,0,0,0,Learn Tools,57,100,active
+100003,11,4,two_workers,paired,8,0,0,28,70,0,0,8,4,0,0,Expand the town,30,100,active
+100003,11,4,two_recover,paired,8,0,0,28,70,0,0,8,4,0,0,Expand the town,30,100,active
+100003,11,4,three_turn_buffer,paired,8,0,0,28,70,0,0,6,4,0,0,Expand the town,30,100,active
+100004,21,4,guide_wood,paired,5,0,0,28,70,0,0,5,4,1,0,Make contact,30,100,dead
+100004,21,4,guide_berries,paired,5,0,0,28,70,0,0,7,4,1,0,Make contact,30,100,active
+100004,21,4,approve,paired,5,0,0,28,70,0,0,7,4,0,0,Expand the town,30,100,active
+100004,21,4,balanced,paired,5,0,0,28,70,0,0,7,4,0,0,Expand the town,30,100,active
+100004,21,4,industry,paired,5,0,0,28,70,0,0,7,4,0,0,Expand the town,30,100,active
+100004,21,4,rotate,paired,5,0,0,30,70,10,0,7,4,0,0,Expand the town,34,100,active
+100004,21,4,mixed,paired,5,0,0,28,70,8,0,7,4,0,0,Expand the town,30,100,active
+100004,21,4,skip_fifth,paired,5,0,0,26,70,0,10,7,4,0,0,Expand the town,28,100,active
+100004,21,4,skip_third,paired,5,0,0,26,70,0,16,7,4,0,0,Expand the town,30,100,active
+100004,21,4,early_skip,paired,5,0,0,28,70,0,3,7,4,0,0,Expand the town,30,100,active
+100004,21,4,keep_only,paired,5,32,19,0,0,0,50,0,0,0,0,Five turns of food,0,0,active
+100004,21,4,keep_work,paired,5,30,21,0,0,0,50,7,4,0,0,Five turns of food,0,0,active
+100004,21,4,keep_farm,paired,5,0,0,25,70,0,50,14,0,0,0,Learn Tools,57,100,active
+100004,21,4,two_workers,paired,5,0,0,28,70,0,0,9,4,0,0,Expand the town,30,100,active
+100004,21,4,two_recover,paired,5,0,0,28,70,0,0,9,4,0,0,Expand the town,30,100,active
+100004,21,4,three_turn_buffer,paired,5,0,0,28,70,0,0,7,4,0,0,Expand the town,30,100,active
+100005,6,6,guide_wood,paired,8,0,0,27,70,0,0,5,4,1,0,Make contact,27,100,dead
+100005,6,6,guide_berries,paired,8,0,0,27,70,0,0,7,4,1,0,Make contact,27,100,dead
+100005,6,6,approve,paired,8,0,0,27,70,0,0,7,4,0,0,Expand the town,27,100,active
+100005,6,6,balanced,paired,8,0,0,27,70,0,0,7,4,0,0,Expand the town,27,100,active
+100005,6,6,industry,paired,8,0,0,27,70,0,0,7,4,0,0,Expand the town,27,100,active
+100005,6,6,rotate,paired,8,0,0,27,70,10,0,7,4,0,0,Expand the town,27,100,active
+100005,6,6,mixed,paired,8,0,0,27,70,8,0,7,4,0,0,Expand the town,27,100,active
+100005,6,6,skip_fifth,paired,8,0,0,24,70,0,10,7,4,0,0,Expand the town,27,100,active
+100005,6,6,skip_third,paired,8,0,0,24,70,0,16,7,4,0,0,Expand the town,27,100,active
+100005,6,6,early_skip,paired,8,0,0,27,70,0,3,7,4,0,0,Expand the town,27,100,active
+100005,6,6,keep_only,paired,8,38,13,0,0,0,50,0,0,0,0,Five turns of food,0,0,active
+100005,6,6,keep_work,paired,8,37,14,0,0,0,50,7,4,0,0,Five turns of food,0,0,active
+100005,6,6,keep_farm,paired,8,1,46,0,70,0,50,14,0,0,0,Five turns of food,6,100,active
+100005,6,6,two_workers,paired,8,0,0,27,70,0,0,9,4,0,0,Expand the town,27,100,active
+100005,6,6,two_recover,paired,8,0,0,27,70,0,0,9,4,0,0,Expand the town,27,100,active
+100005,6,6,three_turn_buffer,paired,8,0,0,27,70,0,0,7,4,0,0,Expand the town,27,100,active
+100006,9,4,guide_wood,paired,13,0,0,28,70,0,0,5,4,1,0,Make contact,30,100,active
+100006,9,4,guide_berries,paired,13,0,0,28,70,0,0,7,4,1,0,Make contact,30,100,active
+100006,9,4,approve,paired,13,0,0,28,70,0,0,7,4,0,0,Expand the town,30,100,active
+100006,9,4,balanced,paired,13,0,0,28,70,0,0,7,4,0,0,Expand the town,30,100,active
+100006,9,4,industry,paired,13,0,0,28,70,0,0,7,4,0,0,Expand the town,30,100,active
+100006,9,4,rotate,paired,13,0,0,28,70,10,0,7,4,0,0,Expand the town,34,100,active
+100006,9,4,mixed,paired,13,0,0,28,70,9,0,7,4,0,0,Expand the town,34,100,active
+100006,9,4,skip_fifth,paired,13,0,0,26,70,0,10,7,4,0,0,Expand the town,28,100,active
+100006,9,4,skip_third,paired,13,0,0,26,70,0,16,7,4,0,0,Expand the town,30,100,active
+100006,9,4,early_skip,paired,13,0,0,28,70,0,3,7,4,0,0,Expand the town,30,100,active
+100006,9,4,keep_only,paired,13,32,19,0,0,0,50,0,0,0,0,Five turns of food,0,0,active
+100006,9,4,keep_work,paired,13,30,21,0,0,0,50,7,4,0,0,Five turns of food,0,0,active
+100006,9,4,keep_farm,paired,13,0,0,25,70,0,50,14,0,0,0,Learn Tools,57,100,active
+100006,9,4,two_workers,paired,13,0,0,28,70,0,0,9,4,0,0,Expand the town,30,100,active
+100006,9,4,two_recover,paired,13,0,0,28,70,0,0,9,4,0,0,Expand the town,30,100,active
+100006,9,4,three_turn_buffer,paired,13,0,0,28,70,0,0,7,4,0,0,Expand the town,30,100,active

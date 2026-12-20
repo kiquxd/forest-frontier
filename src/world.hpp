@@ -8,7 +8,9 @@
 #include <cstdint>
 #include <deque>
 #include <filesystem>
+#include <map>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -53,7 +55,9 @@ enum class ResourceKind {
   kOre,
   kCrystal,
   kPearl,
-  kSalvage
+  kSalvage,
+  kCopperOutcrop,
+  kCrystalOutcrop
 };
 enum class Terrain { kForest, kSand, kShallow, kDeep };
 // Climate is independent of collision and object IDs in existing worlds.
@@ -69,6 +73,8 @@ enum class Biome {
 };
 // The inner northern sea is polar. Outer islands have individual climates.
 inline constexpr float kPolarLatitude = -3800;
+inline constexpr float kInitialTownRadius = 350;
+inline constexpr float kWorkDangerRadius = 240;
 Biome BiomeAt(Vec position, uint64_t seed);
 float ElevationAt(Vec position, uint64_t seed);
 const char* BiomeName(Biome biome);
@@ -80,6 +86,9 @@ struct Resource {
   ResourceKind kind;
   int variant;
 };
+// Deterministic forest tiles shared by generation and the distant atlas.
+std::optional<Resource> ForestResource(Vec center, uint64_t id, Biome zone,
+                                       uint64_t seed);
 struct Animal {
   Vec pos;
   Vec home;
@@ -251,10 +260,15 @@ struct Citizen {
   } order{};
   // Qualifications travel with the person, not the town or selected view.
   std::unordered_map<std::string, int> practice{};
+  // Cosmetic only. Empty selects this person's everyday clothes.
+  std::string skin{};
   uint64_t workplace{};
   std::string studying{};
   int lessons{};
   int teacher{-1};
+  int navigation_mentor{-1};
+  int explorer_parent{-1};
+  int discoveries{};
   int commander{-1};
   int renown{};
   int reputation{};
@@ -384,6 +398,7 @@ struct Cabinet {
   uint64_t last_event{};
   int memorial{-1};
   bool sawmill{};
+  bool greenhouse{};
   int64_t mandate_until{};
   int64_t review_turn{};
   int forecast{};
@@ -452,6 +467,8 @@ struct WorkshopJob {
   int fee{};
   int artisan{-1};
 };
+struct Save;
+void FoundBerryGarden(Save& save);
 struct GrowingPlot {
   int city;
   int good;
@@ -604,6 +621,156 @@ struct FreightJob {
   int advance_percent{20};
   bool departed{};
 };
+enum class Mission {
+  kChart,
+  kProspect,
+  kNature,
+  kContact,
+  kRescue,
+  kFish,
+  kTrade,
+  kColony,
+  kCircumnavigate,
+  kAccord,
+  kEvacuate,
+  kManual,
+  kAscent,
+  kCount
+};
+struct Logbook {
+  Mission mission{};
+  int64_t departure{};
+  int storms{};
+  int observations{};
+  unsigned sightings{};
+  int treaty_turns{};
+  int distress{};
+  uint64_t rescue{};
+  int raft_turns{};  // Only on a wreck, while its captain awaits pickup.
+  int survivor{-1};  // Passenger on the rescue vessel, never a new resident.
+  int catch_count{};
+  int iron{};
+  int lot{-1};
+  int quantity{};
+  std::vector<Vec> track;
+  int settler{-1};
+  Vec settler_home{};
+  int pickup{-1};
+  bool kit{};
+  int supply_trips{};
+  int field_food{};
+  int field_turns{};
+  int acclimatization{};
+  bool summit_reached{};
+  Vec ridge_target{};
+  std::array<int, 2> companions{-1, -1};
+  bool Carries(int id) const {
+    return id >= 0 &&
+           (settler == id || companions[0] == id || companions[1] == id);
+  }
+};
+// A northern resident's stable identity is (coast, role). These are not
+// mainland visitors. Moving or losing a hull never replaces its crew.
+enum class CoastRole {
+  kPilot,
+  kShipwright,
+  kArtisan,
+  kFactor,
+  kRuler,
+  kSecondPilot,
+  kFisher,
+  kForester,
+  kCount
+};
+enum class Posting { kQuay, kShip, kPost, kLost };
+struct CoastResident {
+  int level{};
+  Posting posting{Posting::kQuay};
+  int lessons{};
+  int shifts{};
+  int64_t lost_turn{};
+};
+struct CoastalShip {
+  int64_t sail_turn{-1};
+  float allowance{};
+  float sailed{};
+  int64_t arrived{-1};
+  int construction{};
+  int hull{};
+  int destination{-1};
+  int cargo{};
+  int rations{};
+  int leg{};
+  int deliveries{};
+  bool exchanged{};
+  bool returning{};
+  bool lost{};
+  bool founding{};
+  Vec position{};
+  std::vector<Vec> course;
+};
+struct CoastalFleet : CoastalShip {
+  int timber{40};
+  int reeds{18};
+  int provisions{90};
+  int imports{};
+  int factor_post{-1};
+  int factor_food{};
+  int factor_stores{};
+  int post_level{};
+  std::array<int, 3> visits{};
+  std::array<int64_t, 3> pilotage{};
+  CoastalShip second;
+  std::array<const CoastalShip*, 2> Ships() const {
+    return {this, &second};
+  }
+};
+struct Coast {
+  std::array<CoastResident, static_cast<size_t>(CoastRole::kCount)> residents{
+      {{}, {2}, {3}, {1}, {2}, {}, {1}, {1}}};
+  CoastResident& Person(CoastRole role) {
+    return residents.at(static_cast<size_t>(role));
+  }
+  const CoastResident& Person(CoastRole role) const {
+    return residents.at(static_cast<size_t>(role));
+  }
+  std::array<std::string, 6> names;
+  bool contact{};
+  bool surveyed{};
+  bool catalogued{};
+  bool manual{};
+  int manuscripts{};
+  Vec summit{};
+  int first_climber{-1};
+  int64_t summit_turn{};
+  int ascents{};
+  int trust{};
+  int64_t treaty_until{};
+  int iron{};
+  std::array<int, 3> market{6, 4, 2};
+  std::vector<int> settlers;
+  int food{};
+  int morale{70};
+  int stage{};
+  int building{};
+  int exports{};
+  CoastalFleet fleet;
+};
+inline constexpr int kOceanPods = 32;
+struct MarinePod {
+  int animals{3};
+  int condition{};
+};
+struct ImportHouse {
+  std::array<int, 9> stock{};
+  std::array<int, 9> sales{};
+};
+struct VoyageReport {
+  std::string ship, crew, result;
+  int64_t turn{};
+  std::vector<Vec> track;
+  std::vector<int> chart;
+};
 struct Port {
   int city{};
   Vec dock{};
@@ -637,6 +804,9 @@ struct Port {
   float allowance{};
   float sailed{};
   bool stopped{};
+  bool ReturningGroup() const {
+    return log.mission == Mission::kEvacuate && log.settler >= 0;
+  }
   bool IsSurvey() const {
     return SurveyHull(model);
   }
@@ -646,8 +816,138 @@ struct Port {
   int specialist{-1};
   Vec specialist_home{};
   int soundings{};
+  Logbook log;
+};
+struct PlanetSize {
+  int turns;
+  float half_circumference;
+};
+inline constexpr int kDefaultPlanet = 1;
+inline constexpr std::array<PlanetSize, 6> kPlanets{{{1000, 27000},
+                                                     {10000, 32000},
+                                                     {20000, 36000},
+                                                     {50000, 41000},
+                                                     {100000, 46000},
+                                                     {250000, 52000}}};
+enum class Disclosure { kSecret, kHeadline, kLicensed, kOpen };
+struct Edition {
+  int publisher{};
+  int writer{};
+  int64_t turn{};
+  bool coordinates{};
+};
+struct Finding {
+  std::string subject;
+  Vec site{};
+  int city{};
+  int author{-1};
+  int state{};
+  int64_t date{};
+  Disclosure access{};
+  std::map<int, int> readers;
+  int64_t released{-1};
+  int reporter{-1};
+  std::vector<std::string> log;
+  int exclusive{-1};
+  int64_t until{};
+  uint64_t ridge{};
+  std::vector<Edition> editions;
+  std::map<int, int> counters;
+};
+struct Registry {
+  std::map<std::string, Finding> entries;
+  std::map<int, int> trust;
+  int prestige{};
+  std::map<std::string, Disclosure> policies;
+  std::map<std::string, Disclosure> queue;
+};
+struct Mountain {
+  Vec summit{};
+  int height{};
+  uint64_t seed{};
+};
+struct RidgeRecord {
+  Mountain peak{};
+  int surveyed{};
+  std::map<int, int> surveyed_by;
+  std::map<int, int> provisions;
+  std::array<int, 2> pioneers{-1, -1};
+  int winter{-1};
+  int first{-1};
+  int state{-1};
+  int64_t date{-1};
+  int ascents{};
+  int remaining{};
+  std::array<uint64_t, 2> anchors{};
+  bool hoist{};
+  int partner{-1};
+  int partner_state{-1};
+  int64_t contract_end{};
+  int proceeds{};
+  std::map<int, int> camps;
+  std::vector<std::string> events;
+};
+inline constexpr int kAlpineTools = 8;
+struct RopeTeam {
+  int city{};
+  int state{};
+  Mountain peak{};
+  std::vector<int> members;
+  std::vector<Vec> start;
+  int lane{};
+  int stage{};
+  int progress{};
+  int food{};
+  int gear{};
+  int fatigue{};
+  int rest{};
+  int exposure{};
+  int cargo{};
+  int extraction{};
+  int64_t departure{};
+  bool returning{};
+  bool sheltered{};
+  bool rescued{};
+  bool cache_order{};
+  int used_lanes{};
+  uint64_t direct_pitches{};
+  std::array<int, kAlpineTools> equipment{};
+  std::string status;
+};
+struct BaseCamp {
+  Mountain peak{};
+  Vec position{};
+  int state{};
+  int64_t founded{};
+  std::vector<int> founders;
+  bool coastal{};
+};
+struct AlpineState {
+  std::map<uint64_t, BaseCamp> bases;
+  std::map<uint64_t, RidgeRecord> records;
+  std::vector<RopeTeam> teams;
+  std::map<int, std::array<int, 12>> samples;
+  std::map<int, int> kits;
+  std::map<int, std::array<int, 2>> orders;
+  std::map<int, std::array<int, kAlpineTools>> tools;
 };
 struct Save {
+  AlpineState alpine;
+  Registry registry;
+  int planet{kDefaultPlanet};
+  float Meridian() const {
+    return kPlanets.at(planet).half_circumference;
+  }
+  std::array<Coast, 3> coasts;
+  std::unordered_map<uint64_t, int> fishing_pressure;
+  std::array<MarinePod, kOceanPods> pods{};
+  std::map<int, ImportHouse> imports;
+  std::map<uint64_t, std::string> ship_names;
+  std::vector<VoyageReport> reports;
+  std::array<int, 3> circuits{-1, -1, -1};
+  int circumnavigator{-1};
+  int64_t circumnavigation_turn{};
+  std::string circumnavigation_ship;
   // West, central and east northern coast. Keep the first captain's ID
   // even after death, dismissal or loss of the returning ship.
   std::array<int, 3> discoverers{-1, -1, -1};

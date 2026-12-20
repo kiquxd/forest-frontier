@@ -49,7 +49,8 @@ void Renderer::DrawNpcChat(const World& world, const Save& save, Ui& ui) {
                  : type == "raiders" || type == "ancients"
                      ? Skyline::kNightWatch
                      : Skyline::kCastle);
-  ResidentPortrait(npc.id, {mid, horizon - 12}, std::min(93.f, side * .29f));
+  ResidentPortrait(save, npc.id, {mid, horizon - 12},
+                   std::min(93.f, side * .29f));
   const Color gold{243, 198, 119, 255}, cream{245, 232, 200, 255};
   auto caption = [&](const std::string& text, float y, float size,
                      Color color) {
@@ -195,6 +196,13 @@ void Renderer::DrawNpcChat(const World& world, const Save& save, Ui& ui) {
       lines.push_back({std::move(line), false});
     }
     lines.push_back({"", false});
+  }
+  if (ui.advice_npc == ui.npc && !ui.advice_step.empty()) {
+    lines.push_back({Tr("Next"), true});
+    for (auto& line :
+         WrapLines(Tr(ui.advice_step), transcript.width - 12, 17)) {
+      lines.push_back({std::move(line), false});
+    }
   }
   if (lines.empty()) {
     Badge("civic_charter",

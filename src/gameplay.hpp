@@ -23,7 +23,7 @@ int GoodCount(const Inventory& inventory, int good);
 bool Equipped(const Inventory& inventory, int recipe);
 bool Equipped(const Save& save, int recipe);
 void EnsureCityState(Save& save);
-void InitializeCampaign(Save& save, bool sandbox = false);
+void InitializeCampaign(Save& save, bool sandbox = false, int start_city = -1);
 bool OwnsCity(const Save& save, int city);
 struct Skill {
   std::string id;
@@ -74,7 +74,7 @@ float HarvestDuration(const Resource& resource, const Inventory& inventory);
 Action Harvest(Save& save, const Resource& resource);
 // Same authoritative requirements and progression, with explicit actor cargo.
 Action HarvestInto(Save& save, Inventory& cargo, bool submerged,
-                   const Resource& resource);
+                   const Resource& resource, int npc = -1);
 
 class Gameplay {
  public:

@@ -11,16 +11,35 @@
 #include "nation.hpp"
 #include "npc_chat.hpp"
 int main(int argc, char** argv) {
+  if (argc == 4 && std::string(argv[1]) == "--llm-port") {
+    --argc;
+    ++argv;
+  }
   if (argc != 2 && argc != 3) {
     return 2;
   }
   frontier::Dialogue dialogue(std::stoi(argv[1]));
   frontier::Save save;
   frontier::ConfigureWorld(save.seed);
-  frontier::InitializeCampaign(save, true);
+  const bool water = argc == 3 && std::string(argv[2]) == "water";
+  frontier::InitializeCampaign(save, !water);
   const auto people = frontier::MakeNpcs();
   frontier::Council council;
-  if (argc == 3) {
+  if (water) {
+    frontier::InitializeAdventure(save);
+    frontier::InitializeNation(save);
+    save.strategy_mode = true;
+    const int id = save.controlled_npc;
+    const std::string question =
+        "What is stopping us from exploring the water?";
+    if (!dialogue.Ask(id,
+                      frontier::NpcChatPrompt(people.at(id), save, question),
+                      {{"user", "Can we go overseas?"},
+                       {"assistant", "We need to prepare for the voyage."},
+                       {"user", question}})) {
+      return 3;
+    }
+  } else if (argc == 3) {
     frontier::InitializeNation(save);
     const bool foreign = std::string(argv[2]) == "ruler";
     const int city =
@@ -65,7 +84,7 @@ int main(int argc, char** argv) {
                                {"tokens", reply.output_tokens},
                                {"online", reply.online}};
       std::cout << output.dump() << '\n';
-      if (argc == 3 && !frontier::ReadAdvice(council, reply.text)) {
+      if (argc == 3 && !water && !frontier::ReadAdvice(council, reply.text)) {
         return 6;
       }
       return 0;

@@ -868,8 +868,8 @@ int main(int argc, char** argv) {
           "A hostile transit town suspends the entire selected route");
     save = ready;
     save.explored.clear();
-    Check(!frontier::ShipGoods(save, 0, 1, 0, 5).ok && save.stocks[0][0] == 80,
-          "Dispatch rejects an unexplored road route before reserving cargo");
+    Check(frontier::ShipGoods(save, 0, 1, 0, 5).ok && save.stocks[0][0] == 75,
+          "A working road does not require survey history");
     save = midway;
     auto json = frontier::WriteNation(save);
     json["freight_carts"][0]["route"][3]["position"] = {90000, 90000};

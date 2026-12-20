@@ -8,6 +8,7 @@
 #include "adventure.hpp"
 #include "careers.hpp"
 #include "conditions.hpp"
+#include "discoveries.hpp"
 #include "freight.hpp"
 #include "geometry.hpp"
 #include "maritime.hpp"
@@ -115,8 +116,8 @@ bool Available(const Save& s, int city, const Citizen& worker) {
   }
   return std::none_of(s.production.begin(), s.production.end(),
                       [&](const auto& job) {
-                        return job.artisan == worker.npc ||
-                               job.facility == worker.workplace;
+                        return job.source == city &&
+                               WorkshopArtisan(s, job) == worker.npc;
                       }) &&
          std::none_of(s.citizens.begin(), s.citizens.end(),
                       [&](const auto& pupil) {
@@ -419,6 +420,8 @@ void FieldShift(Save& s, int city) {
                     city, d.worker);
     } else {
       left = VeinSize(s, city, good);
+      Discover(s, std::string("Seam: ") + GoodName(good), {site.x, site.y},
+               city, d.worker, s.owners[city]);
       RecordHistory(s, "geology",
                     "Located " + to_string(left) + " " + GoodName(good), city,
                     d.worker);
@@ -1172,6 +1175,18 @@ void TickMiner(const World& world, Save& s, Citizen& worker, float dt) {
   auto& route = order.route;
   if (route.empty() && distance > 22) {
     route = world.Path(p, target, s, true, city);
+    // The local grid is anchored on the walker. A narrow exit that was
+    // passable on arrival may disappear when the return grid shifts.
+    // Retry from the depot/origin and walk the route in reverse.
+    if (route.empty() && (d.returning || d.load)) {
+      auto reverse = world.Path(target, p, s, true, city);
+      if (!reverse.empty() && Length(reverse.back() - p) <= 16 &&
+          Length(world.Move(p, reverse.back() - p, s, 12, false, true) -
+                 reverse.back()) < .1f) {
+        route.assign(reverse.rbegin(), reverse.rend());
+        route.push_back(target);
+      }
+    }
     if (route.empty()) {
       order.status = "Mine path blocked";
       route.clear();

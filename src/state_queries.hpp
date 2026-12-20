@@ -16,7 +16,7 @@ std::vector<uint64_t> FindCityTasks(const Save& save, bool trade, int city,
                                     const std::string& query,
                                     CityTaskSort sort = CityTaskSort::kCreated);
 // A journal marker identifies the delivery town; it never creates a route or
-// reveals unexplored terrain. Repeated marking updates the same note.
+// awards a visit. Repeated marking updates the same note.
 Action MarkCityTask(Save& save, uint64_t id);
 // Returned history indices are valid until the retained history changes.
 std::vector<size_t> FindHistory(const Save& save, const std::string& query,

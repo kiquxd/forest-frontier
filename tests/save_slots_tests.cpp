@@ -31,11 +31,15 @@ int main() {
     Check(frontier::ScanSaveSlots(directory).empty(),
           "Missing save directory is empty");
     auto first = frontier::CreateSaveSlot(directory, "My world", 123),
-         second = frontier::CreateSaveSlot(directory, "My world", 456);
+         second = frontier::CreateSaveSlot(directory, "My world", 456,
+                                           "traveler", 0);
     Check(first != second && std::filesystem::exists(first) &&
               std::filesystem::exists(second),
           "Named worlds never overwrite existing slots");
     auto save = frontier::LoadSave(first);
+    Check(save.planet == frontier::kDefaultPlanet &&
+              frontier::LoadSave(second).Meridian() == 27000,
+          "Planet size must belong to the save slot");
     frontier::ConfigureWorld(save.seed);
     save.skills.insert("gathering");
     save.inventory.wood = 17;
@@ -77,14 +81,15 @@ int main() {
     settings.fps = 144;
     settings.zoom = 1.35f;
     settings.high_contrast = true;
+    settings.economy_hints = false;
     settings.port = 8090;
     settings.language = "fr";
     settings.last_save = first.string();
     frontier::WriteSettings(root / "settings.json", settings);
     auto loaded = frontier::LoadSettings(root / "settings.json");
     Check(loaded.fps == 144 && loaded.zoom == 1.35f && loaded.high_contrast &&
-              loaded.port == 8090 && loaded.last_save == first.string() &&
-              loaded.language == "fr",
+              !loaded.economy_hints && loaded.port == 8090 &&
+              loaded.last_save == first.string() && loaded.language == "fr",
           "Settings and last played slot persist");
     settings.language = "unknown";
     frontier::WriteSettings(root / "settings.json", settings);

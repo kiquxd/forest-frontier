@@ -1,0 +1,1233 @@
+seed,city,town,type,biome,fishing,policy,population,start_food,hungry_turns,min_morale,end_morale,end_food,min_end_food
+42,0,Pineford,7,Rocky highlands,0,approve,4,37,0,70,100,30,26
+42,0,Pineford,7,Rocky highlands,0,one_busy,4,37,108,0,0,2,0
+42,0,Pineford,7,Rocky highlands,0,two_busy_recover,4,37,0,0,0,9,5
+42,0,Pineford,7,Rocky highlands,0,skip_fifth,4,37,0,44,45,26,20
+42,0,Pineford,7,Rocky highlands,0,rotate,4,37,0,70,94,30,24
+42,0,Pineford,7,Rocky highlands,0,mixed,4,37,0,70,95,28,24
+42,0,Pineford,7,Rocky highlands,0,one_busy_skip_fifth,4,37,213,0,0,0,0
+42,1,Quiet Glade,7,Wildflower meadow,0,approve,4,47,0,70,100,30,22
+42,1,Quiet Glade,7,Wildflower meadow,0,one_busy,4,47,0,70,100,30,22
+42,1,Quiet Glade,7,Wildflower meadow,0,two_busy_recover,4,47,0,0,0,11,4
+42,1,Quiet Glade,7,Wildflower meadow,0,skip_fifth,4,47,0,70,100,26,18
+42,1,Quiet Glade,7,Wildflower meadow,0,rotate,4,47,0,70,100,30,22
+42,1,Quiet Glade,7,Wildflower meadow,0,mixed,4,47,0,70,100,30,22
+42,1,Quiet Glade,7,Wildflower meadow,0,one_busy_skip_fifth,4,47,0,4,4,26,18
+42,2,Saltwater Wharf,5,Temperate woodland,1,approve,5,37,0,70,100,30,24
+42,2,Saltwater Wharf,5,Temperate woodland,1,one_busy,5,37,0,70,100,30,22
+42,2,Saltwater Wharf,5,Temperate woodland,1,two_busy_recover,5,37,0,0,0,14,9
+42,2,Saltwater Wharf,5,Temperate woodland,1,skip_fifth,5,37,0,70,100,25,15
+42,2,Saltwater Wharf,5,Temperate woodland,1,rotate,5,37,0,70,100,30,24
+42,2,Saltwater Wharf,5,Temperate woodland,1,mixed,5,37,0,70,100,30,24
+42,2,Saltwater Wharf,5,Temperate woodland,1,one_busy_skip_fifth,5,37,0,54,54,25,12
+42,3,Ironhold,4,Temperate woodland,0,approve,5,37,0,70,100,30,20
+42,3,Ironhold,4,Temperate woodland,0,one_busy,5,37,0,70,100,30,20
+42,3,Ironhold,4,Temperate woodland,0,two_busy_recover,5,37,0,0,0,14,9
+42,3,Ironhold,4,Temperate woodland,0,skip_fifth,5,37,0,70,100,25,15
+42,3,Ironhold,4,Temperate woodland,0,rotate,5,37,0,70,100,30,25
+42,3,Ironhold,4,Temperate woodland,0,mixed,5,37,0,70,100,30,25
+42,3,Ironhold,4,Temperate woodland,0,one_busy_skip_fifth,5,37,0,64,64,24,15
+42,4,Moon Academy,0,Rocky highlands,0,approve,6,37,0,70,100,30,24
+42,4,Moon Academy,0,Rocky highlands,0,one_busy,6,37,0,70,100,30,24
+42,4,Moon Academy,0,Rocky highlands,0,two_busy_recover,6,37,0,0,0,18,11
+42,4,Moon Academy,0,Rocky highlands,0,skip_fifth,6,37,0,70,100,24,18
+42,4,Moon Academy,0,Rocky highlands,0,rotate,6,37,0,70,100,30,24
+42,4,Moon Academy,0,Rocky highlands,0,mixed,6,37,0,70,100,30,24
+42,4,Moon Academy,0,Rocky highlands,0,one_busy_skip_fifth,6,37,0,0,0,10,10
+42,5,Copper Beacon,3,Rocky highlands,0,approve,6,37,0,70,100,30,18
+42,5,Copper Beacon,3,Rocky highlands,0,one_busy,6,37,0,70,100,30,18
+42,5,Copper Beacon,3,Rocky highlands,0,two_busy_recover,6,37,0,0,0,19,12
+42,5,Copper Beacon,3,Rocky highlands,0,skip_fifth,6,37,0,70,100,24,18
+42,5,Copper Beacon,3,Rocky highlands,0,rotate,6,37,0,70,100,30,18
+42,5,Copper Beacon,3,Rocky highlands,0,mixed,6,37,0,70,100,30,18
+42,5,Copper Beacon,3,Rocky highlands,0,one_busy_skip_fifth,6,37,0,0,0,5,5
+42,6,Pearl Haven,2,Temperate woodland,1,approve,6,37,0,70,100,30,18
+42,6,Pearl Haven,2,Temperate woodland,1,one_busy,6,37,0,70,100,30,18
+42,6,Pearl Haven,2,Temperate woodland,1,two_busy_recover,6,37,0,51,51,24,17
+42,6,Pearl Haven,2,Temperate woodland,1,skip_fifth,6,37,0,70,100,24,12
+42,6,Pearl Haven,2,Temperate woodland,1,rotate,6,37,0,70,100,30,19
+42,6,Pearl Haven,2,Temperate woodland,1,mixed,6,37,0,70,100,30,18
+42,6,Pearl Haven,2,Temperate woodland,1,one_busy_skip_fifth,6,37,0,70,100,18,10
+42,7,Black Palisade,6,Temperate woodland,0,approve,5,37,0,70,100,30,25
+42,7,Black Palisade,6,Temperate woodland,0,one_busy,5,37,0,70,100,30,24
+42,7,Black Palisade,6,Temperate woodland,0,two_busy_recover,5,37,0,0,0,14,11
+42,7,Black Palisade,6,Temperate woodland,0,skip_fifth,5,37,0,70,100,25,20
+42,7,Black Palisade,6,Temperate woodland,0,rotate,5,37,0,70,100,30,25
+42,7,Black Palisade,6,Temperate woodland,0,mixed,5,37,0,70,100,34,25
+42,7,Black Palisade,6,Temperate woodland,0,one_busy_skip_fifth,5,37,0,70,92,24,11
+42,8,Archive of Tides,1,Reed marsh,0,approve,7,37,0,70,100,30,16
+42,8,Archive of Tides,1,Reed marsh,0,one_busy,7,37,0,70,100,30,16
+42,8,Archive of Tides,1,Reed marsh,0,two_busy_recover,7,37,0,70,100,30,16
+42,8,Archive of Tides,1,Reed marsh,0,skip_fifth,7,37,0,70,100,23,9
+42,8,Archive of Tides,1,Reed marsh,0,rotate,7,37,0,70,100,30,22
+42,8,Archive of Tides,1,Reed marsh,0,mixed,7,37,0,70,100,30,21
+42,8,Archive of Tides,1,Reed marsh,0,one_busy_skip_fifth,7,37,0,70,100,18,9
+42,9,Quiet Bastion,7,Northern tundra,0,approve,4,37,0,70,100,30,22
+42,9,Quiet Bastion,7,Northern tundra,0,one_busy,4,37,77,0,0,2,0
+42,9,Quiet Bastion,7,Northern tundra,0,two_busy_recover,4,37,0,0,0,11,5
+42,9,Quiet Bastion,7,Northern tundra,0,skip_fifth,4,37,0,70,79,26,20
+42,9,Quiet Bastion,7,Northern tundra,0,rotate,4,37,0,70,95,30,22
+42,9,Quiet Bastion,7,Northern tundra,0,mixed,4,37,0,70,95,28,22
+42,9,Quiet Bastion,7,Northern tundra,0,one_busy_skip_fifth,4,37,220,0,0,0,0
+42,10,North Bastion,6,Northern tundra,0,approve,5,37,0,70,100,30,23
+42,10,North Bastion,6,Northern tundra,0,one_busy,5,37,0,70,95,21,21
+42,10,North Bastion,6,Northern tundra,0,two_busy_recover,5,37,0,0,0,16,8
+42,10,North Bastion,6,Northern tundra,0,skip_fifth,5,37,0,70,100,25,20
+42,10,North Bastion,6,Northern tundra,0,rotate,5,37,0,70,100,30,25
+42,10,North Bastion,6,Northern tundra,0,mixed,5,37,0,70,100,30,23
+42,10,North Bastion,6,Northern tundra,0,one_busy_skip_fifth,5,37,93,0,0,0,0
+42,11,Old Frontier,5,Northern tundra,1,approve,5,37,0,70,100,24,20
+42,11,Old Frontier,5,Northern tundra,1,one_busy,5,37,0,70,100,22,20
+42,11,Old Frontier,5,Northern tundra,1,two_busy_recover,5,37,0,0,0,9,5
+42,11,Old Frontier,5,Northern tundra,1,skip_fifth,5,37,0,70,100,15,15
+42,11,Old Frontier,5,Northern tundra,1,rotate,5,37,0,70,100,28,20
+42,11,Old Frontier,5,Northern tundra,1,mixed,5,37,0,70,100,24,20
+42,11,Old Frontier,5,Northern tundra,1,one_busy_skip_fifth,5,37,15,0,0,0,0
+42,12,River Cape,4,Northern tundra,0,approve,5,37,0,70,100,30,20
+42,12,River Cape,4,Northern tundra,0,one_busy,5,37,0,70,96,20,17
+42,12,River Cape,4,Northern tundra,0,two_busy_recover,5,37,1,0,0,15,4
+42,12,River Cape,4,Northern tundra,0,skip_fifth,5,37,0,70,100,24,15
+42,12,River Cape,4,Northern tundra,0,rotate,5,37,0,70,100,30,20
+42,12,River Cape,4,Northern tundra,0,mixed,5,37,0,70,100,34,20
+42,12,River Cape,4,Northern tundra,0,one_busy_skip_fifth,5,37,81,0,0,0,0
+42,13,Old Island,4,Northern tundra,0,approve,5,37,0,70,100,25,25
+42,13,Old Island,4,Northern tundra,0,one_busy,5,37,0,70,96,16,16
+42,13,Old Island,4,Northern tundra,0,two_busy_recover,5,37,0,0,0,9,8
+42,13,Old Island,4,Northern tundra,0,skip_fifth,5,37,0,70,100,25,19
+42,13,Old Island,4,Northern tundra,0,rotate,5,37,0,70,100,25,25
+42,13,Old Island,4,Northern tundra,0,mixed,5,37,0,70,100,25,25
+42,13,Old Island,4,Northern tundra,0,one_busy_skip_fifth,5,37,70,0,0,0,0
+42,14,River Cape,6,Northern tundra,0,approve,5,37,0,70,100,30,19
+42,14,River Cape,6,Northern tundra,0,one_busy,5,37,0,0,0,15,14
+42,14,River Cape,6,Northern tundra,0,two_busy_recover,5,37,0,0,0,16,7
+42,14,River Cape,6,Northern tundra,0,skip_fifth,5,37,0,70,100,25,15
+42,14,River Cape,6,Northern tundra,0,rotate,5,37,0,70,100,30,19
+42,14,River Cape,6,Northern tundra,0,mixed,5,37,0,70,100,33,19
+42,14,River Cape,6,Northern tundra,0,one_busy_skip_fifth,5,37,83,0,0,0,0
+42,15,Quiet Frontier,7,Northern tundra,0,approve,4,37,0,70,100,28,22
+42,15,Quiet Frontier,7,Northern tundra,0,one_busy,4,37,81,0,0,2,0
+42,15,Quiet Frontier,7,Northern tundra,0,two_busy_recover,4,37,1,0,0,6,3
+42,15,Quiet Frontier,7,Northern tundra,0,skip_fifth,4,37,0,50,50,22,18
+42,15,Quiet Frontier,7,Northern tundra,0,rotate,4,37,0,70,91,28,22
+42,15,Quiet Frontier,7,Northern tundra,0,mixed,4,37,0,70,100,28,22
+42,15,Quiet Frontier,7,Northern tundra,0,one_busy_skip_fifth,4,37,210,0,0,0,0
+42,16,Far Bastion,6,Northern tundra,0,approve,5,37,0,70,100,25,25
+42,16,Far Bastion,6,Northern tundra,0,one_busy,5,37,0,70,97,16,16
+42,16,Far Bastion,6,Northern tundra,0,two_busy_recover,5,37,0,0,0,9,8
+42,16,Far Bastion,6,Northern tundra,0,skip_fifth,5,37,0,70,100,25,20
+42,16,Far Bastion,6,Northern tundra,0,rotate,5,37,0,70,100,25,25
+42,16,Far Bastion,6,Northern tundra,0,mixed,5,37,0,70,100,27,25
+42,16,Far Bastion,6,Northern tundra,0,one_busy_skip_fifth,5,37,75,0,0,0,0
+42,17,North Haven,3,Northern tundra,0,approve,6,37,0,70,100,30,18
+42,17,North Haven,3,Northern tundra,0,one_busy,6,37,0,70,100,30,18
+42,17,North Haven,3,Northern tundra,0,two_busy_recover,6,37,0,0,0,17,12
+42,17,North Haven,3,Northern tundra,0,skip_fifth,6,37,0,70,100,24,18
+42,17,North Haven,3,Northern tundra,0,rotate,6,37,0,70,100,30,18
+42,17,North Haven,3,Northern tundra,0,mixed,6,37,0,70,100,30,24
+42,17,North Haven,3,Northern tundra,0,one_busy_skip_fifth,6,37,0,4,4,8,8
+42,18,Old Port,4,Temperate woodland,0,approve,5,37,0,70,100,30,20
+42,18,Old Port,4,Temperate woodland,0,one_busy,5,37,0,70,100,30,20
+42,18,Old Port,4,Temperate woodland,0,two_busy_recover,5,37,0,0,0,16,9
+42,18,Old Port,4,Temperate woodland,0,skip_fifth,5,37,0,70,100,25,20
+42,18,Old Port,4,Temperate woodland,0,rotate,5,37,0,70,100,30,20
+42,18,Old Port,4,Temperate woodland,0,mixed,5,37,0,70,100,30,20
+42,18,Old Port,4,Temperate woodland,0,one_busy_skip_fifth,5,37,0,70,70,25,15
+42,19,Old Bastion,5,Wildflower meadow,1,approve,5,37,0,70,100,30,24
+42,19,Old Bastion,5,Wildflower meadow,1,one_busy,5,37,0,70,100,30,22
+42,19,Old Bastion,5,Wildflower meadow,1,two_busy_recover,5,37,0,0,0,16,7
+42,19,Old Bastion,5,Wildflower meadow,1,skip_fifth,5,37,0,70,100,25,20
+42,19,Old Bastion,5,Wildflower meadow,1,rotate,5,37,0,70,100,30,25
+42,19,Old Bastion,5,Wildflower meadow,1,mixed,5,37,0,70,100,30,24
+42,19,Old Bastion,5,Wildflower meadow,1,one_busy_skip_fifth,5,37,4,0,0,3,0
+42,20,North Cape,7,Northern tundra,0,approve,4,37,0,70,100,30,26
+42,20,North Cape,7,Northern tundra,0,one_busy,4,37,90,0,0,2,0
+42,20,North Cape,7,Northern tundra,0,two_busy_recover,4,37,0,0,0,9,6
+42,20,North Cape,7,Northern tundra,0,skip_fifth,4,37,0,0,0,8,8
+42,20,North Cape,7,Northern tundra,0,rotate,4,37,0,70,95,30,26
+42,20,North Cape,7,Northern tundra,0,mixed,4,37,0,70,100,30,26
+42,20,North Cape,7,Northern tundra,0,one_busy_skip_fifth,4,37,201,0,0,0,0
+42,21,Stone Cape,4,Wildflower meadow,0,approve,5,37,0,70,100,30,20
+42,21,Stone Cape,4,Wildflower meadow,0,one_busy,5,37,0,70,100,30,20
+42,21,Stone Cape,4,Wildflower meadow,0,two_busy_recover,5,37,0,36,42,30,20
+42,21,Stone Cape,4,Wildflower meadow,0,skip_fifth,5,37,0,70,100,25,15
+42,21,Stone Cape,4,Wildflower meadow,0,rotate,5,37,0,70,100,30,20
+42,21,Stone Cape,4,Wildflower meadow,0,mixed,5,37,0,70,100,30,20
+42,21,Stone Cape,4,Wildflower meadow,0,one_busy_skip_fifth,5,37,0,70,100,25,14
+42,22,Old Haven,0,Wildflower meadow,0,approve,6,37,0,70,100,30,24
+42,22,Old Haven,0,Wildflower meadow,0,one_busy,6,37,0,70,100,30,24
+42,22,Old Haven,0,Wildflower meadow,0,two_busy_recover,6,37,0,70,100,30,24
+42,22,Old Haven,0,Wildflower meadow,0,skip_fifth,6,37,0,70,100,24,18
+42,22,Old Haven,0,Wildflower meadow,0,rotate,6,37,0,70,100,30,24
+42,22,Old Haven,0,Wildflower meadow,0,mixed,6,37,0,70,100,36,24
+42,22,Old Haven,0,Wildflower meadow,0,one_busy_skip_fifth,6,37,0,70,100,24,18
+42,23,Green Port,2,Wildflower meadow,1,approve,6,37,0,70,100,30,18
+42,23,Green Port,2,Wildflower meadow,1,one_busy,6,37,0,70,100,30,18
+42,23,Green Port,2,Wildflower meadow,1,two_busy_recover,6,37,0,0,0,19,9
+42,23,Green Port,2,Wildflower meadow,1,skip_fifth,6,37,0,70,100,24,8
+42,23,Green Port,2,Wildflower meadow,1,rotate,6,37,0,70,100,30,18
+42,23,Green Port,2,Wildflower meadow,1,mixed,6,37,0,70,100,30,18
+42,23,Green Port,2,Wildflower meadow,1,one_busy_skip_fifth,6,37,2,46,46,9,3
+42,24,Far Island,2,Temperate woodland,1,approve,6,37,0,70,100,30,24
+42,24,Far Island,2,Temperate woodland,1,one_busy,6,37,0,70,100,30,24
+42,24,Far Island,2,Temperate woodland,1,two_busy_recover,6,37,0,70,100,30,19
+42,24,Far Island,2,Temperate woodland,1,skip_fifth,6,37,0,70,100,24,18
+42,24,Far Island,2,Temperate woodland,1,rotate,6,37,0,70,100,30,24
+42,24,Far Island,2,Temperate woodland,1,mixed,6,37,0,70,100,30,24
+42,24,Far Island,2,Temperate woodland,1,one_busy_skip_fifth,6,37,0,70,100,24,12
+42,25,Far Bastion,5,Temperate woodland,1,approve,5,37,0,70,100,30,20
+42,25,Far Bastion,5,Temperate woodland,1,one_busy,5,37,0,70,100,30,20
+42,25,Far Bastion,5,Temperate woodland,1,two_busy_recover,5,37,0,0,0,16,9
+42,25,Far Bastion,5,Temperate woodland,1,skip_fifth,5,37,0,70,100,25,15
+42,25,Far Bastion,5,Temperate woodland,1,rotate,5,37,0,70,100,30,20
+42,25,Far Bastion,5,Temperate woodland,1,mixed,5,37,0,70,100,30,25
+42,25,Far Bastion,5,Temperate woodland,1,one_busy_skip_fifth,5,37,0,67,67,25,12
+42,26,Stone Bastion,7,Northern tundra,0,approve,4,37,0,70,100,30,25
+42,26,Stone Bastion,7,Northern tundra,0,one_busy,4,37,114,0,0,2,0
+42,26,Stone Bastion,7,Northern tundra,0,two_busy_recover,4,37,0,0,0,9,4
+42,26,Stone Bastion,7,Northern tundra,0,skip_fifth,4,37,0,70,84,26,18
+42,26,Stone Bastion,7,Northern tundra,0,rotate,4,37,0,70,90,30,25
+42,26,Stone Bastion,7,Northern tundra,0,mixed,4,37,0,70,94,30,25
+42,26,Stone Bastion,7,Northern tundra,0,one_busy_skip_fifth,4,37,205,0,0,0,0
+742019,0,Pineford,7,Reed marsh,0,approve,4,37,0,70,100,30,22
+742019,0,Pineford,7,Reed marsh,0,one_busy,4,37,0,70,100,30,20
+742019,0,Pineford,7,Reed marsh,0,two_busy_recover,4,37,0,0,0,11,7
+742019,0,Pineford,7,Reed marsh,0,skip_fifth,4,37,0,70,100,26,18
+742019,0,Pineford,7,Reed marsh,0,rotate,4,37,0,70,100,30,26
+742019,0,Pineford,7,Reed marsh,0,mixed,4,37,0,70,100,30,22
+742019,0,Pineford,7,Reed marsh,0,one_busy_skip_fifth,4,37,43,0,0,0,0
+742019,1,Quiet Glade,7,Temperate woodland,0,approve,4,47,0,70,100,26,25
+742019,1,Quiet Glade,7,Temperate woodland,0,one_busy,4,47,0,70,100,21,21
+742019,1,Quiet Glade,7,Temperate woodland,0,two_busy_recover,4,47,0,0,0,9,7
+742019,1,Quiet Glade,7,Temperate woodland,0,skip_fifth,4,47,0,70,100,26,18
+742019,1,Quiet Glade,7,Temperate woodland,0,rotate,4,47,0,70,100,26,25
+742019,1,Quiet Glade,7,Temperate woodland,0,mixed,4,47,0,70,100,26,25
+742019,1,Quiet Glade,7,Temperate woodland,0,one_busy_skip_fifth,4,47,64,0,0,0,0
+742019,2,Saltwater Wharf,5,Reed marsh,1,approve,5,37,0,70,100,30,20
+742019,2,Saltwater Wharf,5,Reed marsh,1,one_busy,5,37,0,70,100,30,18
+742019,2,Saltwater Wharf,5,Reed marsh,1,two_busy_recover,5,37,0,0,0,16,10
+742019,2,Saltwater Wharf,5,Reed marsh,1,skip_fifth,5,37,0,70,100,25,10
+742019,2,Saltwater Wharf,5,Reed marsh,1,rotate,5,37,0,70,100,30,25
+742019,2,Saltwater Wharf,5,Reed marsh,1,mixed,5,37,0,70,100,34,20
+742019,2,Saltwater Wharf,5,Reed marsh,1,one_busy_skip_fifth,5,37,0,58,58,25,5
+742019,3,Ironhold,4,Rocky highlands,0,approve,5,37,0,70,100,30,20
+742019,3,Ironhold,4,Rocky highlands,0,one_busy,5,37,0,70,79,18,11
+742019,3,Ironhold,4,Rocky highlands,0,two_busy_recover,5,37,1,0,0,13,4
+742019,3,Ironhold,4,Rocky highlands,0,skip_fifth,5,37,0,70,100,23,15
+742019,3,Ironhold,4,Rocky highlands,0,rotate,5,37,0,70,100,30,20
+742019,3,Ironhold,4,Rocky highlands,0,mixed,5,37,0,70,100,30,20
+742019,3,Ironhold,4,Rocky highlands,0,one_busy_skip_fifth,5,37,75,0,0,0,0
+742019,4,Moon Academy,0,Wildflower meadow,0,approve,6,37,0,70,100,30,18
+742019,4,Moon Academy,0,Wildflower meadow,0,one_busy,6,37,0,70,100,30,18
+742019,4,Moon Academy,0,Wildflower meadow,0,two_busy_recover,6,37,0,70,100,30,18
+742019,4,Moon Academy,0,Wildflower meadow,0,skip_fifth,6,37,0,70,100,24,18
+742019,4,Moon Academy,0,Wildflower meadow,0,rotate,6,37,0,70,100,30,19
+742019,4,Moon Academy,0,Wildflower meadow,0,mixed,6,37,0,70,100,36,18
+742019,4,Moon Academy,0,Wildflower meadow,0,one_busy_skip_fifth,6,37,0,70,100,24,15
+742019,5,Copper Beacon,3,Temperate woodland,0,approve,6,37,0,70,100,30,18
+742019,5,Copper Beacon,3,Temperate woodland,0,one_busy,6,37,0,70,100,30,18
+742019,5,Copper Beacon,3,Temperate woodland,0,two_busy_recover,6,37,0,49,49,28,16
+742019,5,Copper Beacon,3,Temperate woodland,0,skip_fifth,6,37,0,70,100,24,17
+742019,5,Copper Beacon,3,Temperate woodland,0,rotate,6,37,0,70,100,30,18
+742019,5,Copper Beacon,3,Temperate woodland,0,mixed,6,37,0,70,100,30,18
+742019,5,Copper Beacon,3,Temperate woodland,0,one_busy_skip_fifth,6,37,0,70,94,21,15
+742019,6,Pearl Haven,2,Rocky highlands,1,approve,6,37,0,70,100,30,18
+742019,6,Pearl Haven,2,Rocky highlands,1,one_busy,6,37,0,70,100,30,18
+742019,6,Pearl Haven,2,Rocky highlands,1,two_busy_recover,6,37,0,0,0,24,18
+742019,6,Pearl Haven,2,Rocky highlands,1,skip_fifth,6,37,0,70,100,24,12
+742019,6,Pearl Haven,2,Rocky highlands,1,rotate,6,37,0,70,100,30,18
+742019,6,Pearl Haven,2,Rocky highlands,1,mixed,6,37,0,70,100,30,20
+742019,6,Pearl Haven,2,Rocky highlands,1,one_busy_skip_fifth,6,37,0,70,94,24,12
+742019,7,Black Palisade,6,Rocky highlands,0,approve,5,37,0,70,100,30,20
+742019,7,Black Palisade,6,Rocky highlands,0,one_busy,5,37,0,0,0,5,5
+742019,7,Black Palisade,6,Rocky highlands,0,two_busy_recover,5,37,0,0,0,13,7
+742019,7,Black Palisade,6,Rocky highlands,0,skip_fifth,5,37,0,70,100,25,15
+742019,7,Black Palisade,6,Rocky highlands,0,rotate,5,37,0,70,100,30,20
+742019,7,Black Palisade,6,Rocky highlands,0,mixed,5,37,0,70,100,30,20
+742019,7,Black Palisade,6,Rocky highlands,0,one_busy_skip_fifth,5,37,96,0,0,0,0
+742019,8,Archive of Tides,1,Temperate woodland,0,approve,7,37,0,70,100,30,9
+742019,8,Archive of Tides,1,Temperate woodland,0,one_busy,7,37,0,70,100,30,9
+742019,8,Archive of Tides,1,Temperate woodland,0,two_busy_recover,7,37,0,70,100,30,9
+742019,8,Archive of Tides,1,Temperate woodland,0,skip_fifth,7,37,0,70,100,23,9
+742019,8,Archive of Tides,1,Temperate woodland,0,rotate,7,37,0,70,100,30,15
+742019,8,Archive of Tides,1,Temperate woodland,0,mixed,7,37,0,70,100,30,9
+742019,8,Archive of Tides,1,Temperate woodland,0,one_busy_skip_fifth,7,37,0,70,95,23,9
+742019,9,Stone Haven,5,Northern tundra,1,approve,5,37,0,70,100,30,19
+742019,9,Stone Haven,5,Northern tundra,1,one_busy,5,37,0,70,100,30,17
+742019,9,Stone Haven,5,Northern tundra,1,two_busy_recover,5,37,0,0,0,16,5
+742019,9,Stone Haven,5,Northern tundra,1,skip_fifth,5,37,0,70,100,25,19
+742019,9,Stone Haven,5,Northern tundra,1,rotate,5,37,0,70,100,30,20
+742019,9,Stone Haven,5,Northern tundra,1,mixed,5,37,0,70,100,30,19
+742019,9,Stone Haven,5,Northern tundra,1,one_busy_skip_fifth,5,37,13,0,0,3,0
+742019,10,Stone Bastion,7,Northern tundra,0,approve,4,37,0,70,100,26,22
+742019,10,Stone Bastion,7,Northern tundra,0,one_busy,4,37,81,0,0,0,0
+742019,10,Stone Bastion,7,Northern tundra,0,two_busy_recover,4,37,1,0,0,6,3
+742019,10,Stone Bastion,7,Northern tundra,0,skip_fifth,4,37,0,70,94,26,18
+742019,10,Stone Bastion,7,Northern tundra,0,rotate,4,37,0,70,95,24,22
+742019,10,Stone Bastion,7,Northern tundra,0,mixed,4,37,0,70,83,26,26
+742019,10,Stone Bastion,7,Northern tundra,0,one_busy_skip_fifth,4,37,190,0,0,0,0
+742019,11,White Bastion,5,Northern tundra,1,approve,5,37,0,70,100,30,20
+742019,11,White Bastion,5,Northern tundra,1,one_busy,5,37,0,70,100,30,20
+742019,11,White Bastion,5,Northern tundra,1,two_busy_recover,5,37,0,0,0,16,8
+742019,11,White Bastion,5,Northern tundra,1,skip_fifth,5,37,0,70,100,25,20
+742019,11,White Bastion,5,Northern tundra,1,rotate,5,37,0,70,100,30,20
+742019,11,White Bastion,5,Northern tundra,1,mixed,5,37,0,70,100,34,20
+742019,11,White Bastion,5,Northern tundra,1,one_busy_skip_fifth,5,37,5,0,0,3,0
+742019,12,River Island,5,Northern tundra,1,approve,5,37,0,70,100,30,20
+742019,12,River Island,5,Northern tundra,1,one_busy,5,37,0,70,100,30,20
+742019,12,River Island,5,Northern tundra,1,two_busy_recover,5,37,0,0,0,14,8
+742019,12,River Island,5,Northern tundra,1,skip_fifth,5,37,0,70,100,25,15
+742019,12,River Island,5,Northern tundra,1,rotate,5,37,0,70,100,30,24
+742019,12,River Island,5,Northern tundra,1,mixed,5,37,0,70,100,30,20
+742019,12,River Island,5,Northern tundra,1,one_busy_skip_fifth,5,37,17,0,0,3,0
+742019,13,Stone Bastion,6,Northern tundra,0,approve,5,37,0,70,100,30,25
+742019,13,Stone Bastion,6,Northern tundra,0,one_busy,5,37,0,70,82,21,16
+742019,13,Stone Bastion,6,Northern tundra,0,two_busy_recover,5,37,0,0,0,13,8
+742019,13,Stone Bastion,6,Northern tundra,0,skip_fifth,5,37,0,70,100,25,18
+742019,13,Stone Bastion,6,Northern tundra,0,rotate,5,37,0,70,100,30,25
+742019,13,Stone Bastion,6,Northern tundra,0,mixed,5,37,0,70,100,30,25
+742019,13,Stone Bastion,6,Northern tundra,0,one_busy_skip_fifth,5,37,78,0,0,0,0
+742019,14,Quiet Haven,4,Northern tundra,0,approve,5,37,0,70,100,30,25
+742019,14,Quiet Haven,4,Northern tundra,0,one_busy,5,37,0,70,98,21,16
+742019,14,Quiet Haven,4,Northern tundra,0,two_busy_recover,5,37,0,0,0,15,8
+742019,14,Quiet Haven,4,Northern tundra,0,skip_fifth,5,37,0,70,100,25,20
+742019,14,Quiet Haven,4,Northern tundra,0,rotate,5,37,0,70,100,30,25
+742019,14,Quiet Haven,4,Northern tundra,0,mixed,5,37,0,70,100,30,25
+742019,14,Quiet Haven,4,Northern tundra,0,one_busy_skip_fifth,5,37,69,0,0,0,0
+742019,15,Old Port,6,Northern tundra,0,approve,5,37,0,70,100,30,20
+742019,15,Old Port,6,Northern tundra,0,one_busy,5,37,0,68,68,18,16
+742019,15,Old Port,6,Northern tundra,0,two_busy_recover,5,37,0,0,0,13,5
+742019,15,Old Port,6,Northern tundra,0,skip_fifth,5,37,0,70,95,23,13
+742019,15,Old Port,6,Northern tundra,0,rotate,5,37,0,70,100,30,20
+742019,15,Old Port,6,Northern tundra,0,mixed,5,37,0,70,100,30,20
+742019,15,Old Port,6,Northern tundra,0,one_busy_skip_fifth,5,37,84,0,0,0,0
+742019,16,Far Cape,5,Rocky highlands,1,approve,5,37,0,70,100,30,20
+742019,16,Far Cape,5,Rocky highlands,1,one_busy,5,37,0,70,100,30,20
+742019,16,Far Cape,5,Rocky highlands,1,two_busy_recover,5,37,0,0,0,15,6
+742019,16,Far Cape,5,Rocky highlands,1,skip_fifth,5,37,0,70,100,25,18
+742019,16,Far Cape,5,Rocky highlands,1,rotate,5,37,0,70,100,30,20
+742019,16,Far Cape,5,Rocky highlands,1,mixed,5,37,0,70,100,30,20
+742019,16,Far Cape,5,Rocky highlands,1,one_busy_skip_fifth,5,37,0,0,0,8,8
+742019,17,Stone Port,7,Temperate woodland,0,approve,4,37,0,70,100,26,24
+742019,17,Stone Port,7,Temperate woodland,0,one_busy,4,37,0,70,100,15,15
+742019,17,Stone Port,7,Temperate woodland,0,two_busy_recover,4,37,0,0,0,6,6
+742019,17,Stone Port,7,Temperate woodland,0,skip_fifth,4,37,0,70,100,26,18
+742019,17,Stone Port,7,Temperate woodland,0,rotate,4,37,0,70,100,26,24
+742019,17,Stone Port,7,Temperate woodland,0,mixed,4,37,0,70,100,26,24
+742019,17,Stone Port,7,Temperate woodland,0,one_busy_skip_fifth,4,37,73,0,0,0,0
+742019,18,River Port,2,Temperate woodland,1,approve,6,37,0,70,100,29,23
+742019,18,River Port,2,Temperate woodland,1,one_busy,6,37,0,70,100,27,21
+742019,18,River Port,2,Temperate woodland,1,two_busy_recover,6,37,0,70,95,25,19
+742019,18,River Port,2,Temperate woodland,1,skip_fifth,6,37,0,70,100,18,16
+742019,18,River Port,2,Temperate woodland,1,rotate,6,37,0,70,100,29,23
+742019,18,River Port,2,Temperate woodland,1,mixed,6,37,0,70,100,29,23
+742019,18,River Port,2,Temperate woodland,1,one_busy_skip_fifth,6,37,0,70,100,18,12
+742019,19,Quiet Bastion,7,Reed marsh,0,approve,4,37,0,70,100,26,26
+742019,19,Quiet Bastion,7,Reed marsh,0,one_busy,4,37,0,70,100,23,23
+742019,19,Quiet Bastion,7,Reed marsh,0,two_busy_recover,4,37,0,0,0,7,7
+742019,19,Quiet Bastion,7,Reed marsh,0,skip_fifth,4,37,0,70,100,26,22
+742019,19,Quiet Bastion,7,Reed marsh,0,rotate,4,37,0,70,100,26,26
+742019,19,Quiet Bastion,7,Reed marsh,0,mixed,4,37,0,70,100,26,26
+742019,19,Quiet Bastion,7,Reed marsh,0,one_busy_skip_fifth,4,37,60,0,0,0,0
+742019,20,Quiet Island,2,Wildflower meadow,1,approve,6,37,0,70,100,30,18
+742019,20,Quiet Island,2,Wildflower meadow,1,one_busy,6,37,0,70,100,30,18
+742019,20,Quiet Island,2,Wildflower meadow,1,two_busy_recover,6,37,0,0,0,20,12
+742019,20,Quiet Island,2,Wildflower meadow,1,skip_fifth,6,37,0,70,100,24,15
+742019,20,Quiet Island,2,Wildflower meadow,1,rotate,6,37,0,70,100,30,18
+742019,20,Quiet Island,2,Wildflower meadow,1,mixed,6,37,0,70,100,30,18
+742019,20,Quiet Island,2,Wildflower meadow,1,one_busy_skip_fifth,6,37,0,70,85,12,7
+742019,21,Far Island,7,Temperate woodland,0,approve,4,37,0,70,100,30,22
+742019,21,Far Island,7,Temperate woodland,0,one_busy,4,37,0,70,100,25,22
+742019,21,Far Island,7,Temperate woodland,0,two_busy_recover,4,37,0,0,0,13,5
+742019,21,Far Island,7,Temperate woodland,0,skip_fifth,4,37,0,70,100,26,22
+742019,21,Far Island,7,Temperate woodland,0,rotate,4,37,0,70,100,30,22
+742019,21,Far Island,7,Temperate woodland,0,mixed,4,37,0,70,100,33,26
+742019,21,Far Island,7,Temperate woodland,0,one_busy_skip_fifth,4,37,0,24,24,9,9
+742019,22,Stone Cape,7,Reed marsh,0,approve,4,37,0,70,100,30,22
+742019,22,Stone Cape,7,Reed marsh,0,one_busy,4,37,0,70,100,30,22
+742019,22,Stone Cape,7,Reed marsh,0,two_busy_recover,4,37,0,0,0,11,5
+742019,22,Stone Cape,7,Reed marsh,0,skip_fifth,4,37,0,70,100,26,18
+742019,22,Stone Cape,7,Reed marsh,0,rotate,4,37,0,70,100,30,22
+742019,22,Stone Cape,7,Reed marsh,0,mixed,4,37,0,70,100,30,23
+742019,22,Stone Cape,7,Reed marsh,0,one_busy_skip_fifth,4,37,65,0,0,0,0
+742019,23,Old Island,4,Temperate woodland,0,approve,5,37,0,70,100,30,25
+742019,23,Old Island,4,Temperate woodland,0,one_busy,5,37,0,70,100,30,25
+742019,23,Old Island,4,Temperate woodland,0,two_busy_recover,5,37,0,0,0,16,11
+742019,23,Old Island,4,Temperate woodland,0,skip_fifth,5,37,0,70,100,25,20
+742019,23,Old Island,4,Temperate woodland,0,rotate,5,37,0,70,100,30,25
+742019,23,Old Island,4,Temperate woodland,0,mixed,5,37,0,70,100,34,25
+742019,23,Old Island,4,Temperate woodland,0,one_busy_skip_fifth,5,37,0,70,94,25,16
+742019,24,White Port,2,Golden steppe,1,approve,6,37,0,70,100,30,18
+742019,24,White Port,2,Golden steppe,1,one_busy,6,37,0,70,100,30,18
+742019,24,White Port,2,Golden steppe,1,two_busy_recover,6,37,0,67,68,30,18
+742019,24,White Port,2,Golden steppe,1,skip_fifth,6,37,0,70,100,24,12
+742019,24,White Port,2,Golden steppe,1,rotate,6,37,0,70,100,30,18
+742019,24,White Port,2,Golden steppe,1,mixed,6,37,0,70,100,35,18
+742019,24,White Port,2,Golden steppe,1,one_busy_skip_fifth,6,37,0,70,100,24,12
+742019,25,Far Cape,3,Temperate woodland,0,approve,6,37,0,70,100,30,18
+742019,25,Far Cape,3,Temperate woodland,0,one_busy,6,37,0,70,100,30,18
+742019,25,Far Cape,3,Temperate woodland,0,two_busy_recover,6,37,0,56,56,30,18
+742019,25,Far Cape,3,Temperate woodland,0,skip_fifth,6,37,0,70,100,24,16
+742019,25,Far Cape,3,Temperate woodland,0,rotate,6,37,0,70,100,30,18
+742019,25,Far Cape,3,Temperate woodland,0,mixed,6,37,0,70,100,30,18
+742019,25,Far Cape,3,Temperate woodland,0,one_busy_skip_fifth,6,37,0,70,90,24,12
+742019,26,River Bastion,5,Temperate woodland,1,approve,5,37,0,70,100,24,20
+742019,26,River Bastion,5,Temperate woodland,1,one_busy,5,37,0,70,100,22,20
+742019,26,River Bastion,5,Temperate woodland,1,two_busy_recover,5,37,0,0,0,7,7
+742019,26,River Bastion,5,Temperate woodland,1,skip_fifth,5,37,0,70,100,24,15
+742019,26,River Bastion,5,Temperate woodland,1,rotate,5,37,0,70,100,25,25
+742019,26,River Bastion,5,Temperate woodland,1,mixed,5,37,0,70,100,24,24
+742019,26,River Bastion,5,Temperate woodland,1,one_busy_skip_fifth,5,37,0,4,4,3,3
+742019,27,Stone Frontier,4,Wildflower meadow,0,approve,5,37,0,70,100,30,25
+742019,27,Stone Frontier,4,Wildflower meadow,0,one_busy,5,37,0,70,100,30,24
+742019,27,Stone Frontier,4,Wildflower meadow,0,two_busy_recover,5,37,0,70,87,27,22
+742019,27,Stone Frontier,4,Wildflower meadow,0,skip_fifth,5,37,0,70,100,25,20
+742019,27,Stone Frontier,4,Wildflower meadow,0,rotate,5,37,0,70,100,30,25
+742019,27,Stone Frontier,4,Wildflower meadow,0,mixed,5,37,0,70,100,30,25
+742019,27,Stone Frontier,4,Wildflower meadow,0,one_busy_skip_fifth,5,37,0,70,100,23,18
+742019,28,River Bastion,0,Golden steppe,0,approve,6,37,0,70,100,30,18
+742019,28,River Bastion,0,Golden steppe,0,one_busy,6,37,0,70,100,30,18
+742019,28,River Bastion,0,Golden steppe,0,two_busy_recover,6,37,0,0,38,30,16
+742019,28,River Bastion,0,Golden steppe,0,skip_fifth,6,37,0,70,100,24,12
+742019,28,River Bastion,0,Golden steppe,0,rotate,6,37,0,70,100,30,18
+742019,28,River Bastion,0,Golden steppe,0,mixed,6,37,0,70,100,30,20
+742019,28,River Bastion,0,Golden steppe,0,one_busy_skip_fifth,6,37,0,69,100,24,9
+814013,0,Pineford,7,Temperate woodland,0,approve,4,37,0,70,100,30,22
+814013,0,Pineford,7,Temperate woodland,0,one_busy,4,37,0,70,71,17,10
+814013,0,Pineford,7,Temperate woodland,0,two_busy_recover,4,37,0,0,0,12,4
+814013,0,Pineford,7,Temperate woodland,0,skip_fifth,4,37,0,70,100,26,22
+814013,0,Pineford,7,Temperate woodland,0,rotate,4,37,0,70,100,30,22
+814013,0,Pineford,7,Temperate woodland,0,mixed,4,37,0,70,100,30,22
+814013,0,Pineford,7,Temperate woodland,0,one_busy_skip_fifth,4,37,71,0,0,0,0
+814013,1,Quiet Glade,7,Rocky highlands,0,approve,4,47,0,70,100,30,22
+814013,1,Quiet Glade,7,Rocky highlands,0,one_busy,4,47,81,0,0,2,0
+814013,1,Quiet Glade,7,Rocky highlands,0,two_busy_recover,4,47,1,0,0,9,3
+814013,1,Quiet Glade,7,Rocky highlands,0,skip_fifth,4,47,0,48,49,26,18
+814013,1,Quiet Glade,7,Rocky highlands,0,rotate,4,47,0,70,94,30,26
+814013,1,Quiet Glade,7,Rocky highlands,0,mixed,4,47,0,70,95,30,22
+814013,1,Quiet Glade,7,Rocky highlands,0,one_busy_skip_fifth,4,47,195,0,0,0,0
+814013,2,Saltwater Wharf,5,Reed marsh,1,approve,5,37,0,70,100,30,20
+814013,2,Saltwater Wharf,5,Reed marsh,1,one_busy,5,37,0,70,100,30,18
+814013,2,Saltwater Wharf,5,Reed marsh,1,two_busy_recover,5,37,0,0,0,15,10
+814013,2,Saltwater Wharf,5,Reed marsh,1,skip_fifth,5,37,0,70,100,25,19
+814013,2,Saltwater Wharf,5,Reed marsh,1,rotate,5,37,0,70,100,30,20
+814013,2,Saltwater Wharf,5,Reed marsh,1,mixed,5,37,0,70,100,30,20
+814013,2,Saltwater Wharf,5,Reed marsh,1,one_busy_skip_fifth,5,37,0,69,69,21,16
+814013,3,Ironhold,4,Reed marsh,0,approve,5,37,0,70,100,30,19
+814013,3,Ironhold,4,Reed marsh,0,one_busy,5,37,0,70,100,30,17
+814013,3,Ironhold,4,Reed marsh,0,two_busy_recover,5,37,0,0,0,16,7
+814013,3,Ironhold,4,Reed marsh,0,skip_fifth,5,37,0,70,100,25,15
+814013,3,Ironhold,4,Reed marsh,0,rotate,5,37,0,70,100,30,19
+814013,3,Ironhold,4,Reed marsh,0,mixed,5,37,0,70,100,30,19
+814013,3,Ironhold,4,Reed marsh,0,one_busy_skip_fifth,5,37,18,0,0,2,0
+814013,4,Moon Academy,0,Temperate woodland,0,approve,6,37,0,70,100,30,18
+814013,4,Moon Academy,0,Temperate woodland,0,one_busy,6,37,0,70,100,30,18
+814013,4,Moon Academy,0,Temperate woodland,0,two_busy_recover,6,37,0,62,87,30,18
+814013,4,Moon Academy,0,Temperate woodland,0,skip_fifth,6,37,0,70,100,24,16
+814013,4,Moon Academy,0,Temperate woodland,0,rotate,6,37,0,70,100,30,18
+814013,4,Moon Academy,0,Temperate woodland,0,mixed,6,37,0,70,100,35,24
+814013,4,Moon Academy,0,Temperate woodland,0,one_busy_skip_fifth,6,37,0,70,100,24,12
+814013,5,Copper Beacon,3,Rocky highlands,0,approve,6,37,0,70,100,30,18
+814013,5,Copper Beacon,3,Rocky highlands,0,one_busy,6,37,0,70,100,26,18
+814013,5,Copper Beacon,3,Rocky highlands,0,two_busy_recover,6,37,0,0,0,17,12
+814013,5,Copper Beacon,3,Rocky highlands,0,skip_fifth,6,37,0,70,100,24,11
+814013,5,Copper Beacon,3,Rocky highlands,0,rotate,6,37,0,70,100,30,18
+814013,5,Copper Beacon,3,Rocky highlands,0,mixed,6,37,0,70,100,34,18
+814013,5,Copper Beacon,3,Rocky highlands,0,one_busy_skip_fifth,6,37,14,0,0,3,0
+814013,6,Pearl Haven,2,Reed marsh,1,approve,6,37,0,70,100,29,18
+814013,6,Pearl Haven,2,Reed marsh,1,one_busy,6,37,0,70,100,27,18
+814013,6,Pearl Haven,2,Reed marsh,1,two_busy_recover,6,37,0,70,72,25,15
+814013,6,Pearl Haven,2,Reed marsh,1,skip_fifth,6,37,0,70,100,18,12
+814013,6,Pearl Haven,2,Reed marsh,1,rotate,6,37,0,70,100,29,23
+814013,6,Pearl Haven,2,Reed marsh,1,mixed,6,37,0,70,100,29,23
+814013,6,Pearl Haven,2,Reed marsh,1,one_busy_skip_fifth,6,37,0,70,100,15,9
+814013,7,Black Palisade,6,Golden steppe,0,approve,5,37,0,70,100,25,20
+814013,7,Black Palisade,6,Golden steppe,0,one_busy,5,37,0,70,100,25,20
+814013,7,Black Palisade,6,Golden steppe,0,two_busy_recover,5,37,0,0,0,10,9
+814013,7,Black Palisade,6,Golden steppe,0,skip_fifth,5,37,0,70,100,25,20
+814013,7,Black Palisade,6,Golden steppe,0,rotate,5,37,0,70,100,25,20
+814013,7,Black Palisade,6,Golden steppe,0,mixed,5,37,0,70,100,25,20
+814013,7,Black Palisade,6,Golden steppe,0,one_busy_skip_fifth,5,37,0,0,39,25,18
+814013,8,Archive of Tides,1,Wildflower meadow,0,approve,7,37,0,70,100,23,16
+814013,8,Archive of Tides,1,Wildflower meadow,0,one_busy,7,37,0,70,100,23,16
+814013,8,Archive of Tides,1,Wildflower meadow,0,two_busy_recover,7,37,0,70,100,23,16
+814013,8,Archive of Tides,1,Wildflower meadow,0,skip_fifth,7,37,0,70,100,23,9
+814013,8,Archive of Tides,1,Wildflower meadow,0,rotate,7,37,0,70,100,23,23
+814013,8,Archive of Tides,1,Wildflower meadow,0,mixed,7,37,0,70,100,23,16
+814013,8,Archive of Tides,1,Wildflower meadow,0,one_busy_skip_fifth,7,37,0,70,100,23,9
+814013,9,Stone Island,5,Northern tundra,1,approve,5,37,0,70,100,30,25
+814013,9,Stone Island,5,Northern tundra,1,one_busy,5,37,0,70,100,30,25
+814013,9,Stone Island,5,Northern tundra,1,two_busy_recover,5,37,0,0,0,15,10
+814013,9,Stone Island,5,Northern tundra,1,skip_fifth,5,37,0,70,100,25,20
+814013,9,Stone Island,5,Northern tundra,1,rotate,5,37,0,70,100,30,25
+814013,9,Stone Island,5,Northern tundra,1,mixed,5,37,0,70,100,30,25
+814013,9,Stone Island,5,Northern tundra,1,one_busy_skip_fifth,5,37,9,0,0,3,3
+814013,10,River Frontier,7,Northern tundra,0,approve,4,37,0,70,100,28,26
+814013,10,River Frontier,7,Northern tundra,0,one_busy,4,37,134,0,0,2,0
+814013,10,River Frontier,7,Northern tundra,0,two_busy_recover,4,37,0,0,0,8,6
+814013,10,River Frontier,7,Northern tundra,0,skip_fifth,4,37,0,70,90,22,21
+814013,10,River Frontier,7,Northern tundra,0,rotate,4,37,0,70,95,28,26
+814013,10,River Frontier,7,Northern tundra,0,mixed,4,37,0,70,95,24,24
+814013,10,River Frontier,7,Northern tundra,0,one_busy_skip_fifth,4,37,197,0,0,0,0
+814013,11,Stone Bastion,4,Northern tundra,0,approve,5,37,0,70,100,30,25
+814013,11,Stone Bastion,4,Northern tundra,0,one_busy,5,37,0,70,100,24,21
+814013,11,Stone Bastion,4,Northern tundra,0,two_busy_recover,5,37,0,0,0,16,8
+814013,11,Stone Bastion,4,Northern tundra,0,skip_fifth,5,37,0,70,100,25,20
+814013,11,Stone Bastion,4,Northern tundra,0,rotate,5,37,0,70,100,30,25
+814013,11,Stone Bastion,4,Northern tundra,0,mixed,5,37,0,70,100,30,25
+814013,11,Stone Bastion,4,Northern tundra,0,one_busy_skip_fifth,5,37,76,0,0,0,0
+814013,12,Old Bastion,7,Northern tundra,0,approve,4,37,0,70,100,30,22
+814013,12,Old Bastion,7,Northern tundra,0,one_busy,4,37,98,0,0,2,0
+814013,12,Old Bastion,7,Northern tundra,0,two_busy_recover,4,37,4,0,0,10,0
+814013,12,Old Bastion,7,Northern tundra,0,skip_fifth,4,37,0,70,87,26,20
+814013,12,Old Bastion,7,Northern tundra,0,rotate,4,37,0,70,95,30,22
+814013,12,Old Bastion,7,Northern tundra,0,mixed,4,37,0,70,87,30,22
+814013,12,Old Bastion,7,Northern tundra,0,one_busy_skip_fifth,4,37,182,0,0,0,0
+814013,13,Stone Cape,5,Northern tundra,1,approve,5,37,0,70,100,30,24
+814013,13,Stone Cape,5,Northern tundra,1,one_busy,5,37,0,70,100,30,22
+814013,13,Stone Cape,5,Northern tundra,1,two_busy_recover,5,37,0,0,0,16,8
+814013,13,Stone Cape,5,Northern tundra,1,skip_fifth,5,37,0,70,100,25,20
+814013,13,Stone Cape,5,Northern tundra,1,rotate,5,37,0,70,100,30,25
+814013,13,Stone Cape,5,Northern tundra,1,mixed,5,37,0,70,100,30,24
+814013,13,Stone Cape,5,Northern tundra,1,one_busy_skip_fifth,5,37,0,27,27,25,19
+814013,14,River Haven,7,Northern tundra,0,approve,4,37,0,70,100,30,22
+814013,14,River Haven,7,Northern tundra,0,one_busy,4,37,108,0,0,2,0
+814013,14,River Haven,7,Northern tundra,0,two_busy_recover,4,37,1,0,0,11,3
+814013,14,River Haven,7,Northern tundra,0,skip_fifth,4,37,0,70,70,26,16
+814013,14,River Haven,7,Northern tundra,0,rotate,4,37,0,70,95,30,22
+814013,14,River Haven,7,Northern tundra,0,mixed,4,37,0,70,74,30,22
+814013,14,River Haven,7,Northern tundra,0,one_busy_skip_fifth,4,37,176,0,0,0,0
+814013,15,Old Cape,7,Northern tundra,0,approve,4,37,0,70,100,28,22
+814013,15,Old Cape,7,Northern tundra,0,one_busy,4,37,86,0,0,2,0
+814013,15,Old Cape,7,Northern tundra,0,two_busy_recover,4,37,0,0,0,6,4
+814013,15,Old Cape,7,Northern tundra,0,skip_fifth,4,37,0,70,80,18,18
+814013,15,Old Cape,7,Northern tundra,0,rotate,4,37,0,70,90,28,22
+814013,15,Old Cape,7,Northern tundra,0,mixed,4,37,0,70,73,28,22
+814013,15,Old Cape,7,Northern tundra,0,one_busy_skip_fifth,4,37,209,0,0,0,0
+814013,16,Quiet Port,7,Wildflower meadow,0,approve,4,37,0,70,100,30,22
+814013,16,Quiet Port,7,Wildflower meadow,0,one_busy,4,37,0,70,100,30,22
+814013,16,Quiet Port,7,Wildflower meadow,0,two_busy_recover,4,37,0,0,0,14,6
+814013,16,Quiet Port,7,Wildflower meadow,0,skip_fifth,4,37,0,70,100,26,18
+814013,16,Quiet Port,7,Wildflower meadow,0,rotate,4,37,0,70,100,30,22
+814013,16,Quiet Port,7,Wildflower meadow,0,mixed,4,37,0,70,100,30,23
+814013,16,Quiet Port,7,Wildflower meadow,0,one_busy_skip_fifth,4,37,0,70,74,26,18
+814013,17,Green Frontier,7,Temperate woodland,0,approve,4,37,0,70,100,30,26
+814013,17,Green Frontier,7,Temperate woodland,0,one_busy,4,37,0,70,100,22,18
+814013,17,Green Frontier,7,Temperate woodland,0,two_busy_recover,4,37,0,0,0,10,6
+814013,17,Green Frontier,7,Temperate woodland,0,skip_fifth,4,37,0,70,100,26,20
+814013,17,Green Frontier,7,Temperate woodland,0,rotate,4,37,0,70,100,30,26
+814013,17,Green Frontier,7,Temperate woodland,0,mixed,4,37,0,70,100,30,26
+814013,17,Green Frontier,7,Temperate woodland,0,one_busy_skip_fifth,4,37,10,0,0,0,0
+814013,18,Stone Port,5,Temperate woodland,1,approve,5,37,0,70,100,30,24
+814013,18,Stone Port,5,Temperate woodland,1,one_busy,5,37,0,70,100,30,22
+814013,18,Stone Port,5,Temperate woodland,1,two_busy_recover,5,37,0,0,0,16,7
+814013,18,Stone Port,5,Temperate woodland,1,skip_fifth,5,37,0,70,100,25,20
+814013,18,Stone Port,5,Temperate woodland,1,rotate,5,37,0,70,100,30,24
+814013,18,Stone Port,5,Temperate woodland,1,mixed,5,37,0,70,100,38,25
+814013,18,Stone Port,5,Temperate woodland,1,one_busy_skip_fifth,5,37,0,40,40,25,15
+814013,19,Stone Cape,7,Wildflower meadow,0,approve,4,37,0,70,100,30,22
+814013,19,Stone Cape,7,Wildflower meadow,0,one_busy,4,37,0,70,100,30,22
+814013,19,Stone Cape,7,Wildflower meadow,0,two_busy_recover,4,37,0,0,0,13,8
+814013,19,Stone Cape,7,Wildflower meadow,0,skip_fifth,4,37,0,70,100,26,22
+814013,19,Stone Cape,7,Wildflower meadow,0,rotate,4,37,0,70,100,30,22
+814013,19,Stone Cape,7,Wildflower meadow,0,mixed,4,37,0,70,100,30,22
+814013,19,Stone Cape,7,Wildflower meadow,0,one_busy_skip_fifth,4,37,0,70,85,26,20
+814013,20,Old Island,5,Wildflower meadow,1,approve,5,37,0,70,100,30,20
+814013,20,Old Island,5,Wildflower meadow,1,one_busy,5,37,0,70,100,30,20
+814013,20,Old Island,5,Wildflower meadow,1,two_busy_recover,5,37,0,0,0,17,6
+814013,20,Old Island,5,Wildflower meadow,1,skip_fifth,5,37,0,70,100,25,15
+814013,20,Old Island,5,Wildflower meadow,1,rotate,5,37,0,70,100,30,24
+814013,20,Old Island,5,Wildflower meadow,1,mixed,5,37,0,70,100,38,20
+814013,20,Old Island,5,Wildflower meadow,1,one_busy_skip_fifth,5,37,4,0,0,3,0
+814013,21,Stone Haven,5,Wildflower meadow,1,approve,5,37,0,70,100,30,25
+814013,21,Stone Haven,5,Wildflower meadow,1,one_busy,5,37,0,70,100,30,23
+814013,21,Stone Haven,5,Wildflower meadow,1,two_busy_recover,5,37,0,0,0,16,9
+814013,21,Stone Haven,5,Wildflower meadow,1,skip_fifth,5,37,0,70,100,25,20
+814013,21,Stone Haven,5,Wildflower meadow,1,rotate,5,37,0,70,100,30,25
+814013,21,Stone Haven,5,Wildflower meadow,1,mixed,5,37,0,70,100,30,25
+814013,21,Stone Haven,5,Wildflower meadow,1,one_busy_skip_fifth,5,37,0,20,20,24,15
+814013,22,Old Frontier,5,Rocky highlands,1,approve,5,37,0,70,100,30,14
+814013,22,Old Frontier,5,Rocky highlands,1,one_busy,5,37,0,70,100,28,12
+814013,22,Old Frontier,5,Rocky highlands,1,two_busy_recover,5,37,0,0,0,14,7
+814013,22,Old Frontier,5,Rocky highlands,1,skip_fifth,5,37,0,70,100,25,9
+814013,22,Old Frontier,5,Rocky highlands,1,rotate,5,37,0,70,100,30,14
+814013,22,Old Frontier,5,Rocky highlands,1,mixed,5,37,0,70,100,30,14
+814013,22,Old Frontier,5,Rocky highlands,1,one_busy_skip_fifth,5,37,0,0,0,13,5
+814013,23,Old Haven,6,Temperate woodland,0,approve,5,37,0,70,100,30,20
+814013,23,Old Haven,6,Temperate woodland,0,one_busy,5,37,0,70,100,30,17
+814013,23,Old Haven,6,Temperate woodland,0,two_busy_recover,5,37,0,0,0,15,9
+814013,23,Old Haven,6,Temperate woodland,0,skip_fifth,5,37,0,70,100,25,15
+814013,23,Old Haven,6,Temperate woodland,0,rotate,5,37,0,70,100,30,25
+814013,23,Old Haven,6,Temperate woodland,0,mixed,5,37,0,70,100,30,20
+814013,23,Old Haven,6,Temperate woodland,0,one_busy_skip_fifth,5,37,1,12,12,3,3
+814013,24,White Port,7,Rocky highlands,0,approve,4,37,0,70,100,30,24
+814013,24,White Port,7,Rocky highlands,0,one_busy,4,37,64,0,0,2,0
+814013,24,White Port,7,Rocky highlands,0,two_busy_recover,4,37,3,0,0,11,2
+814013,24,White Port,7,Rocky highlands,0,skip_fifth,4,37,0,52,52,26,14
+814013,24,White Port,7,Rocky highlands,0,rotate,4,37,0,70,94,30,22
+814013,24,White Port,7,Rocky highlands,0,mixed,4,37,0,70,95,28,24
+814013,24,White Port,7,Rocky highlands,0,one_busy_skip_fifth,4,37,189,0,0,0,0
+814013,25,Old Haven,5,Temperate woodland,1,approve,5,37,0,70,100,30,15
+814013,25,Old Haven,5,Temperate woodland,1,one_busy,5,37,0,70,100,30,15
+814013,25,Old Haven,5,Temperate woodland,1,two_busy_recover,5,37,0,0,0,17,9
+814013,25,Old Haven,5,Temperate woodland,1,skip_fifth,5,37,0,70,100,25,15
+814013,25,Old Haven,5,Temperate woodland,1,rotate,5,37,0,70,100,30,15
+814013,25,Old Haven,5,Temperate woodland,1,mixed,5,37,0,70,100,30,15
+814013,25,Old Haven,5,Temperate woodland,1,one_busy_skip_fifth,5,37,0,35,35,25,6
+814013,26,North Haven,5,Wildflower meadow,1,approve,5,37,0,70,100,30,20
+814013,26,North Haven,5,Wildflower meadow,1,one_busy,5,37,0,70,100,30,20
+814013,26,North Haven,5,Wildflower meadow,1,two_busy_recover,5,37,0,0,0,15,9
+814013,26,North Haven,5,Wildflower meadow,1,skip_fifth,5,37,0,70,100,25,15
+814013,26,North Haven,5,Wildflower meadow,1,rotate,5,37,0,70,100,30,20
+814013,26,North Haven,5,Wildflower meadow,1,mixed,5,37,0,70,100,30,20
+814013,26,North Haven,5,Wildflower meadow,1,one_busy_skip_fifth,5,37,0,0,0,8,8
+814013,27,Quiet Haven,6,Wildflower meadow,0,approve,5,37,0,70,100,30,25
+814013,27,Quiet Haven,6,Wildflower meadow,0,one_busy,5,37,0,70,100,30,24
+814013,27,Quiet Haven,6,Wildflower meadow,0,two_busy_recover,5,37,0,65,95,30,21
+814013,27,Quiet Haven,6,Wildflower meadow,0,skip_fifth,5,37,0,70,100,25,20
+814013,27,Quiet Haven,6,Wildflower meadow,0,rotate,5,37,0,70,100,30,25
+814013,27,Quiet Haven,6,Wildflower meadow,0,mixed,5,37,0,70,100,35,25
+814013,27,Quiet Haven,6,Wildflower meadow,0,one_busy_skip_fifth,5,37,0,70,100,25,18
+12233,0,Pineford,7,Golden steppe,0,approve,4,37,0,70,100,30,26
+12233,0,Pineford,7,Golden steppe,0,one_busy,4,37,0,58,58,17,13
+12233,0,Pineford,7,Golden steppe,0,two_busy_recover,4,37,0,0,0,13,7
+12233,0,Pineford,7,Golden steppe,0,skip_fifth,4,37,0,70,100,26,22
+12233,0,Pineford,7,Golden steppe,0,rotate,4,37,0,70,100,30,26
+12233,0,Pineford,7,Golden steppe,0,mixed,4,37,0,70,100,33,26
+12233,0,Pineford,7,Golden steppe,0,one_busy_skip_fifth,4,37,102,0,0,0,0
+12233,1,Quiet Glade,7,Temperate woodland,0,approve,4,47,0,70,100,26,26
+12233,1,Quiet Glade,7,Temperate woodland,0,one_busy,4,47,0,70,100,21,21
+12233,1,Quiet Glade,7,Temperate woodland,0,two_busy_recover,4,47,0,0,0,7,7
+12233,1,Quiet Glade,7,Temperate woodland,0,skip_fifth,4,47,0,70,100,26,22
+12233,1,Quiet Glade,7,Temperate woodland,0,rotate,4,47,0,70,100,26,26
+12233,1,Quiet Glade,7,Temperate woodland,0,mixed,4,47,0,70,100,26,26
+12233,1,Quiet Glade,7,Temperate woodland,0,one_busy_skip_fifth,4,47,0,20,20,10,10
+12233,2,Saltwater Wharf,5,Temperate woodland,1,approve,5,37,0,70,100,30,20
+12233,2,Saltwater Wharf,5,Temperate woodland,1,one_busy,5,37,0,70,100,30,20
+12233,2,Saltwater Wharf,5,Temperate woodland,1,two_busy_recover,5,37,0,0,0,15,9
+12233,2,Saltwater Wharf,5,Temperate woodland,1,skip_fifth,5,37,0,70,100,25,15
+12233,2,Saltwater Wharf,5,Temperate woodland,1,rotate,5,37,0,70,100,30,20
+12233,2,Saltwater Wharf,5,Temperate woodland,1,mixed,5,37,0,70,100,30,20
+12233,2,Saltwater Wharf,5,Temperate woodland,1,one_busy_skip_fifth,5,37,0,70,75,25,15
+12233,3,Ironhold,4,Reed marsh,0,approve,5,37,0,70,100,30,20
+12233,3,Ironhold,4,Reed marsh,0,one_busy,5,37,0,70,100,30,20
+12233,3,Ironhold,4,Reed marsh,0,two_busy_recover,5,37,0,0,0,16,7
+12233,3,Ironhold,4,Reed marsh,0,skip_fifth,5,37,0,70,100,25,13
+12233,3,Ironhold,4,Reed marsh,0,rotate,5,37,0,70,100,30,21
+12233,3,Ironhold,4,Reed marsh,0,mixed,5,37,0,70,100,34,20
+12233,3,Ironhold,4,Reed marsh,0,one_busy_skip_fifth,5,37,1,70,75,21,4
+12233,4,Moon Academy,0,Temperate woodland,0,approve,6,37,0,70,100,30,23
+12233,4,Moon Academy,0,Temperate woodland,0,one_busy,6,37,0,70,100,30,21
+12233,4,Moon Academy,0,Temperate woodland,0,two_busy_recover,6,37,0,16,16,26,19
+12233,4,Moon Academy,0,Temperate woodland,0,skip_fifth,6,37,0,70,100,24,16
+12233,4,Moon Academy,0,Temperate woodland,0,rotate,6,37,0,70,100,30,23
+12233,4,Moon Academy,0,Temperate woodland,0,mixed,6,37,0,70,100,35,23
+12233,4,Moon Academy,0,Temperate woodland,0,one_busy_skip_fifth,6,37,0,70,75,24,12
+12233,5,Copper Beacon,3,Wildflower meadow,0,approve,6,37,0,70,100,30,18
+12233,5,Copper Beacon,3,Wildflower meadow,0,one_busy,6,37,0,70,100,26,18
+12233,5,Copper Beacon,3,Wildflower meadow,0,two_busy_recover,6,37,0,70,100,22,18
+12233,5,Copper Beacon,3,Wildflower meadow,0,skip_fifth,6,37,0,70,100,18,12
+12233,5,Copper Beacon,3,Wildflower meadow,0,rotate,6,37,0,70,100,30,24
+12233,5,Copper Beacon,3,Wildflower meadow,0,mixed,6,37,0,70,100,30,18
+12233,5,Copper Beacon,3,Wildflower meadow,0,one_busy_skip_fifth,6,37,0,70,100,14,12
+12233,6,Pearl Haven,2,Temperate woodland,1,approve,6,37,0,70,100,30,18
+12233,6,Pearl Haven,2,Temperate woodland,1,one_busy,6,37,0,70,100,30,17
+12233,6,Pearl Haven,2,Temperate woodland,1,two_busy_recover,6,37,0,70,78,26,15
+12233,6,Pearl Haven,2,Temperate woodland,1,skip_fifth,6,37,0,70,100,24,12
+12233,6,Pearl Haven,2,Temperate woodland,1,rotate,6,37,0,70,100,30,18
+12233,6,Pearl Haven,2,Temperate woodland,1,mixed,6,37,0,70,100,30,18
+12233,6,Pearl Haven,2,Temperate woodland,1,one_busy_skip_fifth,6,37,0,70,100,24,12
+12233,7,Black Palisade,6,Reed marsh,0,approve,5,37,0,70,100,30,20
+12233,7,Black Palisade,6,Reed marsh,0,one_busy,5,37,0,70,100,29,20
+12233,7,Black Palisade,6,Reed marsh,0,two_busy_recover,5,37,1,0,0,16,4
+12233,7,Black Palisade,6,Reed marsh,0,skip_fifth,5,37,0,70,100,24,14
+12233,7,Black Palisade,6,Reed marsh,0,rotate,5,37,0,70,100,30,20
+12233,7,Black Palisade,6,Reed marsh,0,mixed,5,37,0,70,100,30,20
+12233,7,Black Palisade,6,Reed marsh,0,one_busy_skip_fifth,5,37,2,18,18,11,3
+12233,8,Archive of Tides,1,Rocky highlands,0,approve,7,37,0,70,100,28,16
+12233,8,Archive of Tides,1,Rocky highlands,0,one_busy,7,37,0,70,100,26,16
+12233,8,Archive of Tides,1,Rocky highlands,0,two_busy_recover,7,37,0,0,0,21,14
+12233,8,Archive of Tides,1,Rocky highlands,0,skip_fifth,7,37,0,70,100,16,9
+12233,8,Archive of Tides,1,Rocky highlands,0,rotate,7,37,0,70,100,28,16
+12233,8,Archive of Tides,1,Rocky highlands,0,mixed,7,37,0,70,100,28,16
+12233,8,Archive of Tides,1,Rocky highlands,0,one_busy_skip_fifth,7,37,4,0,0,2,1
+12233,9,North Haven,6,Northern tundra,0,approve,5,37,0,70,100,30,25
+12233,9,North Haven,6,Northern tundra,0,one_busy,5,37,0,70,85,21,17
+12233,9,North Haven,6,Northern tundra,0,two_busy_recover,5,37,0,0,0,16,8
+12233,9,North Haven,6,Northern tundra,0,skip_fifth,5,37,0,70,100,25,15
+12233,9,North Haven,6,Northern tundra,0,rotate,5,37,0,70,100,30,25
+12233,9,North Haven,6,Northern tundra,0,mixed,5,37,0,70,100,30,25
+12233,9,North Haven,6,Northern tundra,0,one_busy_skip_fifth,5,37,87,0,0,0,0
+12233,10,Green Cape,7,Northern tundra,0,approve,4,37,0,70,100,30,20
+12233,10,Green Cape,7,Northern tundra,0,one_busy,4,37,86,0,0,2,0
+12233,10,Green Cape,7,Northern tundra,0,two_busy_recover,4,37,1,0,0,11,3
+12233,10,Green Cape,7,Northern tundra,0,skip_fifth,4,37,0,65,65,22,10
+12233,10,Green Cape,7,Northern tundra,0,rotate,4,37,0,70,95,28,24
+12233,10,Green Cape,7,Northern tundra,0,mixed,4,37,0,70,93,30,24
+12233,10,Green Cape,7,Northern tundra,0,one_busy_skip_fifth,4,37,180,0,0,0,0
+12233,11,Stone Port,2,Northern tundra,1,approve,6,37,0,70,100,30,18
+12233,11,Stone Port,2,Northern tundra,1,one_busy,6,37,0,70,100,30,16
+12233,11,Stone Port,2,Northern tundra,1,two_busy_recover,6,37,0,41,41,30,14
+12233,11,Stone Port,2,Northern tundra,1,skip_fifth,6,37,0,70,100,24,18
+12233,11,Stone Port,2,Northern tundra,1,rotate,6,37,0,70,100,30,18
+12233,11,Stone Port,2,Northern tundra,1,mixed,6,37,0,70,100,30,18
+12233,11,Stone Port,2,Northern tundra,1,one_busy_skip_fifth,6,37,0,70,94,24,14
+12233,12,Green Haven,0,Northern tundra,0,approve,6,37,0,70,100,30,10
+12233,12,Green Haven,0,Northern tundra,0,one_busy,6,37,0,70,100,29,10
+12233,12,Green Haven,0,Northern tundra,0,two_busy_recover,6,37,2,0,0,17,1
+12233,12,Green Haven,0,Northern tundra,0,skip_fifth,6,37,1,70,100,24,4
+12233,12,Green Haven,0,Northern tundra,0,rotate,6,37,0,70,100,30,10
+12233,12,Green Haven,0,Northern tundra,0,mixed,6,37,0,70,100,30,10
+12233,12,Green Haven,0,Northern tundra,0,one_busy_skip_fifth,6,37,13,0,0,3,0
+12233,13,Old Port,5,Northern tundra,1,approve,5,37,0,70,100,28,20
+12233,13,Old Port,5,Northern tundra,1,one_busy,5,37,0,70,100,24,20
+12233,13,Old Port,5,Northern tundra,1,two_busy_recover,5,37,0,0,0,13,7
+12233,13,Old Port,5,Northern tundra,1,skip_fifth,5,37,0,70,100,18,15
+12233,13,Old Port,5,Northern tundra,1,rotate,5,37,0,70,100,28,20
+12233,13,Old Port,5,Northern tundra,1,mixed,5,37,0,70,100,28,20
+12233,13,Old Port,5,Northern tundra,1,one_busy_skip_fifth,5,37,20,0,0,0,0
+12233,14,River Haven,7,Northern tundra,0,approve,4,37,0,70,100,30,22
+12233,14,River Haven,7,Northern tundra,0,one_busy,4,37,96,0,0,2,0
+12233,14,River Haven,7,Northern tundra,0,two_busy_recover,4,37,1,0,0,11,3
+12233,14,River Haven,7,Northern tundra,0,skip_fifth,4,37,0,70,84,26,18
+12233,14,River Haven,7,Northern tundra,0,rotate,4,37,0,70,95,30,22
+12233,14,River Haven,7,Northern tundra,0,mixed,4,37,0,70,100,30,22
+12233,14,River Haven,7,Northern tundra,0,one_busy_skip_fifth,4,37,192,0,0,0,0
+12233,15,White Island,7,Northern tundra,0,approve,4,37,0,70,100,30,22
+12233,15,White Island,7,Northern tundra,0,one_busy,4,37,142,0,0,2,0
+12233,15,White Island,7,Northern tundra,0,two_busy_recover,4,37,1,0,0,11,3
+12233,15,White Island,7,Northern tundra,0,skip_fifth,4,37,2,0,0,3,1
+12233,15,White Island,7,Northern tundra,0,rotate,4,37,0,70,95,30,22
+12233,15,White Island,7,Northern tundra,0,mixed,4,37,0,70,100,30,22
+12233,15,White Island,7,Northern tundra,0,one_busy_skip_fifth,4,37,197,0,0,0,0
+12233,16,North Frontier,4,Rocky highlands,0,approve,5,37,0,70,100,30,20
+12233,16,North Frontier,4,Rocky highlands,0,one_busy,5,37,0,70,75,14,10
+12233,16,North Frontier,4,Rocky highlands,0,two_busy_recover,5,37,0,0,0,14,6
+12233,16,North Frontier,4,Rocky highlands,0,skip_fifth,5,37,0,70,100,22,18
+12233,16,North Frontier,4,Rocky highlands,0,rotate,5,37,0,70,100,30,20
+12233,16,North Frontier,4,Rocky highlands,0,mixed,5,37,0,70,100,30,20
+12233,16,North Frontier,4,Rocky highlands,0,one_busy_skip_fifth,5,37,79,0,0,0,0
+12233,17,Quiet Cape,7,Golden steppe,0,approve,4,37,0,70,100,30,25
+12233,17,Quiet Cape,7,Golden steppe,0,one_busy,4,37,0,39,69,17,10
+12233,17,Quiet Cape,7,Golden steppe,0,two_busy_recover,4,37,0,0,0,11,7
+12233,17,Quiet Cape,7,Golden steppe,0,skip_fifth,4,37,0,70,100,26,18
+12233,17,Quiet Cape,7,Golden steppe,0,rotate,4,37,0,70,100,30,25
+12233,17,Quiet Cape,7,Golden steppe,0,mixed,4,37,0,70,100,30,25
+12233,17,Quiet Cape,7,Golden steppe,0,one_busy_skip_fifth,4,37,92,0,0,0,0
+12233,18,Quiet Frontier,4,Reed marsh,0,approve,5,37,0,70,100,30,15
+12233,18,Quiet Frontier,4,Reed marsh,0,one_busy,5,37,0,70,100,30,15
+12233,18,Quiet Frontier,4,Reed marsh,0,two_busy_recover,5,37,0,0,0,16,9
+12233,18,Quiet Frontier,4,Reed marsh,0,skip_fifth,5,37,0,70,100,25,15
+12233,18,Quiet Frontier,4,Reed marsh,0,rotate,5,37,0,70,100,30,15
+12233,18,Quiet Frontier,4,Reed marsh,0,mixed,5,37,0,70,100,30,20
+12233,18,Quiet Frontier,4,Reed marsh,0,one_busy_skip_fifth,5,37,0,57,62,20,15
+12233,19,River Frontier,6,Temperate woodland,0,approve,5,37,0,70,100,30,25
+12233,19,River Frontier,6,Temperate woodland,0,one_busy,5,37,0,70,100,30,25
+12233,19,River Frontier,6,Temperate woodland,0,two_busy_recover,5,37,0,0,0,15,10
+12233,19,River Frontier,6,Temperate woodland,0,skip_fifth,5,37,0,70,100,25,20
+12233,19,River Frontier,6,Temperate woodland,0,rotate,5,37,0,70,100,30,25
+12233,19,River Frontier,6,Temperate woodland,0,mixed,5,37,0,70,100,30,25
+12233,19,River Frontier,6,Temperate woodland,0,one_busy_skip_fifth,5,37,0,70,79,25,17
+12233,20,Old Haven,4,Temperate woodland,0,approve,5,37,0,70,100,30,20
+12233,20,Old Haven,4,Temperate woodland,0,one_busy,5,37,0,70,100,30,20
+12233,20,Old Haven,4,Temperate woodland,0,two_busy_recover,5,37,0,0,0,17,9
+12233,20,Old Haven,4,Temperate woodland,0,skip_fifth,5,37,0,70,100,25,15
+12233,20,Old Haven,4,Temperate woodland,0,rotate,5,37,0,70,100,30,20
+12233,20,Old Haven,4,Temperate woodland,0,mixed,5,37,0,70,100,30,20
+12233,20,Old Haven,4,Temperate woodland,0,one_busy_skip_fifth,5,37,0,58,58,24,13
+12233,21,River Port,7,Wildflower meadow,0,approve,4,37,0,70,100,30,22
+12233,21,River Port,7,Wildflower meadow,0,one_busy,4,37,0,70,100,30,22
+12233,21,River Port,7,Wildflower meadow,0,two_busy_recover,4,37,0,0,0,11,4
+12233,21,River Port,7,Wildflower meadow,0,skip_fifth,4,37,0,70,100,26,18
+12233,21,River Port,7,Wildflower meadow,0,rotate,4,37,0,70,100,30,22
+12233,21,River Port,7,Wildflower meadow,0,mixed,4,37,0,70,100,30,22
+12233,21,River Port,7,Wildflower meadow,0,one_busy_skip_fifth,4,37,0,16,16,26,18
+12233,22,Stone Port,4,Rocky highlands,0,approve,5,37,0,70,100,30,20
+12233,22,Stone Port,4,Rocky highlands,0,one_busy,5,37,0,70,71,18,12
+12233,22,Stone Port,4,Rocky highlands,0,two_busy_recover,5,37,0,0,0,16,5
+12233,22,Stone Port,4,Rocky highlands,0,skip_fifth,5,37,0,70,100,23,13
+12233,22,Stone Port,4,Rocky highlands,0,rotate,5,37,0,70,100,30,20
+12233,22,Stone Port,4,Rocky highlands,0,mixed,5,37,0,70,100,30,20
+12233,22,Stone Port,4,Rocky highlands,0,one_busy_skip_fifth,5,37,93,0,0,0,0
+12233,23,White Port,3,Temperate woodland,0,approve,6,37,0,70,100,29,18
+12233,23,White Port,3,Temperate woodland,0,one_busy,6,37,0,70,100,27,18
+12233,23,White Port,3,Temperate woodland,0,two_busy_recover,6,37,0,70,98,25,18
+12233,23,White Port,3,Temperate woodland,0,skip_fifth,6,37,0,70,100,18,18
+12233,23,White Port,3,Temperate woodland,0,rotate,6,37,0,70,100,29,19
+12233,23,White Port,3,Temperate woodland,0,mixed,6,37,0,70,100,29,24
+12233,23,White Port,3,Temperate woodland,0,one_busy_skip_fifth,6,37,0,70,100,18,18
+12233,24,White Haven,5,Temperate woodland,1,approve,5,37,0,70,100,30,25
+12233,24,White Haven,5,Temperate woodland,1,one_busy,5,37,0,70,100,30,25
+12233,24,White Haven,5,Temperate woodland,1,two_busy_recover,5,37,0,0,0,14,9
+12233,24,White Haven,5,Temperate woodland,1,skip_fifth,5,37,0,70,100,25,20
+12233,24,White Haven,5,Temperate woodland,1,rotate,5,37,0,70,100,30,25
+12233,24,White Haven,5,Temperate woodland,1,mixed,5,37,0,70,100,30,25
+12233,24,White Haven,5,Temperate woodland,1,one_busy_skip_fifth,5,37,0,70,84,25,18
+12233,25,Stone Frontier,5,Temperate woodland,1,approve,5,37,0,70,100,30,20
+12233,25,Stone Frontier,5,Temperate woodland,1,one_busy,5,37,0,70,100,29,20
+12233,25,Stone Frontier,5,Temperate woodland,1,two_busy_recover,5,37,0,0,0,16,10
+12233,25,Stone Frontier,5,Temperate woodland,1,skip_fifth,5,37,0,70,100,24,16
+12233,25,Stone Frontier,5,Temperate woodland,1,rotate,5,37,0,70,100,30,20
+12233,25,Stone Frontier,5,Temperate woodland,1,mixed,5,37,0,70,100,30,20
+12233,25,Stone Frontier,5,Temperate woodland,1,one_busy_skip_fifth,5,37,0,10,10,10,10
+12233,26,Green Port,6,Wildflower meadow,0,approve,5,37,0,70,100,30,25
+12233,26,Green Port,6,Wildflower meadow,0,one_busy,5,37,0,70,100,30,23
+12233,26,Green Port,6,Wildflower meadow,0,two_busy_recover,5,37,0,70,93,30,19
+12233,26,Green Port,6,Wildflower meadow,0,skip_fifth,5,37,0,70,100,25,20
+12233,26,Green Port,6,Wildflower meadow,0,rotate,5,37,0,70,100,30,25
+12233,26,Green Port,6,Wildflower meadow,0,mixed,5,37,0,70,100,30,25
+12233,26,Green Port,6,Wildflower meadow,0,one_busy_skip_fifth,5,37,0,70,100,25,20
+12233,27,Green Frontier,7,Wildflower meadow,0,approve,4,37,0,70,100,30,26
+12233,27,Green Frontier,7,Wildflower meadow,0,one_busy,4,37,0,70,100,28,24
+12233,27,Green Frontier,7,Wildflower meadow,0,two_busy_recover,4,37,0,0,0,10,7
+12233,27,Green Frontier,7,Wildflower meadow,0,skip_fifth,4,37,0,70,100,22,20
+12233,27,Green Frontier,7,Wildflower meadow,0,rotate,4,37,0,70,100,30,26
+12233,27,Green Frontier,7,Wildflower meadow,0,mixed,4,37,0,70,100,30,26
+12233,27,Green Frontier,7,Wildflower meadow,0,one_busy_skip_fifth,4,37,0,49,49,22,20
+12233,28,North Haven,1,Wildflower meadow,0,approve,7,37,0,70,100,30,16
+12233,28,North Haven,1,Wildflower meadow,0,one_busy,7,37,0,70,100,30,16
+12233,28,North Haven,1,Wildflower meadow,0,two_busy_recover,7,37,0,70,100,30,15
+12233,28,North Haven,1,Wildflower meadow,0,skip_fifth,7,37,0,70,100,23,9
+12233,28,North Haven,1,Wildflower meadow,0,rotate,7,37,0,70,100,30,16
+12233,28,North Haven,1,Wildflower meadow,0,mixed,7,37,0,70,100,30,16
+12233,28,North Haven,1,Wildflower meadow,0,one_busy_skip_fifth,7,37,0,70,100,23,7
+12233,29,Far Cape,4,Rocky highlands,0,approve,5,37,0,70,100,30,23
+12233,29,Far Cape,4,Rocky highlands,0,one_busy,5,37,0,51,51,19,11
+12233,29,Far Cape,4,Rocky highlands,0,two_busy_recover,5,37,0,0,0,14,7
+12233,29,Far Cape,4,Rocky highlands,0,skip_fifth,5,37,0,70,100,25,20
+12233,29,Far Cape,4,Rocky highlands,0,rotate,5,37,0,70,100,30,23
+12233,29,Far Cape,4,Rocky highlands,0,mixed,5,37,0,70,100,30,23
+12233,29,Far Cape,4,Rocky highlands,0,one_busy_skip_fifth,5,37,77,0,0,0,0
+12233,30,Quiet Port,5,Rocky highlands,1,approve,5,37,0,70,100,30,20
+12233,30,Quiet Port,5,Rocky highlands,1,one_busy,5,37,0,70,100,30,20
+12233,30,Quiet Port,5,Rocky highlands,1,two_busy_recover,5,37,0,0,0,14,9
+12233,30,Quiet Port,5,Rocky highlands,1,skip_fifth,5,37,0,70,100,25,18
+12233,30,Quiet Port,5,Rocky highlands,1,rotate,5,37,0,70,100,30,20
+12233,30,Quiet Port,5,Rocky highlands,1,mixed,5,37,0,70,100,30,20
+12233,30,Quiet Port,5,Rocky highlands,1,one_busy_skip_fifth,5,37,0,22,22,25,16
+12233,31,Far Frontier,7,Reed marsh,0,approve,4,37,0,70,100,30,25
+12233,31,Far Frontier,7,Reed marsh,0,one_busy,4,37,0,70,95,17,17
+12233,31,Far Frontier,7,Reed marsh,0,two_busy_recover,4,37,0,0,0,13,7
+12233,31,Far Frontier,7,Reed marsh,0,skip_fifth,4,37,0,70,100,26,16
+12233,31,Far Frontier,7,Reed marsh,0,rotate,4,37,0,70,100,30,25
+12233,31,Far Frontier,7,Reed marsh,0,mixed,4,37,0,70,100,30,25
+12233,31,Far Frontier,7,Reed marsh,0,one_busy_skip_fifth,4,37,69,0,0,0,0
+90321,0,Pineford,7,Northern tundra,0,approve,4,37,0,70,100,30,22
+90321,0,Pineford,7,Northern tundra,0,one_busy,4,37,120,0,0,2,0
+90321,0,Pineford,7,Northern tundra,0,two_busy_recover,4,37,1,0,0,11,3
+90321,0,Pineford,7,Northern tundra,0,skip_fifth,4,37,0,0,0,6,6
+90321,0,Pineford,7,Northern tundra,0,rotate,4,37,0,70,92,30,22
+90321,0,Pineford,7,Northern tundra,0,mixed,4,37,0,70,100,30,22
+90321,0,Pineford,7,Northern tundra,0,one_busy_skip_fifth,4,37,203,0,0,0,0
+90321,1,Quiet Glade,7,Reed marsh,0,approve,4,47,0,70,100,30,22
+90321,1,Quiet Glade,7,Reed marsh,0,one_busy,4,47,0,70,100,30,22
+90321,1,Quiet Glade,7,Reed marsh,0,two_busy_recover,4,47,0,0,0,10,4
+90321,1,Quiet Glade,7,Reed marsh,0,skip_fifth,4,47,0,70,100,26,22
+90321,1,Quiet Glade,7,Reed marsh,0,rotate,4,47,0,70,100,30,22
+90321,1,Quiet Glade,7,Reed marsh,0,mixed,4,47,0,70,100,30,26
+90321,1,Quiet Glade,7,Reed marsh,0,one_busy_skip_fifth,4,47,74,0,0,0,0
+90321,2,Saltwater Wharf,5,Rocky highlands,1,approve,5,37,0,70,100,30,20
+90321,2,Saltwater Wharf,5,Rocky highlands,1,one_busy,5,37,0,70,100,25,20
+90321,2,Saltwater Wharf,5,Rocky highlands,1,two_busy_recover,5,37,0,0,0,17,9
+90321,2,Saltwater Wharf,5,Rocky highlands,1,skip_fifth,5,37,0,70,100,25,15
+90321,2,Saltwater Wharf,5,Rocky highlands,1,rotate,5,37,0,70,100,30,25
+90321,2,Saltwater Wharf,5,Rocky highlands,1,mixed,5,37,0,70,100,34,25
+90321,2,Saltwater Wharf,5,Rocky highlands,1,one_busy_skip_fifth,5,37,0,0,0,7,7
+90321,3,Ironhold,4,Wildflower meadow,0,approve,5,37,0,70,100,30,20
+90321,3,Ironhold,4,Wildflower meadow,0,one_busy,5,37,0,70,100,30,20
+90321,3,Ironhold,4,Wildflower meadow,0,two_busy_recover,5,37,0,12,12,30,14
+90321,3,Ironhold,4,Wildflower meadow,0,skip_fifth,5,37,0,70,100,25,12
+90321,3,Ironhold,4,Wildflower meadow,0,rotate,5,37,0,70,100,30,20
+90321,3,Ironhold,4,Wildflower meadow,0,mixed,5,37,0,70,100,35,20
+90321,3,Ironhold,4,Wildflower meadow,0,one_busy_skip_fifth,5,37,0,70,100,25,8
+90321,4,Moon Academy,0,Golden steppe,0,approve,6,37,0,70,100,30,24
+90321,4,Moon Academy,0,Golden steppe,0,one_busy,6,37,0,70,100,30,24
+90321,4,Moon Academy,0,Golden steppe,0,two_busy_recover,6,37,0,0,83,30,22
+90321,4,Moon Academy,0,Golden steppe,0,skip_fifth,6,37,0,70,100,24,18
+90321,4,Moon Academy,0,Golden steppe,0,rotate,6,37,0,70,100,30,24
+90321,4,Moon Academy,0,Golden steppe,0,mixed,6,37,0,70,100,30,24
+90321,4,Moon Academy,0,Golden steppe,0,one_busy_skip_fifth,6,37,0,70,100,24,18
+90321,5,Copper Beacon,3,Golden steppe,0,approve,6,37,0,70,100,30,17
+90321,5,Copper Beacon,3,Golden steppe,0,one_busy,6,37,0,70,100,30,15
+90321,5,Copper Beacon,3,Golden steppe,0,two_busy_recover,6,37,0,0,0,24,12
+90321,5,Copper Beacon,3,Golden steppe,0,skip_fifth,6,37,0,70,100,24,9
+90321,5,Copper Beacon,3,Golden steppe,0,rotate,6,37,0,70,100,30,17
+90321,5,Copper Beacon,3,Golden steppe,0,mixed,6,37,0,70,100,30,18
+90321,5,Copper Beacon,3,Golden steppe,0,one_busy_skip_fifth,6,37,1,56,56,24,3
+90321,6,Pearl Haven,2,Rocky highlands,1,approve,6,37,0,70,100,30,24
+90321,6,Pearl Haven,2,Rocky highlands,1,one_busy,6,37,0,70,100,30,23
+90321,6,Pearl Haven,2,Rocky highlands,1,two_busy_recover,6,37,0,0,0,20,12
+90321,6,Pearl Haven,2,Rocky highlands,1,skip_fifth,6,37,0,70,100,24,18
+90321,6,Pearl Haven,2,Rocky highlands,1,rotate,6,37,0,70,100,30,24
+90321,6,Pearl Haven,2,Rocky highlands,1,mixed,6,37,0,70,100,34,24
+90321,6,Pearl Haven,2,Rocky highlands,1,one_busy_skip_fifth,6,37,0,70,95,24,14
+90321,7,Black Palisade,6,Temperate woodland,0,approve,5,37,0,70,100,30,15
+90321,7,Black Palisade,6,Temperate woodland,0,one_busy,5,37,0,70,100,30,15
+90321,7,Black Palisade,6,Temperate woodland,0,two_busy_recover,5,37,0,0,0,17,10
+90321,7,Black Palisade,6,Temperate woodland,0,skip_fifth,5,37,0,70,100,25,15
+90321,7,Black Palisade,6,Temperate woodland,0,rotate,5,37,0,70,100,30,16
+90321,7,Black Palisade,6,Temperate woodland,0,mixed,5,37,0,70,100,30,15
+90321,7,Black Palisade,6,Temperate woodland,0,one_busy_skip_fifth,5,37,0,37,37,25,12
+90321,8,Archive of Tides,1,Golden steppe,0,approve,7,37,0,70,100,30,16
+90321,8,Archive of Tides,1,Golden steppe,0,one_busy,7,37,0,70,100,30,16
+90321,8,Archive of Tides,1,Golden steppe,0,two_busy_recover,7,37,0,0,0,30,16
+90321,8,Archive of Tides,1,Golden steppe,0,skip_fifth,7,37,0,70,100,23,9
+90321,8,Archive of Tides,1,Golden steppe,0,rotate,7,37,0,70,100,30,23
+90321,8,Archive of Tides,1,Golden steppe,0,mixed,7,37,0,70,100,30,16
+90321,8,Archive of Tides,1,Golden steppe,0,one_busy_skip_fifth,7,37,0,0,0,23,9
+90321,9,Old Island,7,Northern tundra,0,approve,4,37,0,70,100,28,26
+90321,9,Old Island,7,Northern tundra,0,one_busy,4,37,82,0,0,2,0
+90321,9,Old Island,7,Northern tundra,0,two_busy_recover,4,37,0,0,0,8,5
+90321,9,Old Island,7,Northern tundra,0,skip_fifth,4,37,0,70,82,22,22
+90321,9,Old Island,7,Northern tundra,0,rotate,4,37,0,70,95,28,22
+90321,9,Old Island,7,Northern tundra,0,mixed,4,37,0,70,92,28,24
+90321,9,Old Island,7,Northern tundra,0,one_busy_skip_fifth,4,37,185,0,0,0,0
+90321,10,Old Cape,7,Northern tundra,0,approve,4,37,0,70,100,30,22
+90321,10,Old Cape,7,Northern tundra,0,one_busy,4,37,120,0,0,2,0
+90321,10,Old Cape,7,Northern tundra,0,two_busy_recover,4,37,0,0,0,11,4
+90321,10,Old Cape,7,Northern tundra,0,skip_fifth,4,37,0,0,0,11,11
+90321,10,Old Cape,7,Northern tundra,0,rotate,4,37,0,70,95,30,22
+90321,10,Old Cape,7,Northern tundra,0,mixed,4,37,0,70,95,30,22
+90321,10,Old Cape,7,Northern tundra,0,one_busy_skip_fifth,4,37,236,0,0,0,0
+90321,11,River Haven,5,Northern tundra,1,approve,5,37,0,70,100,29,20
+90321,11,River Haven,5,Northern tundra,1,one_busy,5,37,0,70,100,26,20
+90321,11,River Haven,5,Northern tundra,1,two_busy_recover,5,37,0,0,0,12,9
+90321,11,River Haven,5,Northern tundra,1,skip_fifth,5,37,0,70,100,18,18
+90321,11,River Haven,5,Northern tundra,1,rotate,5,37,0,70,100,29,20
+90321,11,River Haven,5,Northern tundra,1,mixed,5,37,0,70,100,29,25
+90321,11,River Haven,5,Northern tundra,1,one_busy_skip_fifth,5,37,0,14,14,11,11
+90321,12,White Cape,7,Northern tundra,0,approve,4,37,0,70,100,30,20
+90321,12,White Cape,7,Northern tundra,0,one_busy,4,37,79,0,0,2,0
+90321,12,White Cape,7,Northern tundra,0,two_busy_recover,4,37,4,0,0,8,0
+90321,12,White Cape,7,Northern tundra,0,skip_fifth,4,37,0,65,65,18,14
+90321,12,White Cape,7,Northern tundra,0,rotate,4,37,0,70,86,26,20
+90321,12,White Cape,7,Northern tundra,0,mixed,4,37,0,70,100,30,20
+90321,12,White Cape,7,Northern tundra,0,one_busy_skip_fifth,4,37,177,0,0,0,0
+90321,13,Green Bastion,4,Northern tundra,0,approve,5,37,0,70,100,30,20
+90321,13,Green Bastion,4,Northern tundra,0,one_busy,5,37,0,70,96,19,16
+90321,13,Green Bastion,4,Northern tundra,0,two_busy_recover,5,37,1,0,0,13,3
+90321,13,Green Bastion,4,Northern tundra,0,skip_fifth,5,37,0,70,100,24,16
+90321,13,Green Bastion,4,Northern tundra,0,rotate,5,37,0,70,100,30,20
+90321,13,Green Bastion,4,Northern tundra,0,mixed,5,37,0,70,100,30,20
+90321,13,Green Bastion,4,Northern tundra,0,one_busy_skip_fifth,5,37,85,0,0,0,0
+90321,14,Far Cape,2,Northern tundra,1,approve,6,37,0,70,100,29,18
+90321,14,Far Cape,2,Northern tundra,1,one_busy,6,37,0,70,100,27,18
+90321,14,Far Cape,2,Northern tundra,1,two_busy_recover,6,37,0,0,0,19,15
+90321,14,Far Cape,2,Northern tundra,1,skip_fifth,6,37,0,70,100,18,12
+90321,14,Far Cape,2,Northern tundra,1,rotate,6,37,0,70,100,29,18
+90321,14,Far Cape,2,Northern tundra,1,mixed,6,37,0,70,100,29,18
+90321,14,Far Cape,2,Northern tundra,1,one_busy_skip_fifth,6,37,0,70,90,18,12
+90321,15,Green Island,2,Northern tundra,1,approve,6,37,0,70,100,30,23
+90321,15,Green Island,2,Northern tundra,1,one_busy,6,37,0,70,100,30,21
+90321,15,Green Island,2,Northern tundra,1,two_busy_recover,6,37,0,0,0,18,12
+90321,15,Green Island,2,Northern tundra,1,skip_fifth,6,37,0,70,100,24,12
+90321,15,Green Island,2,Northern tundra,1,rotate,6,37,0,70,100,30,23
+90321,15,Green Island,2,Northern tundra,1,mixed,6,37,0,70,100,30,24
+90321,15,Green Island,2,Northern tundra,1,one_busy_skip_fifth,6,37,0,70,90,24,12
+90321,16,Green Haven,4,Northern tundra,0,approve,5,37,0,70,100,30,20
+90321,16,Green Haven,4,Northern tundra,0,one_busy,5,37,0,70,95,23,20
+90321,16,Green Haven,4,Northern tundra,0,two_busy_recover,5,37,0,0,0,15,8
+90321,16,Green Haven,4,Northern tundra,0,skip_fifth,5,37,0,70,100,25,15
+90321,16,Green Haven,4,Northern tundra,0,rotate,5,37,0,70,100,30,20
+90321,16,Green Haven,4,Northern tundra,0,mixed,5,37,0,70,100,30,20
+90321,16,Green Haven,4,Northern tundra,0,one_busy_skip_fifth,5,37,89,0,0,0,0
+90321,17,North Frontier,7,Temperate woodland,0,approve,4,37,0,70,100,30,22
+90321,17,North Frontier,7,Temperate woodland,0,one_busy,4,37,0,70,100,23,22
+90321,17,North Frontier,7,Temperate woodland,0,two_busy_recover,4,37,0,0,0,12,4
+90321,17,North Frontier,7,Temperate woodland,0,skip_fifth,4,37,0,70,100,26,18
+90321,17,North Frontier,7,Temperate woodland,0,rotate,4,37,0,70,100,30,22
+90321,17,North Frontier,7,Temperate woodland,0,mixed,4,37,0,70,100,33,22
+90321,17,North Frontier,7,Temperate woodland,0,one_busy_skip_fifth,4,37,65,0,0,0,0
+90321,18,Far Haven,0,Wildflower meadow,0,approve,6,37,0,70,100,30,24
+90321,18,Far Haven,0,Wildflower meadow,0,one_busy,6,37,0,70,100,30,23
+90321,18,Far Haven,0,Wildflower meadow,0,two_busy_recover,6,37,0,70,95,30,21
+90321,18,Far Haven,0,Wildflower meadow,0,skip_fifth,6,37,0,70,100,24,18
+90321,18,Far Haven,0,Wildflower meadow,0,rotate,6,37,0,70,100,30,24
+90321,18,Far Haven,0,Wildflower meadow,0,mixed,6,37,0,70,100,36,24
+90321,18,Far Haven,0,Wildflower meadow,0,one_busy_skip_fifth,6,37,0,70,100,24,16
+90321,19,Far Haven,0,Rocky highlands,0,approve,6,37,0,70,100,30,18
+90321,19,Far Haven,0,Rocky highlands,0,one_busy,6,37,0,70,100,26,18
+90321,19,Far Haven,0,Rocky highlands,0,two_busy_recover,6,37,0,0,0,18,6
+90321,19,Far Haven,0,Rocky highlands,0,skip_fifth,6,37,0,70,100,24,12
+90321,19,Far Haven,0,Rocky highlands,0,rotate,6,37,0,70,100,30,21
+90321,19,Far Haven,0,Rocky highlands,0,mixed,6,37,0,70,100,30,18
+90321,19,Far Haven,0,Rocky highlands,0,one_busy_skip_fifth,6,37,19,0,0,3,0
+90321,20,Old Island,5,Wildflower meadow,1,approve,5,37,0,70,100,25,20
+90321,20,Old Island,5,Wildflower meadow,1,one_busy,5,37,0,70,100,25,19
+90321,20,Old Island,5,Wildflower meadow,1,two_busy_recover,5,37,0,0,0,10,7
+90321,20,Old Island,5,Wildflower meadow,1,skip_fifth,5,37,0,70,100,25,14
+90321,20,Old Island,5,Wildflower meadow,1,rotate,5,37,0,70,100,25,20
+90321,20,Old Island,5,Wildflower meadow,1,mixed,5,37,0,70,100,29,23
+90321,20,Old Island,5,Wildflower meadow,1,one_busy_skip_fifth,5,37,2,0,0,3,3
+90321,21,North Island,4,Temperate woodland,0,approve,5,37,0,70,100,30,20
+90321,21,North Island,4,Temperate woodland,0,one_busy,5,37,0,70,100,30,20
+90321,21,North Island,4,Temperate woodland,0,two_busy_recover,5,37,0,0,0,16,5
+90321,21,North Island,4,Temperate woodland,0,skip_fifth,5,37,0,70,100,25,19
+90321,21,North Island,4,Temperate woodland,0,rotate,5,37,0,70,100,30,20
+90321,21,North Island,4,Temperate woodland,0,mixed,5,37,0,70,100,30,20
+90321,21,North Island,4,Temperate woodland,0,one_busy_skip_fifth,5,37,3,28,31,4,0
+90321,22,White Frontier,0,Golden steppe,0,approve,6,37,0,70,100,30,18
+90321,22,White Frontier,0,Golden steppe,0,one_busy,6,37,0,70,100,30,18
+90321,22,White Frontier,0,Golden steppe,0,two_busy_recover,6,37,0,0,0,20,12
+90321,22,White Frontier,0,Golden steppe,0,skip_fifth,6,37,0,70,100,24,12
+90321,22,White Frontier,0,Golden steppe,0,rotate,6,37,0,70,100,30,18
+90321,22,White Frontier,0,Golden steppe,0,mixed,6,37,0,70,100,30,18
+90321,22,White Frontier,0,Golden steppe,0,one_busy_skip_fifth,6,37,0,47,90,24,12
+90321,23,Stone Port,7,Reed marsh,0,approve,4,37,0,70,100,30,22
+90321,23,Stone Port,7,Reed marsh,0,one_busy,4,37,0,70,100,30,19
+90321,23,Stone Port,7,Reed marsh,0,two_busy_recover,4,37,0,0,0,12,6
+90321,23,Stone Port,7,Reed marsh,0,skip_fifth,4,37,0,70,100,26,14
+90321,23,Stone Port,7,Reed marsh,0,rotate,4,37,0,70,100,30,26
+90321,23,Stone Port,7,Reed marsh,0,mixed,4,37,0,70,100,30,22
+90321,23,Stone Port,7,Reed marsh,0,one_busy_skip_fifth,4,37,65,0,0,0,0
+90321,24,River Frontier,7,Wildflower meadow,0,approve,4,37,0,70,100,30,26
+90321,24,River Frontier,7,Wildflower meadow,0,one_busy,4,37,0,70,100,30,25
+90321,24,River Frontier,7,Wildflower meadow,0,two_busy_recover,4,37,0,0,0,11,7
+90321,24,River Frontier,7,Wildflower meadow,0,skip_fifth,4,37,0,70,100,26,22
+90321,24,River Frontier,7,Wildflower meadow,0,rotate,4,37,0,70,100,30,26
+90321,24,River Frontier,7,Wildflower meadow,0,mixed,4,37,0,70,100,38,26
+90321,24,River Frontier,7,Wildflower meadow,0,one_busy_skip_fifth,4,37,0,62,62,26,20
+90321,25,Far Cape,5,Golden steppe,1,approve,5,37,0,70,100,30,20
+90321,25,Far Cape,5,Golden steppe,1,one_busy,5,37,0,70,100,30,20
+90321,25,Far Cape,5,Golden steppe,1,two_busy_recover,5,37,0,0,0,15,6
+90321,25,Far Cape,5,Golden steppe,1,skip_fifth,5,37,0,70,100,25,15
+90321,25,Far Cape,5,Golden steppe,1,rotate,5,37,0,70,100,30,20
+90321,25,Far Cape,5,Golden steppe,1,mixed,5,37,0,70,100,30,20
+90321,25,Far Cape,5,Golden steppe,1,one_busy_skip_fifth,5,37,0,0,0,20,14
+90321,26,River Island,0,Golden steppe,0,approve,6,37,0,70,100,30,18
+90321,26,River Island,0,Golden steppe,0,one_busy,6,37,0,70,100,30,18
+90321,26,River Island,0,Golden steppe,0,two_busy_recover,6,37,0,0,0,18,6
+90321,26,River Island,0,Golden steppe,0,skip_fifth,6,37,0,70,100,24,8
+90321,26,River Island,0,Golden steppe,0,rotate,6,37,0,70,100,30,18
+90321,26,River Island,0,Golden steppe,0,mixed,6,37,0,70,100,40,18
+90321,26,River Island,0,Golden steppe,0,one_busy_skip_fifth,6,37,1,55,55,24,0
+90321,27,Far Port,7,Golden steppe,0,approve,4,37,0,70,100,30,25
+90321,27,Far Port,7,Golden steppe,0,one_busy,4,37,47,0,0,3,0
+90321,27,Far Port,7,Golden steppe,0,two_busy_recover,4,37,0,0,0,13,7
+90321,27,Far Port,7,Golden steppe,0,skip_fifth,4,37,0,56,56,26,20
+90321,27,Far Port,7,Golden steppe,0,rotate,4,37,0,70,100,30,25
+90321,27,Far Port,7,Golden steppe,0,mixed,4,37,0,70,100,30,26
+90321,27,Far Port,7,Golden steppe,0,one_busy_skip_fifth,4,37,131,0,0,0,0
+90321,28,Green Island,7,Northern tundra,0,approve,4,37,0,70,100,30,18
+90321,28,Green Island,7,Northern tundra,0,one_busy,4,37,84,0,0,2,0
+90321,28,Green Island,7,Northern tundra,0,two_busy_recover,4,37,4,0,0,9,1
+90321,28,Green Island,7,Northern tundra,0,skip_fifth,4,37,0,52,52,22,10
+90321,28,Green Island,7,Northern tundra,0,rotate,4,37,0,70,95,28,22
+90321,28,Green Island,7,Northern tundra,0,mixed,4,37,0,70,100,30,20
+90321,28,Green Island,7,Northern tundra,0,one_busy_skip_fifth,4,37,208,0,0,0,0
+503,0,Pineford,7,Reed marsh,0,approve,4,37,0,70,100,30,22
+503,0,Pineford,7,Reed marsh,0,one_busy,4,37,0,70,100,30,22
+503,0,Pineford,7,Reed marsh,0,two_busy_recover,4,37,0,0,0,11,6
+503,0,Pineford,7,Reed marsh,0,skip_fifth,4,37,0,70,100,26,18
+503,0,Pineford,7,Reed marsh,0,rotate,4,37,0,70,100,30,22
+503,0,Pineford,7,Reed marsh,0,mixed,4,37,0,70,100,30,22
+503,0,Pineford,7,Reed marsh,0,one_busy_skip_fifth,4,37,11,0,0,0,0
+503,1,Quiet Glade,7,Reed marsh,0,approve,4,47,0,70,100,29,22
+503,1,Quiet Glade,7,Reed marsh,0,one_busy,4,47,0,70,100,27,20
+503,1,Quiet Glade,7,Reed marsh,0,two_busy_recover,4,47,0,0,0,11,5
+503,1,Quiet Glade,7,Reed marsh,0,skip_fifth,4,47,0,70,100,22,18
+503,1,Quiet Glade,7,Reed marsh,0,rotate,4,47,0,70,100,29,22
+503,1,Quiet Glade,7,Reed marsh,0,mixed,4,47,0,70,100,29,22
+503,1,Quiet Glade,7,Reed marsh,0,one_busy_skip_fifth,4,47,70,0,0,0,0
+503,2,Saltwater Wharf,5,Golden steppe,1,approve,5,37,0,70,100,30,20
+503,2,Saltwater Wharf,5,Golden steppe,1,one_busy,5,37,0,70,100,30,19
+503,2,Saltwater Wharf,5,Golden steppe,1,two_busy_recover,5,37,0,0,0,17,6
+503,2,Saltwater Wharf,5,Golden steppe,1,skip_fifth,5,37,0,70,100,25,15
+503,2,Saltwater Wharf,5,Golden steppe,1,rotate,5,37,0,70,100,30,20
+503,2,Saltwater Wharf,5,Golden steppe,1,mixed,5,37,0,70,100,30,20
+503,2,Saltwater Wharf,5,Golden steppe,1,one_busy_skip_fifth,5,37,0,0,0,8,8
+503,3,Ironhold,4,Temperate woodland,0,approve,5,37,0,70,100,30,25
+503,3,Ironhold,4,Temperate woodland,0,one_busy,5,37,0,70,100,29,23
+503,3,Ironhold,4,Temperate woodland,0,two_busy_recover,5,37,0,0,0,14,9
+503,3,Ironhold,4,Temperate woodland,0,skip_fifth,5,37,0,70,100,24,20
+503,3,Ironhold,4,Temperate woodland,0,rotate,5,37,0,70,100,30,25
+503,3,Ironhold,4,Temperate woodland,0,mixed,5,37,0,70,100,30,25
+503,3,Ironhold,4,Temperate woodland,0,one_busy_skip_fifth,5,37,0,70,97,21,16
+503,4,Moon Academy,0,Northern tundra,0,approve,6,37,0,70,100,30,11
+503,4,Moon Academy,0,Northern tundra,0,one_busy,6,37,0,70,100,30,9
+503,4,Moon Academy,0,Northern tundra,0,two_busy_recover,6,37,0,0,0,20,8
+503,4,Moon Academy,0,Northern tundra,0,skip_fifth,6,37,3,70,100,24,0
+503,4,Moon Academy,0,Northern tundra,0,rotate,6,37,0,70,100,30,16
+503,4,Moon Academy,0,Northern tundra,0,mixed,6,37,0,70,100,30,11
+503,4,Moon Academy,0,Northern tundra,0,one_busy_skip_fifth,6,37,20,0,0,3,0
+503,5,Copper Beacon,3,Golden steppe,0,approve,6,37,0,70,100,30,18
+503,5,Copper Beacon,3,Golden steppe,0,one_busy,6,37,0,70,100,30,18
+503,5,Copper Beacon,3,Golden steppe,0,two_busy_recover,6,37,0,0,0,18,12
+503,5,Copper Beacon,3,Golden steppe,0,skip_fifth,6,37,0,70,100,24,16
+503,5,Copper Beacon,3,Golden steppe,0,rotate,6,37,0,70,100,30,18
+503,5,Copper Beacon,3,Golden steppe,0,mixed,6,37,0,70,100,35,18
+503,5,Copper Beacon,3,Golden steppe,0,one_busy_skip_fifth,6,37,0,64,90,24,12
+503,6,Pearl Haven,2,Temperate woodland,1,approve,6,37,0,70,100,30,17
+503,6,Pearl Haven,2,Temperate woodland,1,one_busy,6,37,0,70,100,30,15
+503,6,Pearl Haven,2,Temperate woodland,1,two_busy_recover,6,37,0,47,68,30,13
+503,6,Pearl Haven,2,Temperate woodland,1,skip_fifth,6,37,1,70,100,24,5
+503,6,Pearl Haven,2,Temperate woodland,1,rotate,6,37,0,70,100,30,17
+503,6,Pearl Haven,2,Temperate woodland,1,mixed,6,37,0,70,100,30,17
+503,6,Pearl Haven,2,Temperate woodland,1,one_busy_skip_fifth,6,37,2,70,100,24,0
+503,7,Black Palisade,6,Golden steppe,0,approve,5,37,0,70,100,30,20
+503,7,Black Palisade,6,Golden steppe,0,one_busy,5,37,0,70,100,30,20
+503,7,Black Palisade,6,Golden steppe,0,two_busy_recover,5,37,0,0,0,14,7
+503,7,Black Palisade,6,Golden steppe,0,skip_fifth,5,37,0,70,100,25,18
+503,7,Black Palisade,6,Golden steppe,0,rotate,5,37,0,70,100,30,20
+503,7,Black Palisade,6,Golden steppe,0,mixed,5,37,0,70,100,38,20
+503,7,Black Palisade,6,Golden steppe,0,one_busy_skip_fifth,5,37,14,0,0,3,0
+503,8,Archive of Tides,1,Golden steppe,0,approve,7,37,0,70,100,30,16
+503,8,Archive of Tides,1,Golden steppe,0,one_busy,7,37,0,70,100,30,16
+503,8,Archive of Tides,1,Golden steppe,0,two_busy_recover,7,37,0,0,54,30,16
+503,8,Archive of Tides,1,Golden steppe,0,skip_fifth,7,37,0,70,100,23,15
+503,8,Archive of Tides,1,Golden steppe,0,rotate,7,37,0,70,100,30,16
+503,8,Archive of Tides,1,Golden steppe,0,mixed,7,37,0,70,100,30,16
+503,8,Archive of Tides,1,Golden steppe,0,one_busy_skip_fifth,7,37,0,0,54,23,12
+503,9,Stone Bastion,5,Northern tundra,1,approve,5,37,0,70,100,30,10
+503,9,Stone Bastion,5,Northern tundra,1,one_busy,5,37,0,70,100,28,8
+503,9,Stone Bastion,5,Northern tundra,1,two_busy_recover,5,37,0,0,0,17,5
+503,9,Stone Bastion,5,Northern tundra,1,skip_fifth,5,37,0,70,100,25,5
+503,9,Stone Bastion,5,Northern tundra,1,rotate,5,37,0,70,100,30,10
+503,9,Stone Bastion,5,Northern tundra,1,mixed,5,37,0,70,100,30,10
+503,9,Stone Bastion,5,Northern tundra,1,one_busy_skip_fifth,5,37,15,0,0,2,0
+503,10,North Frontier,6,Northern tundra,0,approve,5,37,0,70,100,30,25
+503,10,North Frontier,6,Northern tundra,0,one_busy,5,37,0,70,72,21,16
+503,10,North Frontier,6,Northern tundra,0,two_busy_recover,5,37,0,0,0,13,8
+503,10,North Frontier,6,Northern tundra,0,skip_fifth,5,37,0,70,95,25,18
+503,10,North Frontier,6,Northern tundra,0,rotate,5,37,0,70,100,30,25
+503,10,North Frontier,6,Northern tundra,0,mixed,5,37,0,70,100,30,25
+503,10,North Frontier,6,Northern tundra,0,one_busy_skip_fifth,5,37,80,0,0,0,0
+503,11,White Frontier,4,Northern tundra,0,approve,5,37,0,70,100,28,20
+503,11,White Frontier,4,Northern tundra,0,one_busy,5,37,1,0,0,4,3
+503,11,White Frontier,4,Northern tundra,0,two_busy_recover,5,37,0,0,0,10,5
+503,11,White Frontier,4,Northern tundra,0,skip_fifth,5,37,0,70,75,20,15
+503,11,White Frontier,4,Northern tundra,0,rotate,5,37,0,70,100,28,25
+503,11,White Frontier,4,Northern tundra,0,mixed,5,37,0,70,100,28,20
+503,11,White Frontier,4,Northern tundra,0,one_busy_skip_fifth,5,37,92,0,0,0,0
+503,12,River Haven,7,Northern tundra,0,approve,4,37,0,70,100,30,22
+503,12,River Haven,7,Northern tundra,0,one_busy,4,37,102,0,0,2,0
+503,12,River Haven,7,Northern tundra,0,two_busy_recover,4,37,0,0,0,11,4
+503,12,River Haven,7,Northern tundra,0,skip_fifth,4,37,0,65,65,26,18
+503,12,River Haven,7,Northern tundra,0,rotate,4,37,0,70,86,30,20
+503,12,River Haven,7,Northern tundra,0,mixed,4,37,0,70,83,30,21
+503,12,River Haven,7,Northern tundra,0,one_busy_skip_fifth,4,37,181,0,0,0,0
+503,13,Stone Frontier,7,Northern tundra,0,approve,4,37,0,70,100,18,18
+503,13,Stone Frontier,7,Northern tundra,0,one_busy,4,37,77,0,0,2,0
+503,13,Stone Frontier,7,Northern tundra,0,two_busy_recover,4,37,2,0,0,4,0
+503,13,Stone Frontier,7,Northern tundra,0,skip_fifth,4,37,10,0,0,0,0
+503,13,Stone Frontier,7,Northern tundra,0,rotate,4,37,0,70,95,20,18
+503,13,Stone Frontier,7,Northern tundra,0,mixed,4,37,0,70,95,14,12
+503,13,Stone Frontier,7,Northern tundra,0,one_busy_skip_fifth,4,37,229,0,0,0,0
+503,14,Old Cape,7,Northern tundra,0,approve,4,37,0,70,100,28,24
+503,14,Old Cape,7,Northern tundra,0,one_busy,4,37,127,0,0,2,0
+503,14,Old Cape,7,Northern tundra,0,two_busy_recover,4,37,1,0,0,8,2
+503,14,Old Cape,7,Northern tundra,0,skip_fifth,4,37,0,67,70,22,10
+503,14,Old Cape,7,Northern tundra,0,rotate,4,37,0,70,92,28,24
+503,14,Old Cape,7,Northern tundra,0,mixed,4,37,0,70,75,30,24
+503,14,Old Cape,7,Northern tundra,0,one_busy_skip_fifth,4,37,174,0,0,0,0
+503,15,North Frontier,5,Northern tundra,1,approve,5,37,0,70,100,30,20
+503,15,North Frontier,5,Northern tundra,1,one_busy,5,37,0,70,100,30,19
+503,15,North Frontier,5,Northern tundra,1,two_busy_recover,5,37,1,0,0,14,4
+503,15,North Frontier,5,Northern tundra,1,skip_fifth,5,37,0,70,100,25,14
+503,15,North Frontier,5,Northern tundra,1,rotate,5,37,0,70,100,30,20
+503,15,North Frontier,5,Northern tundra,1,mixed,5,37,0,70,100,30,25
+503,15,North Frontier,5,Northern tundra,1,one_busy_skip_fifth,5,37,0,14,14,6,6
+503,16,Old Port,4,Northern tundra,0,approve,5,37,0,70,100,30,14
+503,16,Old Port,4,Northern tundra,0,one_busy,5,37,0,43,43,21,12
+503,16,Old Port,4,Northern tundra,0,two_busy_recover,5,37,1,0,0,16,4
+503,16,Old Port,4,Northern tundra,0,skip_fifth,5,37,1,70,100,25,4
+503,16,Old Port,4,Northern tundra,0,rotate,5,37,0,70,100,30,14
+503,16,Old Port,4,Northern tundra,0,mixed,5,37,0,70,100,30,14
+503,16,Old Port,4,Northern tundra,0,one_busy_skip_fifth,5,37,99,0,0,0,0
+503,17,Quiet Frontier,7,Northern tundra,0,approve,4,37,0,70,100,28,18
+503,17,Quiet Frontier,7,Northern tundra,0,one_busy,4,37,99,0,0,2,0
+503,17,Quiet Frontier,7,Northern tundra,0,two_busy_recover,4,37,2,0,0,8,0
+503,17,Quiet Frontier,7,Northern tundra,0,skip_fifth,4,37,0,70,85,22,13
+503,17,Quiet Frontier,7,Northern tundra,0,rotate,4,37,0,70,91,28,18
+503,17,Quiet Frontier,7,Northern tundra,0,mixed,4,37,0,70,73,28,18
+503,17,Quiet Frontier,7,Northern tundra,0,one_busy_skip_fifth,4,37,187,0,0,0,0
+503,18,River Frontier,7,Wildflower meadow,0,approve,4,37,0,70,100,30,26
+503,18,River Frontier,7,Wildflower meadow,0,one_busy,4,37,0,70,100,30,25
+503,18,River Frontier,7,Wildflower meadow,0,two_busy_recover,4,37,0,0,0,11,8
+503,18,River Frontier,7,Wildflower meadow,0,skip_fifth,4,37,0,70,100,26,18
+503,18,River Frontier,7,Wildflower meadow,0,rotate,4,37,0,70,100,30,26
+503,18,River Frontier,7,Wildflower meadow,0,mixed,4,37,0,70,100,34,26
+503,18,River Frontier,7,Wildflower meadow,0,one_busy_skip_fifth,4,37,0,42,42,26,18
+503,19,Old Bastion,4,Temperate woodland,0,approve,5,37,0,70,100,30,20
+503,19,Old Bastion,4,Temperate woodland,0,one_busy,5,37,0,70,100,30,20
+503,19,Old Bastion,4,Temperate woodland,0,two_busy_recover,5,37,0,0,0,15,5
+503,19,Old Bastion,4,Temperate woodland,0,skip_fifth,5,37,0,70,100,25,15
+503,19,Old Bastion,4,Temperate woodland,0,rotate,5,37,0,70,100,30,20
+503,19,Old Bastion,4,Temperate woodland,0,mixed,5,37,0,70,100,30,20
+503,19,Old Bastion,4,Temperate woodland,0,one_busy_skip_fifth,5,37,0,52,55,20,13
+503,20,Old Cape,5,Temperate woodland,1,approve,5,37,0,70,100,30,25
+503,20,Old Cape,5,Temperate woodland,1,one_busy,5,37,0,70,100,30,25
+503,20,Old Cape,5,Temperate woodland,1,two_busy_recover,5,37,0,0,0,15,9
+503,20,Old Cape,5,Temperate woodland,1,skip_fifth,5,37,0,70,100,25,20
+503,20,Old Cape,5,Temperate woodland,1,rotate,5,37,0,70,100,30,25
+503,20,Old Cape,5,Temperate woodland,1,mixed,5,37,0,70,100,30,25
+503,20,Old Cape,5,Temperate woodland,1,one_busy_skip_fifth,5,37,0,70,84,25,20
+503,21,River Port,6,Wildflower meadow,0,approve,5,37,0,70,100,30,20
+503,21,River Port,6,Wildflower meadow,0,one_busy,5,37,0,70,100,30,20
+503,21,River Port,6,Wildflower meadow,0,two_busy_recover,5,37,0,70,95,30,20
+503,21,River Port,6,Wildflower meadow,0,skip_fifth,5,37,0,70,100,25,15
+503,21,River Port,6,Wildflower meadow,0,rotate,5,37,0,70,100,30,20
+503,21,River Port,6,Wildflower meadow,0,mixed,5,37,0,70,100,35,20
+503,21,River Port,6,Wildflower meadow,0,one_busy_skip_fifth,5,37,0,70,100,25,15
+503,22,River Frontier,7,Wildflower meadow,0,approve,4,37,0,70,100,30,26
+503,22,River Frontier,7,Wildflower meadow,0,one_busy,4,37,0,70,100,30,26
+503,22,River Frontier,7,Wildflower meadow,0,two_busy_recover,4,37,0,0,0,14,7
+503,22,River Frontier,7,Wildflower meadow,0,skip_fifth,4,37,0,70,100,26,22
+503,22,River Frontier,7,Wildflower meadow,0,rotate,4,37,0,70,100,30,26
+503,22,River Frontier,7,Wildflower meadow,0,mixed,4,37,0,70,100,30,26
+503,22,River Frontier,7,Wildflower meadow,0,one_busy_skip_fifth,4,37,0,54,54,26,18
+503,23,Far Island,0,Reed marsh,0,approve,6,37,0,70,100,30,24
+503,23,Far Island,0,Reed marsh,0,one_busy,6,37,0,70,100,30,24
+503,23,Far Island,0,Reed marsh,0,two_busy_recover,6,37,0,70,100,30,24
+503,23,Far Island,0,Reed marsh,0,skip_fifth,6,37,0,70,100,24,18
+503,23,Far Island,0,Reed marsh,0,rotate,6,37,0,70,100,30,24
+503,23,Far Island,0,Reed marsh,0,mixed,6,37,0,70,100,30,24
+503,23,Far Island,0,Reed marsh,0,one_busy_skip_fifth,6,37,0,70,100,24,18
+503,24,River Port,4,Wildflower meadow,0,approve,5,37,0,70,100,30,20
+503,24,River Port,4,Wildflower meadow,0,one_busy,5,37,0,70,100,30,20
+503,24,River Port,4,Wildflower meadow,0,two_busy_recover,5,37,0,30,30,30,20
+503,24,River Port,4,Wildflower meadow,0,skip_fifth,5,37,0,70,100,25,15
+503,24,River Port,4,Wildflower meadow,0,rotate,5,37,0,70,100,30,21
+503,24,River Port,4,Wildflower meadow,0,mixed,5,37,0,70,100,35,21
+503,24,River Port,4,Wildflower meadow,0,one_busy_skip_fifth,5,37,0,70,100,25,15
+503,25,Old Haven,7,Rocky highlands,0,approve,4,37,0,70,100,28,18
+503,25,Old Haven,7,Rocky highlands,0,one_busy,4,37,113,0,0,2,0
+503,25,Old Haven,7,Rocky highlands,0,two_busy_recover,4,37,3,0,0,10,0
+503,25,Old Haven,7,Rocky highlands,0,skip_fifth,4,37,0,50,50,26,10
+503,25,Old Haven,7,Rocky highlands,0,rotate,4,37,0,70,94,30,18
+503,25,Old Haven,7,Rocky highlands,0,mixed,4,37,0,68,95,30,18
+503,25,Old Haven,7,Rocky highlands,0,one_busy_skip_fifth,4,37,219,0,0,0,0
+503,26,Quiet Island,7,Northern tundra,0,approve,4,37,0,70,100,30,22
+503,26,Quiet Island,7,Northern tundra,0,one_busy,4,37,96,0,0,2,0
+503,26,Quiet Island,7,Northern tundra,0,two_busy_recover,4,37,1,0,0,9,3
+503,26,Quiet Island,7,Northern tundra,0,skip_fifth,4,37,0,70,84,26,18
+503,26,Quiet Island,7,Northern tundra,0,rotate,4,37,0,70,95,30,24
+503,26,Quiet Island,7,Northern tundra,0,mixed,4,37,0,70,95,28,24
+503,26,Quiet Island,7,Northern tundra,0,one_busy_skip_fifth,4,37,224,0,0,0,0
+503,27,Green Port,7,Rocky highlands,0,approve,4,37,0,70,100,30,22
+503,27,Green Port,7,Rocky highlands,0,one_busy,4,37,53,0,0,2,0
+503,27,Green Port,7,Rocky highlands,0,two_busy_recover,4,37,1,0,0,12,3
+503,27,Green Port,7,Rocky highlands,0,skip_fifth,4,37,0,47,47,26,14
+503,27,Green Port,7,Rocky highlands,0,rotate,4,37,0,70,94,30,20
+503,27,Green Port,7,Rocky highlands,0,mixed,4,37,0,70,95,28,20
+503,27,Green Port,7,Rocky highlands,0,one_busy_skip_fifth,4,37,186,0,0,0,0
+503,28,White Island,7,Northern tundra,0,approve,4,37,0,70,100,30,22
+503,28,White Island,7,Northern tundra,0,one_busy,4,37,80,0,0,2,0
+503,28,White Island,7,Northern tundra,0,two_busy_recover,4,37,2,0,0,9,2
+503,28,White Island,7,Northern tundra,0,skip_fifth,4,37,0,56,56,26,18
+503,28,White Island,7,Northern tundra,0,rotate,4,37,0,70,95,30,24
+503,28,White Island,7,Northern tundra,0,mixed,4,37,0,70,78,28,24
+503,28,White Island,7,Northern tundra,0,one_busy_skip_fifth,4,37,186,0,0,0,0
+503,29,White Haven,7,Temperate woodland,0,approve,4,37,0,70,100,30,22
+503,29,White Haven,7,Temperate woodland,0,one_busy,4,37,0,70,100,17,15
+503,29,White Haven,7,Temperate woodland,0,two_busy_recover,4,37,0,0,0,10,4
+503,29,White Haven,7,Temperate woodland,0,skip_fifth,4,37,0,70,100,26,21
+503,29,White Haven,7,Temperate woodland,0,rotate,4,37,0,70,100,30,22
+503,29,White Haven,7,Temperate woodland,0,mixed,4,37,0,70,100,30,22
+503,29,White Haven,7,Temperate woodland,0,one_busy_skip_fifth,4,37,13,0,0,0,0
+503,30,Old Island,7,Temperate woodland,0,approve,4,37,0,70,100,30,22
+503,30,Old Island,7,Temperate woodland,0,one_busy,4,37,0,70,100,19,17
+503,30,Old Island,7,Temperate woodland,0,two_busy_recover,4,37,0,0,0,13,7
+503,30,Old Island,7,Temperate woodland,0,skip_fifth,4,37,0,70,100,26,21
+503,30,Old Island,7,Temperate woodland,0,rotate,4,37,0,70,100,30,22
+503,30,Old Island,7,Temperate woodland,0,mixed,4,37,0,70,100,30,22
+503,30,Old Island,7,Temperate woodland,0,one_busy_skip_fifth,4,37,60,0,0,0,0

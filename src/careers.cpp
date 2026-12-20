@@ -5,8 +5,10 @@
 #include <vector>
 
 #include "adventure.hpp"
+#include "discoveries.hpp"
 #include "exchange.hpp"
 #include "nation.hpp"
+#include "ocean.hpp"
 #include "progress.hpp"
 #include "resident_orders.hpp"
 #include "settlement_system.hpp"
@@ -38,16 +40,59 @@ bool Teaching(const Save& save, int id) {
 }
 }  // namespace
 bool FieldCourse(const std::string& kind) {
-  return kind == "geology" || kind == "mining" || kind == "captain" ||
-         kind == "sailor" || kind == "docker" || kind == "navigator" ||
-         kind == "cartographer" || kind == "naturalist" ||
-         kind == "ship_doctor" || kind == "ship_carpenter";
+  if (kind == "farming") {
+    return true;
+  }
+  if (kind == "guide" || kind == "porter" || kind == "weather" ||
+      kind == "rescue") {
+    return true;
+  }
+  return kind == "reporter" || kind == "climber" || kind == "geology" ||
+         kind == "mining" || kind == "captain" || kind == "sailor" ||
+         kind == "docker" || kind == "navigator" || kind == "cartographer" ||
+         kind == "naturalist" || kind == "ship_doctor" ||
+         kind == "ship_carpenter";
+}
+bool TeachesCourse(const std::string& site, const std::string& course) {
+  return (site == "school" && FieldCourse(course)) ||
+         (site == "workbench" && course == "farming");
 }
 std::string CourseBranch(const std::string& kind) {
+  if (kind == "farming") {
+    return "gathering";
+  }
+  if (kind == "reporter") {
+    return "crafting";
+  }
+  if (kind == "climber" || kind == "guide" || kind == "porter" ||
+      kind == "weather" || kind == "rescue") {
+    return "geology";
+  }
   return FieldCourse(kind) && kind != "geology" && kind != "mining" ? "sailing"
                                                                     : kind;
 }
 std::string Profession(const std::string& kind) {
+  if (kind == "farming") {
+    return "Farmer";
+  }
+  if (kind == "guide") {
+    return "Mountain guide";
+  }
+  if (kind == "porter") {
+    return "Porter";
+  }
+  if (kind == "weather") {
+    return "Meteorologist";
+  }
+  if (kind == "rescue") {
+    return "Mountain rescuer";
+  }
+  if (kind == "reporter" || kind == "press") {
+    return "Correspondent";
+  }
+  if (kind == "climber") {
+    return "Mountaineer";
+  }
   if (kind == "cartographer") {
     return "Cartographer";
   }
@@ -102,11 +147,36 @@ int Proficiency(const Citizen& c, const std::string& kind) {
   const auto it = c.practice.find(kind);
   return it == c.practice.end() ? 0 : std::min(3, 1 + it->second / 4);
 }
+std::vector<std::string> UnlockedSkins(const Citizen& resident) {
+  std::vector<std::string> skins{""};
+  for (const auto& [skill, xp] : resident.practice) {
+    if (xp >= 0 && !Profession(skill).empty()) {
+      skins.push_back(skill == "press" ? "reporter" : skill);
+    }
+  }
+  std::sort(skins.begin(), skins.end());
+  skins.erase(std::unique(skins.begin(), skins.end()), skins.end());
+  return skins;
+}
+
+Action ChooseSkin(Save& save, int npc, const std::string& skin) {
+  auto* person = GetCitizen(save, npc);
+  if (!person || person->state != "active" || !OwnsCity(save, person->city) ||
+      save.turn_steps) {
+    return {false, "Choose an active resident during planning"};
+  }
+  const auto choices = UnlockedSkins(*person);
+  if (std::find(choices.begin(), choices.end(), skin) == choices.end()) {
+    return {false, "Learn this profession first"};
+  }
+  person->skin = skin;
+  return {true, "Appearance updated"};
+}
 int RequiredLevel(const Recipe& recipe) {
   return 1 + std::clamp(RecipeRarity(recipe) - 1, 0, 2);
 }
 const Citizen* Artisan(const Save& save, const Facility& site,
-                       const Recipe& recipe) {
+                       const Recipe& recipe, int preferred) {
   if (site.mothballed ||
       (site.city >= 0 &&
        site.city < static_cast<int>(save.exchange.accounts.size()) && site.id &&
@@ -127,12 +197,15 @@ const Citizen* Artisan(const Save& save, const Facility& site,
     }
   }
   auto consider = [&](const Citizen& c) {
-    if (FieldWorker(save, c.city, c.npc) || c.workplace != site.id ||
+    if (c.workplace != site.id || FieldWorker(save, c.city, c.npc) ||
         c.lessons || !OnSite(save, c, site, !owned) || Teaching(save, c.npc) ||
+        (owned && save.cabinets.at(site.city).rules.rest == c.npc) ||
+        (owned && save.research_left && Proficiency(c, "school")) ||
         Proficiency(c, site.kind) < RequiredLevel(recipe)) {
       return;
     }
-    if (!best || c.npc < best->npc) {
+    if (!best || c.npc == preferred ||
+        (best->npc != preferred && c.npc < best->npc)) {
       best = &c;
     }
   };
@@ -190,8 +263,8 @@ Action Study(Save& save, int npc, uint64_t id, const std::string& course) {
       Teaching(save, npc)) {
     return {false, "Report to this site first and finish the journey"};
   }
-  if (!course.empty() && (!FieldCourse(course) || site->kind != "school")) {
-    return {false, "Field courses require a school"};
+  if (!course.empty() && !TeachesCourse(site->kind, course)) {
+    return {false, "This site does not teach that course"};
   }
   const auto& subject = course.empty() ? site->kind : course;
   if (c->lessons) {
@@ -273,6 +346,8 @@ void AdvanceResearch(Save& save) {
       return;
     }
     if (save.technologies.insert(node.id).second) {
+      Discover(save, "Research: " + node.name, scholar->position, scholar->city,
+               scholar->npc);
       RecordHistory(
           save, "research",
           ResidentName(save, scholar->npc) + " discovered " + node.name,
@@ -293,7 +368,8 @@ void FinishLessons(Save& save) {
     const auto* site = Site(save, c.workplace);
     const bool field = FieldCourse(c.studying);
     if (!site || site->mothballed ||
-        site->kind != (field ? "school" : c.studying) ||
+        (field ? !TeachesCourse(site->kind, c.studying)
+               : site->kind != c.studying) ||
         !OnSite(save, c, *site) ||
         (field && (!HasSkill(save, CourseBranch(c.studying)) ||
                    !MissingSkillPrerequisites(save, CourseBranch(c.studying))
@@ -311,6 +387,13 @@ void FinishLessons(Save& save) {
       continue;
     }
     const int level = Proficiency(c, c.studying);
+    if (c.studying == "navigator" && !level && c.teacher >= 0) {
+      c.navigation_mentor = c.teacher;
+      RecordHistory(save, "exploration",
+                    ResidentName(save, c.npc) + " studied navigation under " +
+                        ResidentName(save, c.teacher),
+                    c.city, c.npc);
+    }
     c.practice[c.studying] = level * 4;
     c.teacher = -1;
     RecordHistory(save, "graduation",
@@ -356,10 +439,70 @@ std::string Biography(const Save& save, int npc) {
   if (c->origin >= 0) {
     text += " · From " + Settlements()[c->origin].name;
   }
+  if (c->navigation_mentor >= 0) {
+    text += " · Navigation mentor: " + ResidentName(save, c->navigation_mentor);
+  }
+  if (c->discoveries) {
+    const auto* founder = c;
+    size_t generation = 1;
+    while (founder->explorer_parent >= 0 &&
+           generation <= save.citizens.size()) {
+      founder = GetCitizen(save, founder->explorer_parent);
+      if (!founder) {
+        break;
+      }
+      ++generation;
+    }
+    if (founder) {
+      text += " · Explorer house: " + ResidentName(save, founder->npc) +
+              " · Generation " + std::to_string(generation) +
+              " · Voyages with discoveries: " + std::to_string(c->discoveries);
+    }
+    for (const auto& heir : save.citizens) {
+      if (heir.explorer_parent == npc) {
+        text += " · Heir: " + ResidentName(save, heir.npc);
+      }
+    }
+  }
+  if (save.circumnavigator == npc) {
+    text += " · First world circuit: " + save.circumnavigation_ship +
+            " · Turn " + std::to_string(save.circumnavigation_turn);
+  }
+  for (const auto& [id, ridge] : save.alpine.records) {
+    const auto height = std::to_string(ridge.peak.height) + " m";
+    if (ridge.first == npc) {
+      text += " · First ascent: " + height + " · Turn " +
+              std::to_string(ridge.date);
+    }
+    if (ridge.winter == npc) {
+      text += " · First winter ascent: " + height;
+    }
+    if (ridge.pioneers[0] == npc) {
+      text += " · Traverse pioneer: " + height;
+    }
+    if (ridge.pioneers[1] == npc) {
+      text += " · Direct route pioneer: " + height;
+    }
+  }
+  for (int i = 0; i < 3; ++i) {
+    if (save.coasts[i].first_climber == npc) {
+      text += " · First ascent: " + FeatureName(save, i, 2) + " · Turn " +
+              std::to_string(save.coasts[i].summit_turn);
+    }
+    if (save.discoverers[i] == npc) {
+      text += " · First landfall " + std::to_string(i + 1);
+    }
+    if (save.circuits[i] == npc) {
+      text += " · Circumnavigation " + std::to_string(i + 1);
+    }
+  }
   for (const char* type :
-       {"workbench", "forge", "tailor", "alchemy", "shipyard", "school",
-        "geology", "mining", "captain", "sailor", "docker", "navigator",
-        "cartographer", "naturalist", "ship_doctor", "ship_carpenter"}) {
+       {"workbench",  "forge",       "tailor",        "alchemy",
+        "shipyard",   "school",      "guide",         "porter",
+        "weather",    "rescue",      "reporter",      "geology",
+        "farming",    "mining",      "climber",       "captain",
+        "sailor",     "docker",      "navigator",     "cartographer",
+        "naturalist", "ship_doctor", "ship_carpenter"}) {
     if (const int level = Proficiency(*c, type)) {
       text += " · " + Profession(type) + " " + std::to_string(level);
     }

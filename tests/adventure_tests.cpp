@@ -162,7 +162,7 @@ int main() {
     game.Explore(save, 1000, 600, 1);
     Check(frontier::ExploredAt(save.explored, save.player) &&
               !frontier::ExploredAt(save.explored, {1100, -1100}),
-          "Map cannot reveal unseen lake");
+          "Open terrain does not count as a visit to a distant lake");
     game.Explore(save, 1000, 600, 1);
     auto known = save.explored.size();
     save.player = {1100, -450};

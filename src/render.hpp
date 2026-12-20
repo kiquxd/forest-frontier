@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -42,6 +43,31 @@ struct SummaryView {
   std::string status;
 };
 struct Ui {
+  int field_page{-1};
+  int field_direction{};
+  Mountain field_peak{};
+  int field_lane{};
+  int field_person{};
+  int field_team{};
+  int field_partner{};
+  int field_sample{};
+  int field_tool{};
+  int field_entry{};
+  int field_issue{};
+  int field_base{};
+  int field_camper{-1};
+  bool international{};
+  float field_zoom{1};
+  float field_pan{};
+  float field_pan_x{};
+  bool field_camp{};
+  bool field_follow{true};
+  int field_leader{-1};
+  float field_from{};
+  float field_to{};
+  double field_since{};
+  std::vector<int> field_members;
+  std::string field_status;
   std::string build_kind;
   int build_city{-1};
   Vec build_point{};
@@ -55,6 +81,11 @@ struct Ui {
   size_t strategy_explored_chunks{};
   int strategy_explored_npc{-1};
   bool strategy_goals{};
+  bool opening_guide{};
+  bool guide_dismissed{};
+  bool shortcut_tip_seen{};
+  int goal_index{};
+  Rectangle advice_bounds{};
   bool shortcuts_open{};
   bool manual_open{};
   bool book_cover{};
@@ -65,6 +96,16 @@ struct Ui {
   bool realm_open{};
   int vessel_preview{};
   bool port_open{};
+  bool ocean_open{};
+  int ocean_page{};
+  int ocean_region{1};
+  int ocean_choice{};
+  int ocean_feature{};
+  int ocean_report{};
+  int ocean_term{240};
+  size_t evacuee_index{};
+  std::string ocean_name;
+  std::string ocean_status;
   bool port_works{};
   bool annex_open{};
   int annex_index{};
@@ -111,6 +152,8 @@ struct Ui {
   Rectangle subject_bounds{};
   Rectangle turn_bounds{};
   std::array<Rectangle, 3> header_bounds{};
+  int navigation_section{-1};
+  int navigation_row{};
   Rectangle report_bounds{};
   bool strategy_camera_ready{};
   Vec strategy_camera;
@@ -136,6 +179,8 @@ struct Ui {
   std::string input;
   std::string reply;
   bool npc_chat{true};
+  int advice_npc{-1};
+  std::string advice_step;
   bool chat_editing{true};
   bool chat_send{};
   bool chat_enabled{true};
@@ -162,6 +207,9 @@ struct Ui {
   int gov_tab{};
   std::array<Rectangle, 8> state_tabs{};
   Rectangle council_button{};
+  Rectangle plan_button{};
+  Rectangle finish_plan_button{};
+  Rectangle housing_button{};
   int gov_city{-1};
   Council council;
   bool council_open{};
@@ -177,6 +225,19 @@ struct Ui {
   uint64_t gov_facility{};
   std::string gov_status;
   std::string production_search;
+  bool ready_recipes_only{};
+  std::string catalogue_filter;
+  std::string catalogue_selection;
+  std::unordered_map<std::string, bool> catalogue_folded;
+  float catalogue_scroll{};
+  float recipe_scroll{};
+  std::unordered_map<std::string, bool> town_topics;
+  float town_scroll{};
+  int ledger_city{-1};
+  void ShowTurnPlan() {
+    town_topics["Turn plan"] = true;
+    town_scroll = 0;
+  }
   std::string resident_search;
   std::string warehouse_search;
   std::string board_search;
@@ -266,15 +327,31 @@ struct Ui {
            planting_good >= 0;
   }
   bool Blocked() const {
-    return !discovered_towns.empty() || settings_open || map_journal ||
+    return navigation_section >= 0 || field_page >= 0 || ocean_open ||
+           !discovered_towns.empty() || settings_open || map_journal ||
            RouteEditing() || government || paused || npc >= 0 || crafting ||
            trading || civic || equipment || cartography || progression ||
            wardrobe || journal;
   }
   Vec map_center;
+  bool globe{};
+  bool GlobeVisible() const {
+    return cartography && globe && !RouteEditing() && !map_journal && !paused &&
+           !settings_open && !government && discovered_towns.empty() &&
+           !ocean_open;
+  }
+  bool globe_drag{};
+  Vector2 globe_press{};
+  bool globe_click{};
+  Vec globe_angles;
+  float globe_zoom{1};
   float map_range{4000};
   int map_layer_override{-1};
 };
+void OpenAtlas(const Save& save, Ui& ui);
+Vec ClimbingOffset(const Save& save, const Port& ship, int npc);
+float AtlasScale(const Save& save, float zoom);
+Vector2 AtlasScreen(const Save& save, const Ui& ui, Vec point);
 void RequestEndTurn(World& world, Save& save, Ui& ui);
 void PlanCapitalRoad(const Save& save, Ui& ui, int town);
 class Renderer {
@@ -293,7 +370,8 @@ class Renderer {
   void DrawNpcChat(const World& world, const Save& save, Ui& ui);
   static void PanelFrame(Rectangle box);
   static void LandscapePanel(Rectangle box, Skyline scene);
-  static void ResidentPortrait(int npc, Vector2 center, float radius);
+  void ResidentPortrait(const Save& save, int npc, Vector2 center, float radius,
+                        bool selected = true);
   void Stationery(Rectangle box) const;
   void Badge(const std::string& id, Vector2 center, float radius,
              Color tint = WHITE, const std::string& fallback = "book") const;
@@ -335,6 +413,8 @@ class Renderer {
   void DrawCouncil(Save& save, Ui& ui, const std::vector<int>& cities);
   void DrawStrategyHud(World& world, Save& save, Ui& ui,
                        const Camera2D& camera);
+  void DrawOceanDesk(Save& save, Ui& ui);
+  void DrawFieldJournal(World& world, Save& save, Ui& ui);
   struct ShortcutAnchors {
     enum Destination {
       kState,
@@ -379,6 +459,13 @@ class Renderer {
                   Color color, bool centered = true) const;
 
  private:
+  void DrawCamp(const Save& save, Ui& ui, Rectangle view, const Mountain& peak,
+                int stage, const RopeTeam* team, const BaseCamp* base,
+                int supplies);
+  void ArchiveBinding(Rectangle cover, int index, int count,
+                      const std::function<void()>& content);
+  static void ArchivePlate(Vector2 center, float size, bool mine);
+  void DrawSpread(float spine, float top, float half, float height);
   float book_width_{};
   float book_leading_{};
   int book_rows_{};
@@ -393,6 +480,20 @@ class Renderer {
   int biome_sprite_start_{};
   GroundMesh ground_;
   Texture2D atlas_{};
+  struct ResidentArt {
+    std::string skin;
+    Texture2D strip{};
+  };
+  std::unordered_map<int, ResidentArt> resident_art_;
+  struct LookPreview {
+    int npc{-1};
+    Texture2D texture{};
+  };
+  std::unordered_map<std::string, LookPreview> look_previews_;
+  Texture2D LookThumbnail(int npc, const std::string& skin);
+  Texture2D ResidentStrip(const Save& save, int npc);
+  void DrawResident(const Save& save, int npc, Vec feet, int frame, bool flip,
+                    Color tint, float height);
   Texture2D mines_{};
   Texture2D icons_{};
   Texture2D knowledge_{};
@@ -423,6 +524,8 @@ class Renderer {
     const Building* building{};
     int claim{-1};
     bool shoreline_tree{};
+    int summit{-1};
+    float climb_height{};
   };
   std::vector<Item> items_;
   struct GroundDetail {
@@ -451,6 +554,16 @@ class Renderer {
     uint64_t seed{};
   };
   std::array<MapCache, 2> maps_{};
+  Texture2D globe_texture_{};
+  uint64_t globe_seed_{};
+  int globe_planet_{-1};
+  MapCache regional_map_{};
+  void DrawGlobe(const World& world, const Save& save, const Ui& ui);
+  void DrawAtlasTerrain(const Save& save, const Ui& ui, float blend);
+  void DrawAtlasBuildings(const World& world, const Save& save, const Ui& ui,
+                          float blend);
+  void DrawAtlasDetail(const World& world, const Save& save, const Ui& ui,
+                       float blend);
   void DrawSettlements(const Save& save, SummaryView& view, Rectangle body,
                        bool enabled, const std::vector<Npc>& npcs);
   void DrawMap(const Save& save, const Ui& ui, const Camera2D& camera,

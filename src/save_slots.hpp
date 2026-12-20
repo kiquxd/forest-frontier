@@ -21,6 +21,7 @@ struct Settings {
   bool debug{true};
   float text_scale{1.f};
   bool high_contrast{};
+  bool economy_hints{true};
   int music_mode{};
   float music_volume{.45f};
   float effects_volume{.65f};
@@ -40,9 +41,10 @@ struct SaveSlot {
   int owned{};
 };
 std::vector<SaveSlot> ScanSaveSlots(const std::filesystem::path& directory);
-std::filesystem::path CreateSaveSlot(
-    const std::filesystem::path& directory, const std::string& name,
-    uint64_t seed, const std::string& background = "traveler");
+std::filesystem::path CreateSaveSlot(const std::filesystem::path& directory,
+                                     const std::string& name, uint64_t seed,
+                                     const std::string& background = "traveler",
+                                     int planet = kDefaultPlanet);
 std::filesystem::path RenameSaveSlot(const std::filesystem::path& directory,
                                      const std::filesystem::path& source,
                                      const std::string& name);

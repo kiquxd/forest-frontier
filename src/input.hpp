@@ -17,6 +17,8 @@ void SetUiNavigationLayer(bool enabled);
 void EndUiNavigation();
 bool UiActivate(Rectangle box, bool enabled = true, const std::string& id = "");
 bool UiFocused(Rectangle box);
+// Last rendered widget bounds for in-process raylib workflow checks.
+Rectangle UiTargetBounds(const std::string& id);
 bool UiFocusActive();
 void ClearUiFocus();
 bool MenuConfirm();

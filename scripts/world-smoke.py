@@ -36,6 +36,7 @@ if not args.extended:
                 width = ui.x.XDisplayWidth(ui.display, 0)
                 height = ui.x.XDisplayHeight(ui.display, 0)
                 ui.key(process, 'm')
+                ui.key(process, 'g')
                 side = min(width - 120, height - 160)
                 map_x = (width - side) * .5
                 map_y = (height - side) * .5
@@ -68,7 +69,7 @@ with tempfile.TemporaryDirectory(prefix='frontier-world-smoke-') as folder:
             width=ui.x.XDisplayWidth(ui.display,0);height=ui.x.XDisplayHeight(ui.display,0)
             ui.key(process,'Down');ui.key(process,'Down');ui.key(process,'Return');ui.key(process,'Return')
             world=save.parent/'New-world.json';ui.wait_for(world.exists,'New world missing');time.sleep(1)
-            ui.key(process,'m');ui.click(process,width*.5,height*.5)
+            ui.key(process,'m');ui.key(process,'g');ui.click(process,width*.5,height*.5)
             workflow.text(process,'Home entry')
             for _ in range(3): ui.key(process,'Tab')
             ui.key(process,'Return')
@@ -82,7 +83,7 @@ with tempfile.TemporaryDirectory(prefix='frontier-world-smoke-') as folder:
             saved=json.loads(world.read_text());assert len(saved['map_notes'])==1,saved['map_notes']
             assert saved['map_notes'][0]['title']=='Home entry'
             assert saved['map_notes'][0]['text'].startswith('The nearby town'),saved['map_notes']
-            ui.key(process,'Return');time.sleep(.8);ui.key(process,'m');ui.click(process,width*.5,height*.5)
+            ui.key(process,'Return');time.sleep(.8);ui.key(process,'m');ui.key(process,'g');ui.click(process,width*.5,height*.5)
             workflow.capture(process,'world-journal-reloaded.png')
             ui.click(process,370,height-120)  # Delete note.
             ui.key(process,'Escape');ui.key(process,'Escape');ui.quit_to_menu(process)

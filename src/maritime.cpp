@@ -10,10 +10,13 @@
 #include <utility>
 
 #include "adventure.hpp"
+#include "alpine.hpp"
 #include "careers.hpp"
+#include "discoveries.hpp"
 #include "exchange.hpp"
 #include "freight.hpp"
 #include "nation.hpp"
+#include "ocean.hpp"
 #include "progress.hpp"
 #include "settlement_system.hpp"
 #include "strategy.hpp"
@@ -58,6 +61,10 @@ std::string SurveySpecialty(int model) {
     default:
       return {};
   }
+}
+static std::string ShipSpecialty(const Port& p) {
+  return p.log.mission == Mission::kAscent ? "climber"
+                                           : SurveySpecialty(p.model);
 }
 int FreightAdvance(int fee, int percent) {
   return fee < 2 ? 0 : std::clamp((fee * percent + 50) / 100, 1, fee - 1);
@@ -299,7 +306,7 @@ std::vector<Vec> Course(const Save& s, Vec from, Vec to, int model) {
   }
   return {};
 }
-void Chart(Save& s, Vec center, float reach) {
+void Chart(Save& s, Vec center, float reach, const Port& expedition) {
   const auto cell = MapCell(center);
   const int span = int(reach / kMapCellSize);
   for (int y = -span; y <= span; ++y) {
@@ -311,6 +318,11 @@ void Chart(Save& s, Vec center, float reach) {
   }
   for (int city = 0; city < int(s.relations.size()); ++city) {
     if (Length(Settlements()[city].pos - center) <= reach) {
+      if (!s.relations[city].discovered && IslandTown(city) &&
+          OwnsCity(s, expedition.city)) {
+        Discover(s, "Island: " + Settlements()[city].name,
+                 Settlements()[city].pos, expedition.city, expedition.captain);
+      }
       s.relations[city].discovered = true;
     }
   }
@@ -337,6 +349,17 @@ void Place(Save& s, int npc, Vec pos) {
 }
 void Crew(Save& s, const Port& p, Vec pos) {
   Place(s, p.captain, pos);
+  if (p.log.survivor >= 0) {
+    Place(s, p.log.survivor, pos);
+  }
+  if (p.log.settler >= 0) {
+    Place(s, p.log.settler, pos);
+    for (int id : p.log.companions) {
+      if (id >= 0) {
+        Place(s, id, pos);
+      }
+    }
+  }
   if (p.specialist >= 0) {
     Place(s, p.specialist, pos);
   }
@@ -426,6 +449,12 @@ void CancelFreight(Save& s, Port& p) {
   job.rounds = 1;
 }
 void Wreck(Save& s, Port& p) {
+  // Only a crew that had time to abandon ship can launch a raft.
+  const bool raft = p.phase == "distress" && !p.log.distress && p.IsSurvey() &&
+                    ResidentActive(s, p.captain);
+  const auto manifests = p.log;
+  FinishLog(s, p, true);
+  p.log = manifests;
   CancelFreight(s, p);
   p.freight = {};
   SettleCarrier(s, p, false);
@@ -436,6 +465,13 @@ void Wreck(Save& s, Port& p) {
   p.works = {};
   p.hull = 0;
   p.phase = "wreck";
+  if (raft) {
+    p.log.raft_turns = 180;
+    RecordHistory(s, "shipwreck",
+                  ResidentName(s, p.captain) + " aboard a raft · " +
+                      ShipName(s, p) + " · 180 turns",
+                  p.city, p.captain);
+  }
   s.wrecks.push_back(p);
   RecordHistory(s, "shipwreck",
                 Vessel(p.model).name + " lost with " + std::to_string(p.cargo) +
@@ -446,7 +482,18 @@ void Wreck(Save& s, Port& p) {
            .position = p.dock,
            .works = std::move(works)};
   const auto& lost = s.wrecks.back();
-  for (int id : {lost.captain, lost.sailor, lost.specialist}) {
+  if (lost.ReturningGroup()) {
+    for (int id : lost.log.companions) {
+      if (id >= 0) {
+        LoseResident(s, id, false);
+      }
+    }
+  }
+  for (int id : {lost.captain, lost.sailor, lost.specialist, lost.log.settler,
+                 lost.log.survivor}) {
+    if (raft && id == lost.captain) {
+      continue;
+    }
     if (id >= 0) {
       auto local =
           std::find_if(s.local_artisans.begin(), s.local_artisans.end(),
@@ -489,25 +536,32 @@ void Sail(Save& s, Port& p) {
   }
   const bool outbound = p.phase == "outbound";
   const auto& model = Vessel(p.model);
+  const bool circuit = p.log.mission == Mission::kCircumnavigate;
   const Vec goal = p.course.at(p.leg);
+  const bool crossing =
+      p.destination == -6 && MeridianPair(s, p.position, goal);
   if (p.sail_turn != s.turn) {
     p.sail_turn = s.turn;
     p.stopped = true;
     p.sailed = p.allowance = 0;
     // Keep the time already spent at sea in reserve for the return leg.
     if (p.IsSurvey() && outbound &&
-        (p.water_turns <= WaterTurns(p.model) / 2 || p.rations <= 1)) {
+        ((p.water_turns <= WaterTurns(p.model) / 2 &&
+          !(circuit && p.soundings >= 2)) ||
+         p.rations <= (p.log.rescue ? 5 : 1))) {
       TurnSurveyHome(s, p, "Survey cut short to conserve water and food");
       return;
     }
-    for (int id : {p.captain, p.sailor, p.specialist}) {
+    for (int id :
+         {p.captain, p.sailor, p.specialist, p.log.settler, p.log.survivor}) {
       if (id >= 0 && Mariner(s, id)->state != "active") {
         Wreck(s, p);
         return;
       }
     }
     if (p.IsSurvey() && p.hull <= 50 &&
-        p.spares > (outbound ? CampTimber(s, p.destination) : 0) &&
+        p.spares > (outbound ? (p.log.rescue ? 2 : CampTimber(s, p.destination))
+                             : 0) &&
         (p.model == 14 || Proficiency(*GetCitizen(s, p.captain), "shipyard"))) {
       --p.spares;
       p.hull += 10;
@@ -521,34 +575,41 @@ void Sail(Save& s, Port& p) {
       --p.leg;
       return;
     }
-    const Vec heading = Normalized(goal - p.position);
+    const Vec heading = crossing ? Vec{outbound ? 1.f : -1.f, 0}
+                                 : Normalized(goal - p.position);
     // Storm fronts travel east; current is fixed by latitude, wind by day.
     const int x = std::floor(p.position.x / 3000);
     const int y = std::floor(p.position.y / 3000);
     const auto weather =
         ObjectId(x - int(s.turn % 12000) / 3, y, s.seed + s.turn / 12);
-    const bool storm =
-        weather % 23 == 0 &&
-        !std::any_of(s.ports.begin(), s.ports.end(), [&](const Port& dock) {
+    const bool beacon =
+        std::any_of(s.ports.begin(), s.ports.end(), [&](const Port& dock) {
           return HasAnnex(dock, kLighthouse) &&
                  Length(dock.dock - p.position) <= 900;
         });
+    const bool storm = weather % 23 == 0 && !beacon;
     const float wind = (int(weather % 9) - 4) * .06f;
-    const float current = (y % 2 == 0 ? .14f : -.14f);
+    const auto sea = OceanConditions(p.position, s.seed, s.turn);
+    const float current = (y % 2 == 0 ? .14f : -.14f) + sea.current;
     const float speed = std::clamp(
         model.speed * (1 + wind * heading.y + current * heading.x), .65f, 3.f);
-    if (!ClearLeg(s, p.position, goal, model.width / 2, Draft(p.model))) {
+    if (!crossing &&
+        !ClearLeg(s, p.position, goal, model.width / 2, Draft(p.model))) {
       return;
     }
     p.storm = storm;
     if (storm) {
+      if (p.IsSurvey() || p.log.mission != Mission::kChart) {
+        ++p.log.storms;
+      }
       const int protection =
           p.IsSurvey() && ResearchBranchKnown(s, "meteorology") ? 2 : 0;
       const int ice_belt =
           p.model == 14 && p.position.y < kPolarLatitude ? 3 : 0;
+      const int rigging = p.destination <= -7 && s.coasts[1].manual ? 1 : 0;
       p.hull -=
           std::max(1, 10 - Proficiency(*Mariner(s, p.captain), "captain") -
-                          protection - ice_belt);
+                          protection - ice_belt - rigging);
     }
     if (p.rations == 0 || (p.IsSurvey() && !p.water_turns)) {
       p.hull -= p.model == 13                                               ? 1
@@ -562,6 +623,20 @@ void Sail(Save& s, Port& p) {
       Wreck(s, p);
       return;
     }
+    if (p.IsSurvey() && storm && p.hull <= 15 &&
+        p.log.mission != Mission::kRescue && p.position.y < -22500) {
+      if (outbound) {
+        --p.leg;
+      }
+      p.phase = "distress";
+      p.log.distress = 240;
+      RecordHistory(s, "exploration",
+                    ShipName(s, p) + " lost contact · last signal " +
+                        std::to_string(int(p.position.x)) + ", " +
+                        std::to_string(int(p.position.y)),
+                    p.city, p.captain);
+      return;
+    }
     const int ration_period =
         p.IsSurvey() && ResearchBranchKnown(s, "preservation") ? 8 : 6;
     if (s.turn % ration_period == 0 && p.rations) {
@@ -569,6 +644,18 @@ void Sail(Save& s, Port& p) {
     }
     const float fraction = float(ShipLoad(p)) / ShipCapacity(p);
     p.allowance = (storm ? 96.f : 300 * speed) * (1 - .10f * fraction);
+    if (sea.fog && !(p.destination <= -7 &&
+                     s.coasts.at(-p.destination - 7).treaty_until > s.turn)) {
+      p.allowance *= p.destination <= -7 && s.coasts[2].manual ? .9f : .8f;
+    }
+    if (sea.ice && p.model != 14) {
+      p.allowance *= p.destination <= -7 && s.coasts[0].manual ? .75f : .6f;
+    }
+    if (sea.night && !beacon && p.destination <= -7 &&
+        s.coasts.at(-p.destination - 7).trust < 3 &&
+        !Proficiency(*Mariner(s, p.captain), "navigator")) {
+      p.allowance *= .9f;
+    }
     p.stopped = false;
   }
   // Spend only the portion unlocked by resolved simulation steps. A port
@@ -578,6 +665,14 @@ void Sail(Save& s, Port& p) {
   float remaining = p.allowance * progress - p.sailed;
   while (remaining > 0) {
     const auto waypoint = p.course.at(p.leg);
+    // Both chart edges represent the same meridian. Switch coordinates
+    // only at the exact boundary, in either direction (including recall).
+    if (p.destination == -6 && MeridianPair(s, p.position, waypoint)) {
+      p.position = waypoint;
+      p.consignment = waypoint;
+      Crew(s, p, waypoint);
+      LogPosition(p);
+    }
     if (!ClearLeg(s, p.position, waypoint, model.width / 2, Draft(p.model))) {
       return;
     }
@@ -590,6 +685,9 @@ void Sail(Save& s, Port& p) {
     }
     p.consignment = p.position;
     Crew(s, p, p.position);
+    if (p.IsSurvey() || p.log.mission != Mission::kChart) {
+      LogPosition(p);
+    }
     if (p.contract.client < 0) {
       const float survey_bonus =
           p.IsSurvey() && ResearchBranchKnown(s, "cartography") ? .2f : 0;
@@ -597,7 +695,7 @@ void Sail(Save& s, Port& p) {
           p.model == 12
               ? .05f * Proficiency(*GetCitizen(s, p.specialist), "cartographer")
               : 0;
-      Chart(s, p.position, model.view * (1 + survey_bonus + mapping));
+      Chart(s, p.position, model.view * (1 + survey_bonus + mapping), p);
     }
     if (!reached) {
       return;
@@ -605,6 +703,13 @@ void Sail(Save& s, Port& p) {
     const auto& job = p.contract;
     if (p.IsSurvey() && outbound &&
         std::binary_search(p.stations.begin(), p.stations.end(), p.leg)) {
+      // Include exact equator entry and closure even if the last sample
+      // fell within the ordinary 800-unit decimation interval.
+      if (circuit && p.log.track.size() < 512 &&
+          (p.log.track.empty() ||
+           Length(p.log.track.back() - p.position) > 0)) {
+        p.log.track.push_back(p.position);
+      }
       RecordHistory(s, "exploration",
                     "Sounding " + std::to_string(int(p.position.x)) + ", " +
                         std::to_string(int(p.position.y)) + " · " +
@@ -617,7 +722,50 @@ void Sail(Save& s, Port& p) {
                     p.city, p.captain);
       Practice(s, p.captain, "navigator");
       ++p.soundings;
-      if (p.specialist >= 0) {
+      if (p.log.mission == Mission::kRescue) {
+        for (auto& wreck : s.wrecks) {
+          if (wreck.ship_id != p.log.rescue || !wreck.log.raft_turns ||
+              Length(wreck.position - p.position) >= 2 || p.rations <= 4) {
+            continue;
+          }
+          wreck.log.raft_turns = 0;
+          p.log.survivor = wreck.captain;
+          Place(s, p.log.survivor, p.position);
+          p.rations -= 4;
+          ++p.log.observations;
+          CreditDeed(s, p.captain, "Survivor recovered", 5);
+          RecordHistory(s, "exploration",
+                        ShipName(s, p) + " rescued " +
+                            ResidentName(s, wreck.captain) + " from " +
+                            ShipName(s, wreck),
+                        p.city, p.captain);
+          break;
+        }
+        for (auto& stranded : s.ports) {
+          if (stranded.ship_id == p.log.rescue &&
+              stranded.phase == "distress" &&
+              Length(stranded.position - p.position) < 2 && p.spares >= 2 &&
+              p.rations > 4) {
+            stranded.hull += 20;
+            stranded.rations += 4;
+            stranded.phase = "return";
+            stranded.log.distress = 0;
+            // A later berth in the same tick must not sail immediately.
+            stranded.sail_turn = s.turn;
+            stranded.stopped = true;
+            stranded.sailed = stranded.allowance = 0;
+            p.rations -= 4;
+            p.spares -= 2;
+            ++p.log.observations;
+            CreditDeed(s, p.captain, "Rescue at sea", 5);
+            RecordHistory(s, "exploration",
+                          ShipName(s, p) + " restored contact with " +
+                              ShipName(s, stranded),
+                          p.city, p.captain);
+          }
+        }
+      }
+      if (p.specialist >= 0 && p.log.mission != Mission::kAscent) {
         Practice(s, p.specialist, SurveySpecialty(p.model));
         if (p.model == 15) {
           RecordHistory(
@@ -686,10 +834,18 @@ void Sail(Save& s, Port& p) {
     p.leg = 0;
     if (p.freight.rounds) {
       p.phase = "handoff";
+    } else if (p.log.mission == Mission::kFish) {
+      p.log.catch_count = HaulNets(s, p.position, ShipCapacity(p));
+      if (p.log.catch_count) {
+        Discover(s, "Fishing ground", p.position, p.city, p.captain);
+      }
+      RecordHistory(
+          s, "shipping",
+          "Nets hauled · " + std::to_string(p.log.catch_count) + " fish aboard",
+          p.city, p.captain);
     } else if (p.destination >= 0 && !p.cargo) {
       p.phase = "landing";
-      s.relations[p.destination].discovered = true;
-      Chart(s, Settlements()[p.destination].pos, 500);
+      Chart(s, Settlements()[p.destination].pos, 500, p);
       RecordHistory(s, "exploration",
                     "Made landfall at " + Settlements()[p.destination].name,
                     p.destination, p.captain);
@@ -700,6 +856,15 @@ void Sail(Save& s, Port& p) {
                         std::to_string(p.ship_id),
                     p.city, p.captain);
     } else if (p.destination == -6) {
+      if (p.log.mission == Mission::kCircumnavigate) {
+        p.phase = "return";
+        p.leg = p.stations.front() - 1;
+        RecordHistory(s, "exploration",
+                      "All longitudes crossed · returning to port", p.city,
+                      p.captain);
+        return;
+      }
+      RecordCircuit(s, p);
       RecordHistory(s, "exploration",
                     "Survey complete · returning along charted route", p.city,
                     p.captain);
@@ -795,7 +960,7 @@ bool CanExport(const Save& s, int city, int good, int amount, int fish) {
   }
   return (!fish && good != 4 && good != 2) ||
          stock[4] + stock[2] - fish - ((good == 2 || good == 4) ? amount : 0) >=
-             std::max(office.reserve, 1) * CityPopulation(s, city);
+             std::max(office.reserve, 1) * FoodDemand(CityPopulation(s, city));
 }
 bool OpenMarket(const Save& s, int city) {
   const auto* pier = Harbor(s, city);
@@ -915,6 +1080,35 @@ bool RepeatFreight(Save& s, Port& p) {
   p.consignment = FreightDepot(p.city);
   return true;
 }
+bool RepeatSupplies(Save& s, Port& p, int trips) {
+  const auto& coast = s.coasts.at(-p.destination - 7);
+  const int passage = 2 + int(p.course.size()) / 3;
+  if (p.hull < 60 || !OwnsCity(s, p.city) || coast.settlers.empty() ||
+      coast.building || coast.food > 490 ||
+      !ResearchBranchKnown(s, "astronomy") ||
+      !Attending(s, *GetCitizen(s, p.captain)) ||
+      (p.sailor >= 0 && !Attending(s, *GetCitizen(s, p.sailor))) ||
+      !CanExport(s, p.city, 4, 10, passage) ||
+      std::any_of(s.ports.begin(), s.ports.end(), [&](const auto& other) {
+        return other.destination == p.destination &&
+               (other.log.kit || other.log.pickup >= 0);
+      })) {
+    RecordHistory(s, "shipping",
+                  "Colony line stopped: check crew, reserves, hull and landing",
+                  p.city, p.captain);
+    return false;
+  }
+  s.stocks[p.city][4] -= 10 + passage;
+  p.rations = passage;
+  p.log = {.mission = Mission::kColony,
+           .departure = s.turn,
+           .track = {p.dock},
+           .kit = true,
+           .supply_trips = trips - 1};
+  p.consignment = FreightDepot(p.city);
+  p.phase = "loading";
+  return true;
+}
 bool RepeatLine(Save& s, Port& p) {
   if (p.line.trips <= 1 || p.hull < 30 || !OwnsCity(s, p.destination)) {
     return false;
@@ -997,7 +1191,7 @@ void Resolve(Save& s, Port& p) {
       Practice(s, p.builder, "shipyard");
       p.builder = -1;
       p.position = p.dock;
-      Chart(s, p.dock, 300);
+      Chart(s, p.dock, 300, p);
       auto& w = p.works;
       if (w.building >= 0) {
         const auto annex = static_cast<Annex>(w.building);
@@ -1055,11 +1249,15 @@ void Resolve(Save& s, Port& p) {
   if (p.phase == "berth") {
     return;
   }
-  for (int id : {p.captain, p.sailor, p.specialist}) {
+  for (int id :
+       {p.captain, p.sailor, p.specialist, p.log.settler, p.log.survivor}) {
     if (id >= 0 && Mariner(s, id)->state != "active") {
       Wreck(s, p);
       return;
     }
+  }
+  if (p.phase == "distress") {
+    return;
   }
   if (p.phase == "inland" || p.phase == "back to camp") {
     const int region = -p.destination - 7;
@@ -1068,15 +1266,65 @@ void Resolve(Save& s, Port& p) {
     const bool inland = p.phase == "inland";
     // Retrace the same straight transect. Sample more finely than one
     // walking turn so the party cannot skip across a narrow inlet.
-    const Vec goal = inland ? Vec{camp.x + 1100, -35550} : camp;
-    for (int i = 0; i < 10; ++i) {
+    const bool climb = p.log.mission == Mission::kAscent;
+    const bool field = climb || p.log.mission == Mission::kProspect ||
+                       p.log.mission == Mission::kNature;
+    const Vec site = climb ? ClimbTarget(s, p)
+                     : p.log.mission == Mission::kProspect
+                         ? camp + Vec{-720, -2100}
+                         : camp + Vec{450, -1320};
+    const Vec goal =
+        inland ? (field ? site : Vec{camp.x + 1100, -35550}) : camp;
+    int steps = 10;
+    if (climb) {
+      auto& book = p.log;
+      const auto* leader = GetCitizen(s, p.specialist);
+      const int level = Proficiency(*leader, "climber");
+      if (book.field_turns % 6 == 0 && book.field_food) {
+        --book.field_food;
+      }
+      ++book.field_turns;
+      if (inland) {
+        const int descent = int(std::ceil(Length(pos - camp) / 120.f)) + 2;
+        if (book.field_turns + descent >= 60 || leader->health < 40) {
+          book.acclimatization = 0;
+          p.phase = "back to camp";
+          RecordHistory(s, "exploration",
+                        "Summit attempt abandoned · reserve for descent",
+                        p.city, p.specialist);
+          return;
+        }
+        if (book.acclimatization) {
+          --book.acclimatization;
+          return;
+        }
+        if (ClimbingStorm(s, region, level)) {
+          if (s.turn % 3 == 0) {
+            ++book.storms;
+          }
+          return;
+        }
+        const auto party = ShoreTeam(s, p);
+        const auto pitch = MountainPitch(
+            party.peak, std::min(party.stage, PitchCount(party.peak) - 1), 0);
+        steps = std::min(10, 8 + level - pitch.difficulty / 2);
+        if (OceanConditions(pos, s.seed, s.turn).night) {
+          steps -= 2;
+        }
+      }
+    }
+    const float halfway = Length(site - camp) * .5f;
+    const bool below_pass = climb && inland && Length(pos - camp) < halfway;
+    for (int i = 0; i < steps; ++i) {
       auto next = pos;
       const bool reached = MoveToward(next, goal, 12);
       const auto terrain = TerrainAt(next, s.seed);
       if (inland &&
           (terrain == Terrain::kShallow || terrain == Terrain::kDeep)) {
-        if (next.y < -34000 && !s.freshwater[region].y) {
+        if (!field && next.y < -34000 && !s.freshwater[region].y) {
           s.freshwater[region] = next;
+          Discover(s, "Fresh water", next, p.city, p.captain);
+          ++p.log.observations;
           CreditDeed(s, p.captain, "Freshwater survey", 2);
           RecordHistory(s, "exploration",
                         ResidentName(s, p.captain) + " found fresh water at " +
@@ -1089,15 +1337,56 @@ void Resolve(Save& s, Port& p) {
       }
       pos = next;
       if (reached) {
+        if (inland && field) {
+          if (climb) {
+            Place(s, p.specialist, pos);
+            Place(s, p.captain, pos);
+            Practice(s, p.specialist, "climber");
+            Chart(s, pos, 1400, p);
+          }
+          VisitCoast(s, p);
+          if (p.log.mission == Mission::kProspect &&
+              s.coasts[region].summit.y) {
+            Chart(s, s.coasts[region].summit, 180, p);
+          }
+        }
+        if (!inland && climb && p.log.summit_reached) {
+          const auto peak = MountainAt(s, site);
+          const int first = p.log.ridge_target.y
+                                ? s.alpine.records.at(peak.seed).first
+                                : s.coasts[region].first_climber;
+          if (first == p.specialist &&
+              s.alpine.bases
+                  .try_emplace(peak.seed, BaseCamp{peak,
+                                                   camp,
+                                                   0,
+                                                   s.turn + 1,
+                                                   {p.specialist, p.captain},
+                                                   true})
+                  .second) {
+            RecordHistory(s, "exploration", "Established coastal mountain base",
+                          p.city, p.specialist);
+          }
+        }
         p.phase = inland ? "back to camp" : "embarking";
         break;
+      }
+    }
+    if (below_pass && p.phase == "inland" && Length(pos - camp) >= halfway) {
+      const int height = SummitHeight(s, site);
+      if (height >= 3000) {
+        p.log.acclimatization = 1 + (height >= 4000) + (height >= 4500);
       }
     }
     Place(s, p.captain, pos);
     if (p.specialist >= 0) {
       Place(s, p.specialist, pos);
     }
-    Chart(s, pos, 360);
+    Chart(s, pos, 360, p);
+    if (p.log.track.size() < 512 &&
+        (p.log.track.empty() || Length(p.log.track.back() - pos) >= 240)) {
+      p.log.track.push_back(pos);
+    }
     return;
   }
   if (p.phase == "shore party" || p.phase == "embarking") {
@@ -1107,10 +1396,18 @@ void Resolve(Save& s, Port& p) {
     auto pos = GetCitizen(s, p.captain)->position;
     const bool arrived = MoveToward(pos, landing ? camp : p.position, 120);
     Place(s, p.captain, pos);
+    if (p.log.settler >= 0) {
+      Place(s, p.log.settler, pos);
+      for (int id : p.log.companions) {
+        if (id >= 0) {
+          Place(s, id, pos);
+        }
+      }
+    }
     if (p.specialist >= 0) {
       Place(s, p.specialist, pos);
     }
-    Chart(s, pos, 520);
+    Chart(s, pos, 520, p);
     if (!arrived) {
       return;
     }
@@ -1119,8 +1416,41 @@ void Resolve(Save& s, Port& p) {
       p.leg = int(p.course.size()) - 2;
       return;
     }
+    if (p.log.mission == Mission::kAscent) {
+      p.phase = "inland";
+      RecordHistory(s, "exploration",
+                    ResidentName(s, p.specialist) + " leads the ascent of " +
+                        (p.log.ridge_target.y ? "the atlas ridge"
+                                              : FeatureName(s, region, 2)),
+                    p.city, p.specialist);
+      return;
+    }
+    if (p.log.mission == Mission::kProspect ||
+        p.log.mission == Mission::kNature) {
+      if (p.rations >= 4) {
+        p.rations -= 3;
+        p.phase = "inland";
+      } else {
+        p.phase = "embarking";
+        RecordHistory(s, "exploration",
+                      "Field party turned back · short of fish", p.city,
+                      p.captain);
+      }
+      return;
+    }
+    VisitCoast(s, p);
+    if (p.log.mission == Mission::kContact && s.coasts[region].trust >= 2) {
+      Chart(s, camp, 2200, p);
+    }
+    if (!p.IsSurvey()) {
+      p.phase = "embarking";
+      return;
+    }
     if (s.discoverers.at(region) < 0) {
       s.discoverers[region] = p.captain;
+      Discover(s, "Landfall: " + FeatureName(s, region, 0), camp, p.city,
+               p.captain);
+      ++p.log.observations;
       CreditDeed(s, p.captain, "First northern landfall", 5);
       RecordHistory(
           s, "exploration",
@@ -1267,6 +1597,18 @@ void Resolve(Save& s, Port& p) {
                                      : FreightDepot(p.city) +
                                            (p.dock - FreightDepot(p.city)) * t;
   Place(s, p.captain, p.captain_home + (p.dock - p.captain_home) * t);
+  if (p.log.survivor >= 0) {
+    Place(s, p.log.survivor, p.consignment);
+  }
+  if (p.log.settler >= 0) {
+    Place(s, p.log.settler,
+          p.log.settler_home + (p.dock - p.log.settler_home) * t);
+    for (int id : p.log.companions) {
+      if (id >= 0) {
+        Place(s, id, p.consignment);
+      }
+    }
+  }
   if (p.sailor >= 0) {
     Place(s, p.sailor, p.sailor_home + (p.dock - p.sailor_home) * t);
   }
@@ -1288,8 +1630,30 @@ void Resolve(Save& s, Port& p) {
   }
   auto& stock = s.stocks[p.city];
   if (stock[0] > 1000000 - p.spares || stock[p.good] > 1000000 - p.cargo ||
-      stock[4] > 1000000 - p.rations - (p.good == 4 ? p.cargo : 0)) {
+      stock[4] > 1000000 - p.rations - p.log.catch_count - p.log.field_food -
+                     (p.good == 4 ? p.cargo : 0)) {
     return;
+  }
+  if (p.log.mission == Mission::kManual) {
+    if (stock[6] > 1000000 - p.log.iron) {
+      return;
+    }
+    stock[6] += p.log.iron;
+    if (p.log.quantity) {
+      const int region = -p.destination - 7;
+      s.coasts.at(region).manual = true;
+      RecordHistory(s, "trade",
+                    CoastManual(region) + " delivered to the admiralty", p.city,
+                    p.captain);
+    }
+  }
+  if (p.log.mission == Mission::kTrade || p.log.mission == Mission::kColony) {
+    auto& count = s.imports[p.city].stock.at(p.log.lot);
+    if (count > 1000000 - p.log.quantity || stock[6] > 1000000 - p.log.iron) {
+      return;
+    }
+    count += p.log.quantity;
+    stock[6] += p.log.iron;
   }
   stock[p.good] += p.cargo;
   stock[0] += p.spares;
@@ -1299,6 +1663,7 @@ void Resolve(Save& s, Port& p) {
     auto& charts = p.works.charts;
     for (int i = 0; i < p.soundings; ++i) {
       const auto station = p.course.at(p.stations.at(i));
+      Discover(s, "Survey station", station, p.city, p.captain);
       if (std::none_of(charts.begin(), charts.end(),
                        [&](Vec v) { return Length(v - station) < 48; })) {
         if (charts.size() == 64) {
@@ -1308,6 +1673,18 @@ void Resolve(Save& s, Port& p) {
       }
     }
   }
+  stock[4] += p.log.catch_count + p.log.field_food;
+  if (p.log.survivor >= 0) {
+    auto* passenger = GetCitizen(s, p.log.survivor);
+    passenger->workplace = 0;
+    RecordHistory(s, "exploration",
+                  ResidentName(s, passenger->npc) + " landed safely at " +
+                      Settlements()[p.city].name,
+                  p.city, passenger->npc);
+  }
+  p.hull = std::max(1, p.hull - 5);
+  const int supplies = p.log.supply_trips;
+  FinishLog(s, p, false);
   p.soundings = 0;
   p.stations.clear();
   stock[4] += p.rations;
@@ -1318,8 +1695,8 @@ void Resolve(Save& s, Port& p) {
   RecordHistory(s, "shipping", "Returned to port", p.city, p.captain);
   p.cargo = p.rations = p.leg = 0;
   ++p.voyages;
-  p.hull = std::max(1, p.hull - 5);
-  if (RepeatFreight(s, p) || RepeatLine(s, p)) {
+  if ((supplies > 1 && RepeatSupplies(s, p, supplies)) || RepeatFreight(s, p) ||
+      RepeatLine(s, p)) {
     return;
   }
   if (p.line.trips > 1) {
@@ -1353,9 +1730,22 @@ bool PierBooked(const Save& s, const Port& pier) {
   return false;
 }
 bool SeaDuty(const Save& s, int npc) {
+  if (Climbing(s, npc)) {
+    return true;
+  }
+  if (npc >= 0 &&
+      std::any_of(s.wrecks.begin(), s.wrecks.end(), [&](const Port& w) {
+        return w.log.raft_turns && w.captain == npc;
+      })) {
+    return true;
+  }
+  if (SettledAbroad(s, npc)) {
+    return true;
+  }
   return npc >= 0 &&
          std::any_of(s.ports.begin(), s.ports.end(), [&](const Port& p) {
            return p.captain == npc || p.sailor == npc || p.specialist == npc ||
+                  p.log.settler == npc || p.log.survivor == npc ||
                   p.builder == npc || p.works.worker == npc ||
                   p.works.repairer == npc;
          });
@@ -1372,7 +1762,16 @@ int ShipCapacity(const Port& p) {
   return p.merchant ? base + base / 2 : base;
 }
 int ShipLoad(const Port& p) {
-  return p.cargo * FreightWeight(p.good);
+  const int companions = p.ReturningGroup() ? int(p.log.companions[0] >= 0) +
+                                                  int(p.log.companions[1] >= 0)
+                                            : 0;
+  const int climbing = p.log.mission == Mission::kAscent
+                           ? p.log.field_food + (p.log.field_turns ? 0 : 8)
+                           : 0;
+  return climbing + companions + p.cargo * FreightWeight(p.good) +
+         p.log.catch_count + 2 * p.log.iron + p.log.quantity +
+         (p.log.survivor >= 0 ? 1 : 0) +
+         (p.log.kit ? (p.log.settler >= 0 ? 20 : 10) : int(p.log.settler >= 0));
 }
 Action FitMerchant(Save& s, int city, int berth) {
   auto* p = FindPort(s, city, berth);
@@ -1430,7 +1829,7 @@ Action StopLine(Save& s, int city, int berth) {
 int FreightWeight(int good) {
   return good == 1 || good == 6 || good == 7 || good == 10 ? 2 : 1;
 }
-Action BuildPort(Save& s, int city, int berth) {
+Action QuotePort(const Save& s, int city, int berth) {
   if (!Planning(s, city) || berth != BerthCount(s, city) ||
       berth >= kMaxBerths) {
     return {false, "Choose the next free berth after completing the pier"};
@@ -1454,6 +1853,16 @@ Action BuildPort(Save& s, int city, int berth) {
   if (stock[0] < 20 || stock[1] < 8) {
     return {false, "Pier needs 20 wood and 8 stone"};
   }
+  return {true, "Ready to build pier"};
+}
+Action BuildPort(Save& s, int city, int berth) {
+  const auto quote = QuotePort(s, city, berth);
+  if (!quote.ok) {
+    return quote;
+  }
+  const auto* builder = AtYard(s, city, "shipyard");
+  const auto dock = Dock(s, city);
+  auto& stock = s.stocks[city];
   stock[0] -= 20;
   stock[1] -= 8;
   s.ports.push_back(
@@ -1690,7 +2099,9 @@ namespace {
 Action PrepareVoyage(Save& s, int city, int target, int good, int amount,
                      int berth, bool from_store, bool to_store,
                      bool respect_reserves, FreightJob* job,
-                     const std::vector<Vec>& stations = {}) {
+                     const std::vector<Vec>& stations = {},
+                     Mission mission = Mission::kChart, uint64_t rescue = 0,
+                     int lot = -1) {
   auto* p = FindPort(s, city, berth);
   const bool visit = amount == 0 && IslandTown(target) && !OwnsCity(s, target);
   if (!Planning(s, city) || !p || p->phase != "berth" || p->construction ||
@@ -1705,8 +2116,26 @@ Action PrepareVoyage(Save& s, int city, int target, int good, int amount,
       (!ResearchBranchKnown(s, "astronomy") || p->model == 10)) {
     return {false, "Ocean crossing needs Astronomy and an ocean survey vessel"};
   }
-  if (p->IsSurvey() != (target < 0) || ((target == -6) != !stations.empty()) ||
-      stations.size() > 6 ||
+  const bool fishing = mission == Mission::kFish;
+  const bool colony = mission == Mission::kColony;
+  const bool overseas = mission == Mission::kTrade ||
+                        mission == Mission::kManual || colony ||
+                        mission == Mission::kEvacuate;
+  if ((mission == Mission::kTrade || mission == Mission::kManual) &&
+      (p->IsSurvey() || !HasSkill(s, "trading") ||
+       !MissingSkillPrerequisites(s, "trading").empty() ||
+       !s.coasts.at(-target - 7).contact ||
+       !s.coasts.at(-target - 7).surveyed || s.stocks[city][6] < 4 ||
+       ShipCapacity(*p) < 8)) {
+    return {false,
+            "Need contact, resource survey, Trading, 4 iron and 8 spaces"};
+  }
+  if (fishing && (p->IsSurvey() || p->merchant || !HasSkill(s, "fishing") ||
+                  !MissingSkillPrerequisites(s, "fishing").empty())) {
+    return {false, "Fishing needs a standard hull and Fishing"};
+  }
+  if ((p->IsSurvey() || fishing || overseas) != (target < 0) ||
+      ((target == -6) != !stations.empty()) || stations.size() > 6 ||
       (p->IsSurvey() && (!VesselDesignRequirement(s, p->model).empty() ||
                          from_store || to_store))) {
     return {false,
@@ -1744,7 +2173,14 @@ Action PrepareVoyage(Save& s, int city, int target, int good, int amount,
   if (ShipCapacity(*p) >= 20 && !sailor) {
     return {false, "Large hull needs a second resident trained as sailor"};
   }
-  const auto specialty = SurveySpecialty(p->model);
+  const bool ascent = mission == Mission::kAscent;
+  if (ascent && (p->model != 11 || !HasSkill(s, "geology") ||
+                 !MissingSkillPrerequisites(s, "geology").empty() ||
+                 !s.coasts.at(-target - 7).summit.y ||
+                 !s.survey_camps.at(-target - 7).y)) {
+    return {false, "Prospect a peak first · Caravel and Geology required"};
+  }
+  const auto specialty = ascent ? "climber" : SurveySpecialty(p->model);
   const Citizen* specialist = nullptr;
   if (!specialty.empty()) {
     specialist = AtYard(s, city, specialty, captain->npc, false, sailor->npc);
@@ -1777,8 +2213,8 @@ Action PrepareVoyage(Save& s, int city, int target, int good, int amount,
   for (Vec point : stations) {
     const bool ocean = p->model != 10 && ResearchBranchKnown(s, "astronomy");
     if (!std::isfinite(Length(point)) ||
-        std::abs(point.x) > (ocean ? 32000 : 20000) || point.y > -2400 ||
-        point.y < (ocean ? -46000 : -22000) ||
+        std::abs(point.x) > (ocean ? s.Meridian() : 20000) ||
+        (!fishing && point.y > -2400) || point.y < (ocean ? -46000 : -22000) ||
         !Wet(s, point, Vessel(p->model).width / 2, Draft(p->model))) {
       return {false, "Choose navigable northern water"};
     }
@@ -1798,7 +2234,31 @@ Action PrepareVoyage(Save& s, int city, int target, int good, int amount,
     }
     stops.push_back(int(path.size()) - 1);
     for (size_t i = 1; i < stations.size(); ++i) {
-      auto leg = Course(s, stations[i - 1], stations[i], p->model);
+      if (mission == Mission::kCircumnavigate && i == 2) {
+        path.push_back({-s.Meridian(), kWorldLane});
+      } else if (mission == Mission::kChart &&
+                 WrapSurvey(s, path.back(), stations[i])) {
+        const Vec exit{std::copysign(s.Meridian(), path.back().x), kWorldLane};
+        const Vec entry{-exit.x, kWorldLane};
+        const float span =
+            Length(exit - path.back()) + Length(entry - stations[i]);
+        if (span < 48) {
+          return {false, "Stations too close across the date line"};
+        }
+        if (Length(exit - path.back()) > 0) {
+          const auto approach = Course(s, path.back(), exit, p->model);
+          if (approach.size() < 2 || path.size() + approach.size() > 3000) {
+            return {false, "No safe approach to the date line"};
+          }
+          path.insert(path.end(), approach.begin() + 1, approach.end());
+        }
+        path.push_back(entry);
+        if (Length(entry - stations[i]) == 0) {
+          stops.push_back(int(path.size()) - 1);
+          continue;
+        }
+      }
+      auto leg = Course(s, path.back(), stations[i], p->model);
       if (leg.size() < 2 || Length(stations[i] - stations[i - 1]) < 48 ||
           path.size() + leg.size() > 3001) {
         return {false, "Stations too close or no safe route"};
@@ -1818,21 +2278,64 @@ Action PrepareVoyage(Save& s, int city, int target, int good, int amount,
   if (path.size() < 2) {
     return {false, "No navigable sea lane"};
   }
-  const int fish = 2 + int(path.size()) / 3 +
+  const bool field =
+      mission == Mission::kProspect || mission == Mission::kNature;
+  const int fish = (fishing ? 5 : 2) + int(path.size()) / 3 + (rescue ? 4 : 0) +
+                   (field ? 3 : 0) +
                    (target <= -7 && !s.freshwater.at(-target - 7).y ? 4 : 0);
-  if (respect_reserves && !CanExport(s, city, good, amount, fish)) {
+  if (respect_reserves &&
+      !CanExport(s, city, colony ? 4 : good, colony ? 10 : amount, fish)) {
     return {false, "Town reserves protect cargo or provisions"};
   }
   auto& stock = s.stocks[city];
   auto& w = p->works;
+  if (mission == Mission::kProspect && !captain->cargo.pickaxe) {
+    return {false, "Issue a pickaxe to the captain first"};
+  }
+  if (rescue && stock[0] < 2) {
+    return {false, "Rescue needs two repair timbers"};
+  }
+  const Citizen* settler = nullptr;
+  if (colony) {
+    const int region = -target - 7;
+    const auto& coast = s.coasts.at(region);
+    if (p->IsSurvey() || !s.freshwater[region].y || !coast.surveyed ||
+        !coast.contact || coast.building || coast.food > 490 ||
+        std::any_of(s.ports.begin(), s.ports.end(), [&](const auto& other) {
+          return other.destination == target &&
+                 (other.log.kit || other.log.pickup >= 0);
+        })) {
+      return {false, "Need contact, survey, fresh water and a free landing"};
+    }
+    if (coast.stage < 3 && (lot != -2 || coast.settlers.empty())) {
+      settler = AtYard(s, city, "docker", captain->npc, false,
+                       sailor ? sailor->npc : -1);
+      if (!settler || lot != settler->npc || ShipCapacity(*p) < 20 ||
+          stock[0] < 4 || stock[1] < 2 || stock[10] < 1 ||
+          !settler->cargo.axe) {
+        return {false,
+                "Confirm dockworker with axe · 20 spaces, 4 wood, 2 stone, 1 "
+                "steel"};
+      }
+    }
+    if (ShipCapacity(*p) < 10 || stock[4] < fish + 10) {
+      return {false, "Need 10 fish beyond passage supplies"};
+    }
+  }
   if (from_store && (!amount || PierBooked(s, *p) || w.good != good ||
                      !w.trip.empty() || w.stored < amount)) {
     return {false, "Check the quay lot and cart"};
   }
-  if (stock[0] < CampTimber(s, target)) {
+  if (!overseas && stock[0] < CampTimber(s, target)) {
     return {false, "Bring two wood for the landing camp"};
   }
   int& source = from_store ? w.stored : stock[good];
+  if (ascent && (!specialist->cargo.pickaxe || specialist->health < 40 ||
+                 stock[3] < 4 || stock[10] < 2 || stock[4] < fish + 10)) {
+    return {false,
+            "Fit mountaineer with pickaxe · pack 4 reeds, 2 steel and 10 extra "
+            "fish"};
+  }
   if (source < amount ||
       stock[4] < fish + (!from_store && good == 4 ? amount : 0)) {
     return {false,
@@ -1858,6 +2361,38 @@ Action PrepareVoyage(Save& s, int city, int target, int good, int amount,
     stock[0] -= p->spares;
   }
   p->destination = target;
+  p->log = {.mission = mission, .departure = s.turn, .rescue = rescue};
+  if (ascent) {
+    stock[3] -= 4;
+    stock[10] -= 2;
+    stock[4] -= 10;
+    p->log.field_food = 10;
+  }
+  if (mission == Mission::kAccord) {
+    p->log.treaty_turns = lot;
+  }
+  if (mission == Mission::kEvacuate) {
+    p->log.pickup = lot;
+  }
+  if (mission == Mission::kTrade || mission == Mission::kManual) {
+    stock[6] -= 4;
+    p->log.iron = 4;
+    p->log.lot = lot;
+  }
+  if (colony) {
+    stock[4] -= 10;
+    p->log.kit = true;
+    if (settler) {
+      stock[0] -= 4;
+      stock[1] -= 2;
+      --stock[10];
+      p->log.settler = settler->npc;
+      p->log.settler_home = settler->position;
+    }
+  }
+  if (p->IsSurvey() || fishing || overseas) {
+    p->log.track.push_back(p->dock);
+  }
   p->phase = "loading";
   w.from_store = from_store;
   w.to_store = to_store;
@@ -1879,6 +2414,209 @@ Action PrepareVoyage(Save& s, int city, int target, int good, int amount,
   return {true, "Consignment reserved; crew mustered"};
 }
 }  // namespace
+std::vector<Vec> CoastalRoute(const Save& s, int source, int destination) {
+  auto a = SurveyPoint(s, 7 + source), b = SurveyPoint(s, 7 + destination);
+  if (!a.y || !b.y) {
+    return {};
+  }
+  return Course(s, a, b, 1);
+}
+int ColonyPassenger(const Save& s, int city, int berth) {
+  const auto* p = Harbor(s, city, berth);
+  if (!p || p->IsSurvey()) {
+    return -1;
+  }
+  auto* captain = AtYard(s, city, "captain");
+  if (!captain) {
+    return -1;
+  }
+  auto* sailor = ShipCapacity(*p) >= 20
+                     ? AtYard(s, city, "sailor", captain->npc)
+                     : nullptr;
+  const auto* worker =
+      AtYard(s, city, "docker", captain->npc, false, sailor ? sailor->npc : -1);
+  return worker ? worker->npc : -1;
+}
+const Port* RescueTarget(const Save& s) {
+  const Port* target = nullptr;
+  int deadline = 241;
+  auto consider = [&](const Port& p, int remaining) {
+    if (!remaining || remaining >= deadline || !OwnsCity(s, p.city)) {
+      return;
+    }
+    for (const auto& boat : s.ports) {
+      if (boat.log.rescue == p.ship_id &&
+          (boat.phase == "loading" || boat.phase == "outbound")) {
+        return;
+      }
+    }
+    deadline = remaining;
+    target = &p;
+  };
+  for (const auto& p : s.ports) {
+    consider(p, p.log.distress);
+  }
+  for (const auto& w : s.wrecks) {
+    consider(w, w.log.raft_turns);
+  }
+  return target;
+}
+Action Descend(Save& s, int city, int berth) {
+  auto* p = FindPort(s, city, berth);
+  if (!p || !Planning(s, city) || p->phase != "inland" ||
+      p->log.mission != Mission::kAscent) {
+    return {false, "No party climbing"};
+  }
+  p->phase = "back to camp";
+  p->log.acclimatization = 0;
+  RecordHistory(s, "exploration",
+                "Descent ordered · " + FeatureName(s, -p->destination - 7, 2),
+                city, p->specialist);
+  return {true, "Returning to base camp"};
+}
+Action SetSupplyLine(Save& s, int city, int berth, int region, int trips) {
+  auto* p = FindPort(s, city, berth);
+  if (!p || !Planning(s, city) || region < 0 || region >= 3) {
+    return {false, "Select an owned berth"};
+  }
+  if (!trips && p->log.supply_trips > 1 && p->destination == -7 - region) {
+    p->log.supply_trips = 1;
+    return {true, "Last trip underway"};
+  }
+  if (trips < 2 || trips > 10 || s.coasts[region].settlers.empty() ||
+      p->hull < 60) {
+    return {false, "Need a settled coast, 60% hull and 2–10 trips"};
+  }
+  auto result = PrepareVoyage(s, city, -7 - region, 0, 0, berth, false, false,
+                              true, nullptr, {}, Mission::kColony, 0, -2);
+  if (result.ok) {
+    p->log.supply_trips = trips;
+  }
+  return result;
+}
+Action SendMission(Save& s, int city, int berth, int region, Mission mission,
+                   int variety) {
+  if (region < 0 || region >= 3 || mission < Mission::kChart ||
+      mission >= Mission::kCount) {
+    return {false, "Invalid mission"};
+  }
+  if (mission == Mission::kRescue) {
+    if (const auto* other = RescueTarget(s)) {
+      return PrepareVoyage(s, city, -6, 0, 0, berth, false, false, false,
+                           nullptr, {other->position}, mission, other->ship_id);
+    }
+    return {false, "No distress signals"};
+  }
+  if (mission == Mission::kCircumnavigate) {
+    const auto* ship = Harbor(s, city, berth);
+    if (!ship || ship->model != 13 || !ResearchBranchKnown(s, "astronomy")) {
+      return {false, "World circuit requires Expedition Barque and Astronomy"};
+    }
+    return PrepareVoyage(
+        s, city, -6, 0, 0, berth, false, false, false, nullptr,
+        {{0, kWorldLane}, {s.Meridian(), kWorldLane}, {0, kWorldLane}},
+        mission);
+  }
+  if (mission == Mission::kAccord) {
+    const auto& partner = s.coasts[region];
+    if (!s.survey_camps[region].y || !ResearchBranchKnown(s, "meteorology") ||
+        !HasSkill(s, "trading") ||
+        !MissingSkillPrerequisites(s, "trading").empty()) {
+      return {false, "Chart treaty requires camp, Meteorology and Trading"};
+    }
+    if ((variety != 240 && variety != 480) || variety > AccordLimit(partner)) {
+      return {false, "Survey exports first · trust 2 for 240 turns, 4 for 480"};
+    }
+    if (partner.treaty_until > s.turn ||
+        std::any_of(s.ports.begin(), s.ports.end(), [&](const auto& other) {
+          return other.log.mission == Mission::kAccord &&
+                 other.destination == -7 - region;
+        })) {
+      return {false, "Treaty active or delegation at sea"};
+    }
+    return PrepareVoyage(s, city, -7 - region, 0, 0, berth, false, false, false,
+                         nullptr, {}, mission, 0, variety);
+  }
+  if (mission == Mission::kFish) {
+    auto* pier = Harbor(s, city, berth);
+    if (!pier) {
+      return {false, "Missing fishing pier"};
+    }
+    const auto heading = Normalized(pier->dock - FreightDepot(city));
+    const auto offset = Vec{heading.y, -heading.x} * ((region - 1) * 600.f);
+    for (int distance = 1800; distance >= 900; distance -= 150) {
+      const auto site = pier->dock + heading * distance + offset;
+      if (Wet(s, site, 64, 2)) {
+        return PrepareVoyage(s, city, -6, 0, 0, berth, false, false, false,
+                             nullptr, {site}, mission);
+      }
+    }
+    return {false, "No deep fishing ground here"};
+  }
+  if (mission == Mission::kManual) {
+    const auto& coast = s.coasts[region];
+    if (coast.manual || !coast.manuscripts || coast.trust < 2 ||
+        !ResearchBranchKnown(s, "meteorology") ||
+        std::any_of(
+            s.ports.begin(), s.ports.end(),
+            [&](const auto& ship) {
+              return ship.destination == -7 - region &&
+                     ship.log.mission == Mission::kManual;
+            })) {
+      return {false, "Need trust 2, Meteorology and an available manuscript"};
+    }
+    return PrepareVoyage(s, city, -7 - region, 0, 0, berth, false, false, false,
+                         nullptr, {}, mission);
+  }
+  if (mission == Mission::kTrade && variety >= 0 && variety < 3) {
+    return PrepareVoyage(s, city, -7 - region, 0, 0, berth, false, false, false,
+                         nullptr, {}, mission, 0, region * 3 + variety);
+  }
+  if (mission == Mission::kEvacuate) {
+    const auto& settlers = s.coasts[region].settlers;
+    const bool group = variety == -2;
+    if (group) {
+      if (settlers.size() < 2 || settlers.size() > 3 ||
+          std::any_of(settlers.begin(), settlers.end(), [&](int id) {
+            auto* c = GetCitizen(s, id);
+            return !c || c->city != city;
+          })) {
+        return {false, "Group must share one home city"};
+      }
+      variety = settlers.front();
+    }
+    const auto* resident = GetCitizen(s, variety);
+    const auto* ship = Harbor(s, city, berth);
+    if (!ship || ship->IsSurvey() || !resident || resident->city != city ||
+        std::find(settlers.begin(), settlers.end(), variety) ==
+            settlers.end() ||
+        std::any_of(s.ports.begin(), s.ports.end(), [&](const Port& other) {
+          return other.destination == -7 - region &&
+                 (other.log.kit || other.log.pickup >= 0);
+        })) {
+      return {false, "Send a free ship from the settler's home city"};
+    }
+    auto order = PrepareVoyage(s, city, -7 - region, 0, 0, berth, false, false,
+                               false, nullptr, {}, mission, 0, variety);
+    if (order.ok && group) {
+      auto& log = FindPort(s, city, berth)->log;
+      std::copy(settlers.begin() + 1, settlers.end(), log.companions.begin());
+    }
+    return order;
+  }
+  if (mission == Mission::kColony) {
+    return PrepareVoyage(s, city, -7 - region, 0, 0, berth, false, false, false,
+                         nullptr, {}, mission, 0, variety);
+  }
+  if (mission > Mission::kContact && mission != Mission::kAscent) {
+    return {false, "No trading post"};
+  }
+  if (mission != Mission::kChart && !s.survey_camps[region].y) {
+    return {false, "Establish a coastal camp first"};
+  }
+  return PrepareVoyage(s, city, -7 - region, 0, 0, berth, false, false, false,
+                       nullptr, {}, mission);
+}
 Action DispatchShip(Save& s, int city, int target, int good, int amount,
                     int berth, bool from_store, bool to_store,
                     bool respect_reserves) {
@@ -2107,7 +2845,7 @@ Action HireCarrier(Save& s, const CarrierOffer& o) {
   plan.costs[4] += fish;
   if (stock[4] - plan.costs[4] < s.cabinets[o.carrier].rules.targets[4] ||
       stock[2] + stock[4] - plan.costs[2] - plan.costs[4] <
-          CityPopulation(s, o.carrier)) {
+          FoodDemand(CityPopulation(s, o.carrier))) {
     return {false, "Carrier needs provisions and a food reserve"};
   }
   for (int i = 0; i < kGoodTypes; ++i) {
@@ -2229,6 +2967,7 @@ void AdvanceSailing(Save& s) {
   if (s.turn_steps <= 1 || s.turn_steps % 6 != 0) {
     return;
   }
+  SailCoastalFleets(s);
   for (auto& p : s.ports) {
     if ((p.phase == "outbound" || p.phase == "return") &&
         (OwnsCity(s, p.city) || p.contract.client >= 0)) {
@@ -2240,8 +2979,24 @@ void AdvancePorts(Save& s) {
   if (s.turn_steps != 1) {
     return;
   }
+  AdvanceOcean(s);
+  const auto old_wrecks = s.wrecks.size();
   for (auto& p : s.ports) {
     Resolve(s, p);
+  }
+  for (auto& p : s.ports) {
+    if (p.phase == "distress" && p.sail_turn != s.turn && !--p.log.distress) {
+      Wreck(s, p);
+    }
+  }
+  // Give arrivals the entire last turn. Newly launched rafts start next turn.
+  for (size_t i = 0; i < old_wrecks; ++i) {
+    auto& w = s.wrecks[i];
+    if (w.log.raft_turns && !--w.log.raft_turns) {
+      RecordHistory(s, "shipwreck", "Raft lost · " + ResidentName(s, w.captain),
+                    w.city, w.captain);
+      LoseResident(s, w.captain, false);
+    }
   }
   if (!s.ports.empty()) {
     RefreshFreight(s);
@@ -2322,11 +3077,10 @@ void ValidatePorts(const Save& s) {
         (p.construction > 0) != (p.builder >= 0) ||
         underway != (p.captain >= 0) ||
         (p.sailor >= 0) != (underway && ShipCapacity(p) >= 20) ||
-        (p.specialist >= 0) !=
-            (underway && !SurveySpecialty(p.model).empty()) ||
-        (p.specialist >= 0 && (!GetCitizen(s, p.specialist) ||
-                               !Proficiency(*GetCitizen(s, p.specialist),
-                                            SurveySpecialty(p.model)))) ||
+        (p.specialist >= 0) != (underway && !ShipSpecialty(p).empty()) ||
+        (p.specialist >= 0 &&
+         (!GetCitizen(s, p.specialist) ||
+          !Proficiency(*GetCitizen(s, p.specialist), ShipSpecialty(p)))) ||
         (!underway && (!p.course.empty() || p.cargo || p.rations || p.leg)) ||
         (underway &&
          (!p.model || (!p.hull && !p.contract.preparation) || p.construction ||
@@ -2334,7 +3088,8 @@ void ValidatePorts(const Save& s) {
           p.destination == p.city || (p.destination < 0 && p.cargo) ||
           (p.phase != "outbound" && p.phase != "return" &&
            p.phase != "loading" && p.phase != "unloading" &&
-           p.phase != "ashore" && p.phase != "recall" && !visit &&
+           p.phase != "ashore" && p.phase != "recall" &&
+           p.phase != "distress" && !visit &&
            !(p.destination <= -7 &&
              (p.phase == "shore party" || p.phase == "embarking" ||
               ((p.phase == "inland" || p.phase == "back to camp") &&
@@ -2360,7 +3115,12 @@ void ValidatePorts(const Save& s) {
         p.water_turns > WaterTurns(p.model) ||
         (p.water_turns &&
          (!p.IsSurvey() || !underway || p.phase == "loading")) ||
-        (underway && p.IsSurvey() != (p.destination < 0)) ||
+        (underway &&
+         (p.IsSurvey() || p.log.mission == Mission::kFish ||
+          p.log.mission == Mission::kTrade ||
+          p.log.mission == Mission::kManual ||
+          p.log.mission == Mission::kColony ||
+          p.log.mission == Mission::kEvacuate) != (p.destination < 0)) ||
         (p.IsSurvey() && underway
              ? (p.stations.empty() ||
                 p.stations.back() != int(p.course.size()) - 1 ||
@@ -2564,8 +3324,15 @@ void ValidatePorts(const Save& s) {
       }
     }
     Vec previous = p.dock;
-    for (auto v : p.course) {
-      if (!std::isfinite(Length(v)) || Length(v - previous) > 385) {
+    for (size_t index = 0; index < p.course.size(); ++index) {
+      const auto v = p.course[index];
+      const bool seam =
+          MeridianPair(s, previous, v) && p.destination == -6 && p.IsSurvey() &&
+          ((p.log.mission == Mission::kCircumnavigate &&
+            p.stations.size() == 3 && int(index) == p.stations[1] + 1) ||
+           (p.log.mission == Mission::kChart && p.stations.size() >= 2 &&
+            int(index) > p.stations.front()));
+      if (!std::isfinite(Length(v)) || (!seam && Length(v - previous) > 385)) {
         throw std::runtime_error("Invalid voyage");
       }
       previous = v;
@@ -2581,8 +3348,15 @@ void ValidatePorts(const Save& s) {
         throw std::runtime_error("Invalid sea endpoints");
       }
     }
-    for (int id :
-         {p.captain, p.sailor, p.specialist, p.builder, w.worker, w.repairer}) {
+    if (p.ReturningGroup()) {
+      for (int id : p.log.companions) {
+        if (id >= 0 && !people.insert(id).second) {
+          throw std::runtime_error("Duplicate passenger");
+        }
+      }
+    }
+    for (int id : {p.captain, p.sailor, p.specialist, p.log.settler,
+                   p.log.survivor, p.builder, w.worker, w.repairer}) {
       if (id >= 0 &&
           (!(id == p.captain && job.client >= 0 ? Mariner(s, id)
                                                 : GetCitizen(s, id)) ||
@@ -2591,9 +3365,43 @@ void ValidatePorts(const Save& s) {
       }
     }
   }
+  ValidateOcean(s);
   for (const auto& wreck : s.wrecks) {
+    if (wreck.ReturningGroup()) {
+      for (int id : wreck.log.companions) {
+        if (id < 0) {
+          continue;
+        }
+        const auto* passenger = GetCitizen(s, id);
+        if (!passenger || passenger->state != "dead" ||
+            !people.insert(id).second) {
+          throw std::runtime_error("Invalid lost evacuation party");
+        }
+      }
+    }
+    if (wreck.log.raft_turns) {
+      const auto* captain = GetCitizen(s, wreck.captain);
+      if (!wreck.IsSurvey() || wreck.log.raft_turns < 1 ||
+          wreck.log.raft_turns > 180 || !captain ||
+          captain->state != "active" ||
+          Length(captain->position - wreck.position) > 1 ||
+          SettledAbroad(s, wreck.captain) ||
+          !people.insert(wreck.captain).second) {
+        throw std::runtime_error("Invalid life raft");
+      }
+    }
+    if (wreck.log.settler >= 0) {
+      const auto* passenger = GetCitizen(s, wreck.log.settler);
+      if (!passenger || passenger->state != "dead" ||
+          !(wreck.log.mission == Mission::kEvacuate
+                ? wreck.log.pickup == wreck.log.settler
+                : wreck.log.mission == Mission::kColony && wreck.log.kit) ||
+          !people.insert(wreck.log.settler).second) {
+        throw std::runtime_error("Invalid lost settler");
+      }
+    }
     const auto* specialist = GetCitizen(s, wreck.specialist);
-    if ((wreck.specialist >= 0) != (!SurveySpecialty(wreck.model).empty()) ||
+    if ((wreck.specialist >= 0) != (!ShipSpecialty(wreck).empty()) ||
         (wreck.specialist >= 0 && (!specialist || specialist->state != "dead" ||
                                    !people.insert(wreck.specialist).second))) {
       throw std::runtime_error("Invalid lost specialist");

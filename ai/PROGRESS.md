@@ -1,3 +1,81 @@
+# 2026-12-20 — Resident appearances
+
+Added original pixel portraits and four walking poses per identity, with Everyday and 23 profession looks. State → Residents lets the selected citizen wear an unlocked look via thumbnails or cycling. Map, roster, conversations, campsite and historical portraits share the resident art. `nation_tests` covers graduation, isolation, equipment conservation, save roundtrip and invalid selection rejection. `--panel-smoke wardrobe` exercises both arrows and direct thumbnail selection using a qualified fixture. English screenshots: `artifacts/20_12_2026-19_37/`.
+
+# 2026-12-20 — Seven-resident garden threshold
+
+The third starting bush now appears at seven residents. The `18_57` experiment found brief hunger in three of 178 six-person starts with two bushes and no municipal harvest, but all 38 seven-person starts needed the third bush under that policy. First 50 turns now opens the Farming chapter directly, with localized lessons on reserves, training, deliveries, costs, yields and winter protection. Both tutorial variants expanded without hunger across 30 worlds in `artifacts/20_12_2026-19_25/seven-guide.csv`. The hidden opening smoke opens the chapter, closes it and checks the tutorial survives.
+
+# 2026-12-20 — Restored rations and founding gardens
+
+Supersedes the reduced rations below. New home towns start with two ripe cultivated bushes for four or fewer residents, three otherwise. The guide adds Farmer training and repeating berry gathering before the workshop sequence. The founding garden is created once, not when loading a slot. `--sites` checked 2,307 reachable bushes across 874 potential starts. `--guide` ran wood and stone variants in 30 worlds; all 60 expanded without hunger, four made contact. The first Farmer died in both routes on 100005; the simulation can select a replacement for training. `--starter-farms` compares immediate Hold with Balanced until first delivery; `--farms` still tests planting from scratch. Reports: `artifacts/20_12_2026-18_35/`.
+
+# 2026-12-20 — Farming and tundra
+
+Town food demand now rounds up per pair. Added attended Farmer courses, personal practice, physical berry regrowth, half-speed winter growth and town greenhouse protection. Added tundra outcrops and physical copper/crystal orders. Blocked harvest and delivery retries rotate the approach and can walk a reverse-planned route to the same target. In `artifacts/20_12_2026-18_02/farm-reverse.csv` all 28 four-season runs finished without hunger, including 21 using Hold. One bush sometimes left only one unit in reserve; three produced large surpluses. `farm-final-seasons.csv` still shows a one-turn shortage on seed 503 with two intermittent assignments.
+
+# 2026-12-20 — Opening survival
+
+Shared live guide goal selection between the HUD and strategy scenarios. Corrected the Growth destination and limited exhausted-site advice to gathering. Added paired and live-weather play styles, guide retries, seasonal labor and planting probes. Evidence: `artifacts/20_12_2026-17_39/`. No economy tuning. Persistent municipal holds, sustained staffing pressure and blocked routes remain risks; automated guide runs did not establish foreign contact.
+
+# 2026-12-20 — Open surface and town resources
+
+The surface, globe and local map no longer mask unvisited terrain. Sight still records actual visits; contacts, historical charts and seabed sonar remain separate. Town sites use a seeded ring shared by the atlas and chunk generator. Wolves spawn at least one work safety radius beyond the initial boundary. Short work trips use the town-aware fine grid. Miners with no return path retry from the destination and physically walk back along the reversed route.
+
+`strategy_tests --sites` checked 874 starts with empty visit histories: all ten basic sites accepted exact orders in every town. `--journeys` completed 36 runs without hunger; all 30 mixed-resource runs produced four axes. The berry-only policy harvested two bushes per town. The opening economy CSV matched the earlier 262,200-turn audit. `exchange_tests` includes mine travel on 100019, where a shifted grid previously trapped a returning worker.
+
+# 2026-12-20 — Town topics and workshop catalogue
+
+Town review opens the forecast, with independent expandable sections and an explicit last-town approval/turn action. Production uses a searchable workshop list and detailed quote. The opening guide teaches Option/Alt and suggests changing resources on a stalled repeating order. Hidden `ledger-flow` tests widget bounds, inspection, queueing, topic expansion, keyboard transitions and review.
+
+Manual and civic workshop orders reserve named artisans. Planning rechecks eligible substitutes before freezing shifts. `strategy_tests --journeys` repeated the original 1,500 turns with 39 fewer hungry turns (zero remaining) and unchanged axe counts. A sixth policy plants berries when needed: all six towns completed four axes, including 12233 with three wild sites.
+
+# 2026-12-20 — Concurrent orders and navigation
+
+Personal orders and municipal work share one turn with disjoint crews. The changed-crew regression covers cancellation, explicit hold, bulk approval and resolution after reload. The six-scenario opening audit includes one busy worker across 874 towns. The five HUD sections lead to grouped ledger pages, the knowledge tree and manual, diplomacy, fleet, atlas, expedition views and chronicles.
+
+# 2026-12-20 — Opening feedback
+
+Added optional first-50-turn guidance, live short-term goals, switchable food and morale estimates, route grid and single-consumer UI clicks. Expanded the three original scores to 128 seconds each. `strategy_tests --opening` compares 874 starts on five labor policies; see `fix_issues.md` for assumptions, results and the optional Qwen training experiment. NPC advice combines selected current facts, a manual passage and an engine-supplied next step.
+
+# 2026-12-20 — Field journal
+
+Camp detail shows distinct shelters, paths, gear and named selectable climbers. Persistent pioneer bases record the founding party, site and turn. Stores & records and F6 on an atlas tent open the base even after the party returns. Covered local retreat, first and repeated ascents, cache delivery, coastal and secondary summits, save/load and kit conservation.
+
+The archive uses the manual's binding, paper, illustrations and turning sheets. Mountain watch projects seeded facets, route, tents and parties through one camera with whole-mountain, camp and follow presets. Relief is visual only.
+
+Added F6 rope teams, atlas and secondary Caravel targets, terrain branches, caches, relief, specialist equipment, finite outcrops and joint hoists. F7 archives findings, press shifts and editions, licenses, exchanges, bids and category policies. Independent artisan expeditions can offer private reports. See PLACEHOLDERS for scope.
+
+The alpine test covers work attendance, group reservations, branch-specific ropes, retreat, relief, mid-turn and mid-installation reloads, monetary conservation, settlement on return, press history and information access. The exchange test also covers a second surveyed coastal target. Economy CSV comparisons and shipping stress are regression checks, not a balance claim for new markets.
+
+# 2026-12-20 — Northern fleet and mountaineering
+
+The Partners panel now tracks eight named residents, including the fisher and forester. A 2,400-turn autonomous test checks pact formation and port growth. Added school graduation, rejected dispatch, explorer adoption and high-pass rest regression checks. At the 4,535 m smoke summit, the party stopped at 52% for three turns and reached the flag. The roster displays actual crew roles. All 24 groups passed after these changes. All five economic CSVs matched byte for byte after both staffed resource shifts and acclimatization; the six maritime stress runs delivered 45,680 stone and eight paid rounds for 264 gross gold. These probes do not establish overseas profitability.
+
+Added two-ship coastal operations, pilotage pacts, autonomous post upgrades, manuscript barter, food-dependent pod populations, colony supply rounds, named group returns, date-line routing for surveys and adopted explorer houses. Extended the report archive to 128. Added school training, equipment checks, mountain weather, voluntary and reserve-driven descent, summit biographies and route displays. Hidden survey-ascent and survey-summit use a staged prospecting result and simulate the voyage and ascent. All 24 test groups passed; economic comparisons through councils matched the lakes baseline.
+
+# 2026-12-20 — Lakes and ridges
+
+The two starting lakes and each northern lake and caldera have independent seeded shorelines in TerrainAt. World tests check asymmetric outlines and variation between seeds. The globe and regional atlas share relief shading; the regional view groups peaks along ridges and keeps them clear of town centers.
+
+# 2026-12-20 — Town plans
+
+Added regional terrain sampling and close inspection of explored towns. Click or Enter centers a town; T cycles discoveries. Hidden survey-city exercises keyboard selection, town cycling and a click during the projection transition. The five atlas-lod economy comparisons matched orbit.
+
+# 2026-12-20 — Planet atlas
+
+Six planet sizes share a rotatable orthographic sphere with a cached exploration texture. The equatorial course, pod migration and longitude scale use the saved circumference. Tests sail the barque home on each preset; weather windows matter. The hidden `survey-globe` fixture layers a staged explored area over a completed world voyage for visual inspection.
+
+# 2026-12-20 — Ocean log
+
+Added mission selection, naming, snapshots, rescue, shared fishing grounds, three coastal markets and staged colonies. Northern boats train a pilot, consume yard stores, sail for barter and can plant a factor abroad. Each coast has five named residents with individual postings and qualifications. Reports distinguish hull loss from a safe return; navigation teachers persist in biographies. See PLACEHOLDERS for scope.
+
+The `survey-world` smoke returned Evening Star after 287 turns, 13 storms and three soundings, with sightings of both marine species. `survey-raft` stages the last distress turn and `survey-partners` sails a second crossing for first contact.
+
+Chart treaties last 240 or 480 turns from landfall. `survey-evacuate` shows the named pickup and home city. A single evacuee joins the returning captain at camp, retains gear and stays off the home population roll until delivery. Arrival after famine returns an empty ship. Abandoned food spoils by one unit every six turns.
+
+The rescue regression starts from a staged distress signal, reloads both ships and checks their positions and timber at rendezvous. Other fixtures cover inland prospecting, a shared catch, a foreign factor landing, a permanent settler and a famine loss. The hidden `survey-log` and `survey-report` captures show a completed Caravel crossing, two findings and 53% hull after wear. All 24 CTest groups passed. The five economic comparison files exercise established markets; they do not measure profitability of new overseas routes.
+
 # 2026-12-20 — Pier rendering
 
 The expanded apron now grows with the installed facilities. Pier structures draw back to front by projected base position after the decking. Timber piles, diagonal braces and contact shadows support the apron and lighthouse platform. Smaller shoreline trees draw in front of the deck without clipping their crowns. Checked the two-pier `port-works` capture with all seven facilities installed.

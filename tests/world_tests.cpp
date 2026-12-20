@@ -25,6 +25,29 @@ void Check(bool condition, const char* message) {
 
 int main() {
   try {
+    for (const auto center :
+         {frontier::Vec{1100, -1100}, frontier::Vec{2850, 2050},
+          frontier::Vec{1800, -35550}, frontier::Vec{-3100, -34600}}) {
+      auto water = [](frontier::Vec p, uint64_t seed) {
+        const auto terrain = frontier::TerrainAt(p, seed);
+        return terrain == frontier::Terrain::kShallow ||
+               terrain == frontier::Terrain::kDeep;
+      };
+      Check(water(center, 42) && water(center, 503), "Dry lake center");
+      int changes = 0, asymmetric = 0;
+      for (int i = 0; i < 32; ++i) {
+        const float angle = i * .19634954f;
+        const frontier::Vec direction{std::cos(angle), std::sin(angle)};
+        for (int r = 300; r <= 2200; r += 48) {
+          const auto sample = center + direction * r;
+          const bool wet = water(sample, 42);
+          changes += wet != water(sample, 503);
+          asymmetric += wet != water(center - direction * r, 42);
+        }
+      }
+      Check(changes > 30 && asymmetric > 30,
+            "Lake outline must vary by seed and direction");
+    }
     Check(frontier::ChunkAt({-.1f, -768.1f}) == frontier::Coord{-1, -2},
           "Negative chunk coordinates");
     for (frontier::Vec position :

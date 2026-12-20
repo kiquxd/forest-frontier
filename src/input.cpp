@@ -176,19 +176,28 @@ void BeginUiNavigation(const std::string& context, bool enabled) {
   }
   ui_targets.clear();
 }
+Rectangle UiTargetBounds(const std::string& id) {
+  for (const auto& target : ui_targets) {
+    if (target.id == id) {
+      return target.box;
+    }
+  }
+  return {};
+}
 bool UiFocused(Rectangle box) {
   return UiFocusActive() && ui_layer && box.x == ui_focus_box.x &&
          box.y == ui_focus_box.y && box.width == ui_focus_box.width &&
          box.height == ui_focus_box.height;
 }
 bool UiActivate(Rectangle box, bool enabled, const std::string& id) {
-  if (box.width < 1 || box.height < 1) {
+  if (!ui_layer || box.width < 1 || box.height < 1) {
     return false;
   }
-  const bool mouse = enabled && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
+  const bool mouse = enabled && !ui_activation_consumed &&
+                     IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
                      CheckCollisionPointRec(GetMousePosition(), box);
-  if (!ui_layer) {
-    return mouse;
+  if (mouse) {
+    ui_activation_consumed = true;
   }
   const int index = static_cast<int>(ui_targets.size());
   const std::string key =

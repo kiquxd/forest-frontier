@@ -61,6 +61,7 @@ Settings LoadSettings(const std::filesystem::path& path) {
     settings.debug = json.value("debug", settings.debug);
     settings.text_scale = json.value("text_scale", 1.f);
     settings.high_contrast = json.value("high_contrast", false);
+    settings.economy_hints = json.value("economy_hints", true);
     settings.music_mode = json.value("music_mode", 0);
     settings.music_volume = json.value("music_volume", .45f);
     settings.effects_volume = json.value("effects_volume", .65f);
@@ -131,6 +132,7 @@ void WriteSettings(const std::filesystem::path& path,
                          {"debug", settings.debug},
                          {"text_scale", settings.text_scale},
                          {"high_contrast", settings.high_contrast},
+                         {"economy_hints", settings.economy_hints},
                          {"music_mode", settings.music_mode},
                          {"music_volume", settings.music_volume},
                          {"effects_volume", settings.effects_volume},
@@ -195,7 +197,11 @@ std::vector<SaveSlot> ScanSaveSlots(const std::filesystem::path& directory) {
 }
 std::filesystem::path CreateSaveSlot(const std::filesystem::path& directory,
                                      const std::string& name, uint64_t seed,
-                                     const std::string& background) {
+                                     const std::string& background,
+                                     int planet) {
+  if (planet < 0 || planet >= int(kPlanets.size())) {
+    throw std::invalid_argument("Invalid planet size");
+  }
   std::string slug;
   for (unsigned char c : name) {
     if (std::isalnum(c) || c == '-' || c == '_') {
@@ -217,6 +223,7 @@ std::filesystem::path CreateSaveSlot(const std::filesystem::path& directory,
     path = directory / (slug + "-" + std::to_string(suffix++) + ".json");
   }
   Save save;
+  save.planet = planet;
   save.seed = seed;
   ConfigureWorld(seed);
   InitializeCampaign(save);
@@ -224,6 +231,7 @@ std::filesystem::path CreateSaveSlot(const std::filesystem::path& directory,
   save.coins += Character(background).coins;
   InitializeAdventure(save);
   InitializeNation(save);
+  FoundBerryGarden(save);
   save.strategy_mode = true;
   RecordHistory(save, "created",
                 "Founded " + Settlements()[save.home_city].name,

@@ -93,14 +93,15 @@ const std::vector<FacilityDef>& FacilityTypes() {
       {"shipyard", "Shipyard", 50, 15, 60},
       {"alchemy", "Alchemy workshop", 20, 15, 25},
       {"infirmary", "Infirmary", 20, 10, 20},
-      {"hospital", "Hospital", 50, 40, 60}};
+      {"hospital", "Hospital", 50, 40, 60},
+      {"press", "Correspondence office", 24, 12, 25}};
   return kTypes;
 }
 void InitializeTowns(Save& save) {
   if (!save.campaign || save.urban) {
     return;
   }
-  save.city_radii.assign(Settlements().size(), 350);
+  save.city_radii.assign(Settlements().size(), kInitialTownRadius);
   save.previous_owners = save.owners;
   for (int city = 0; city < static_cast<int>(save.previous_owners.size());
        ++city) {
@@ -136,7 +137,7 @@ void InitializeTowns(Save& save) {
 float CityRadius(const Save& save, int city) {
   return city >= 0 && city < static_cast<int>(save.city_radii.size())
              ? save.city_radii[city]
-             : 350;
+             : kInitialTownRadius;
 }
 int CityAt(const Save& save, Vec point) {
   return save.submerged ? -1 : SurfaceCityAt(save, point);
@@ -327,7 +328,7 @@ Action ExpandCity(Save& save, int city) {
     return {false, "Expansion requires your own town and Construction"};
   }
   float radius = CityRadius(save, city);
-  int level = static_cast<int>((radius - 350) / 150) + 1;
+  int level = static_cast<int>((radius - kInitialTownRadius) / 150) + 1;
   if (radius >= 1100) {
     return {false, "Town territory is fully expanded"};
   }
@@ -427,9 +428,6 @@ RoadQuote QuoteRoad(const Save& save, int from, int to,
     for (int j = 0; j <= steps; ++j) {
       Vec p = points[i - 1] +
               (points[i] - points[i - 1]) * (static_cast<float>(j) / steps);
-      if (!ExploredAt(save.explored, p)) {
-        return fail("Explore the entire route before building");
-      }
       if (j == steps) {
         continue;
       }

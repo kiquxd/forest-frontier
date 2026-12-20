@@ -70,6 +70,19 @@ uint64_t ObjectId(int x, int y, uint64_t seed) {
                static_cast<uint32_t>(y)) ^
               seed);
 }
+namespace {
+// Periodic harmonics keep the shoreline continuous across the angle seam.
+// Each basin has its own orientation, long arms and smaller coves.
+float LakeRadius(Vec delta, uint64_t key) {
+  const float angle = std::atan2(delta.y, delta.x);
+  const float axis = angle + (key & 1023) * .006136f;
+  const float phase = ((key >> 10) & 1023) * .006136f;
+  return .98f + .19f * std::cos(2 * axis) + .145f * std::sin(3 * axis + phase) +
+         .085f * std::cos(5 * axis - phase) +
+         .052f * std::sin(9 * axis + 2 * phase) +
+         .032f * std::cos(15 * axis + phase);
+}
+}  // namespace
 Terrain TerrainAt(Vec position, uint64_t seed) {
   // Quantize before classifying so generation, collision and shoreline agree
   // exactly.
@@ -98,8 +111,28 @@ Terrain TerrainAt(Vec position, uint64_t seed) {
                         240 * std::cos(y / 617) + 100 * std::sin((x + y) / 183);
     const float river =
         80 - std::abs(x - 1930 - 310 * std::sin(y / 690 + variation));
-    const float lake = 1 - std::hypot((x - 1800) / 1420, (y + 550) / 1040);
-    const float water = std::max({shore, river, lake * 900});
+    auto depth = [](Vec d, uint64_t salt) {
+      const float distance = Length(d);
+      return distance > 1.7f ? -1.f : LakeRadius(d, salt) - distance;
+    };
+    const float lake = depth({(x - 1800) / 1420, (y + 550) / 1040}, key);
+    // A flooded caldera and an angled strait west of the landing corridor.
+    const float basin =
+        depth({(x + 3100) / (1400 + ((key >> 19) % 620)), (y - 400) / 1830},
+              Hash(key));
+    const float strait =
+        x < -3000
+            ? 130 - std::abs(y - 400 - 280 * std::sin(x / 810 + variation))
+            : -10000;
+    float water = std::max({shore, river, lake * 900, basin * 980, strait});
+    if (y < -6300) {
+      const int column = std::lround(x / 1750);
+      const auto island = ObjectId(column, region, seed ^ 0x741be);
+      const Vec centre{column * 1750.f, -7750.f - float(island % 1250)};
+      const float edge =
+          Length(Vec{x, y} - centre) - (240 + float(island >> 12 & 511));
+      water = std::min(water, edge);
+    }
     if (water > 220) {
       return Terrain::kDeep;
     }
@@ -126,14 +159,20 @@ Terrain TerrainAt(Vec position, uint64_t seed) {
     }
     return edge > -135 ? Terrain::kSand : Terrain::kForest;
   }
-  float ripple = std::sin(position.x * .006f + variation) * .01f +
-                 std::cos(position.y * .009f) * .01f;
-  auto lake = [&](Vec center, float rx, float ry) {
-    Vec d = position - center;
-    return std::sqrt(d.x * d.x / (rx * rx) + d.y * d.y / (ry * ry)) + ripple;
+  auto lake = [&](Vec center, float radius) {
+    const Vec d = position - center;
+    const float distance = Length(d) / radius;
+    if (distance > 2) {
+      return 2.f;
+    }
+    // Keep the southern landing beach and its approach navigable.
+    const float weight = d.y > 0 && center.y < 0
+                             ? std::clamp((std::abs(d.x) - 100) / 300, 0.f, 1.f)
+                             : 1.f;
+    const float edge = LakeRadius(d, ObjectId(center.x, center.y, seed));
+    return distance / std::lerp(1.f, edge, weight);
   };
-  float shore =
-      std::min(lake({1100, -1100}, 700, 700), lake({2850, 2050}, 850, 850));
+  float shore = std::min(lake({1100, -1100}, 700), lake({2850, 2050}, 850));
   // Further north lies an open coastline, with deterministic bays.
   shore = std::min(shore, (position.y + 3100) / 570 +
                               std::sin(position.x * .0018f + variation) * .13f);
@@ -379,6 +418,154 @@ bool PathAt(Vec position) {
   }
   return false;
 }
+namespace {
+struct StarterRing {
+  Vec origin;
+  uint64_t key;
+  static constexpr int kSlots = 11;
+
+  float Offset(int i) const {
+    return (int(Hash(key + i % kSlots) % 31) - 15) * .01f;
+  }
+  float Gap(int i) const {
+    return 1 + Offset(i + 1) - Offset(i);
+  }
+  Vec Position(float slot, float radius) const {
+    const float angle = 6.2831853f * ((key % 4096) / 4096.f + slot / kSlots);
+    return origin + Vec{std::cos(angle), std::sin(angle)} * radius;
+  }
+  Vec Midpoint(int i, float radius) const {
+    return Position(i + Offset(i) + Gap(i) * .5f, radius);
+  }
+};
+}  // namespace
+
+void FoundBerryGarden(Save& save) {
+  const int city = save.home_city;
+  const auto pos = Settlements()[city].pos;
+  const StarterRing ring{pos, ObjectId(int(pos.x), int(pos.y), save.seed)};
+  int remaining = CityPopulation(save, city) < 7 ? 2 : 3;
+  auto buildings = MakeBuildings();
+  for (const auto& site : save.facilities) {
+    buildings.push_back({site.position, 0, false, site.kind});
+  }
+  // The first four wide gaps in tundra already contain mineral outcrops.
+  int ores = BiomeAt(pos, save.seed) == Biome::kTundra ? 4 : 0;
+  for (int i = 0; i < StarterRing::kSlots && remaining; ++i) {
+    if (ores && ring.Gap(i) >= .85f) {
+      --ores;
+      continue;
+    }
+    // Keep the full planting footprint inside guaranteed forest, including
+    // the half-tile diagonal used to classify the shoreline.
+    const auto point = ring.Midpoint(i, 305);
+    if (std::any_of(
+            buildings.begin(), buildings.end(), [&](const Building& building) {
+              return Length(building.pos - point) < 120 &&
+                     CirclePolygon(point, 30, BuildingOutline(building));
+            })) {
+      continue;
+    }
+    save.plots.push_back(
+        {city,
+         2,
+         save.game_time,
+         true,
+         {save.next_entity++, point, ResourceKind::kBerry, 0}});
+    --remaining;
+  }
+}
+
+std::optional<Resource> ForestResource(Vec center, uint64_t id, Biome zone,
+                                       uint64_t seed) {
+  // The town core is clear to 290 and initial work ends at 350. Assign
+  // separated sites to their containing tiles, even across chunk seams.
+  // Include a margin so ordinary jitter cannot leak into the starting ring.
+  for (const auto& town : Settlements()) {
+    if (std::abs(center.x - town.pos.x) > 370 ||
+        std::abs(center.y - town.pos.y) > 370 ||
+        Length(center - town.pos) > 370) {
+      continue;
+    }
+    using Kind = ResourceKind;
+    static constexpr std::array kSites{Kind::kTree,  Kind::kBerry, Kind::kTree,
+                                       Kind::kStone, Kind::kTree,  Kind::kOre,
+                                       Kind::kTree,  Kind::kBerry, Kind::kTree,
+                                       Kind::kStone, Kind::kTree};
+    const auto key = ObjectId(int(town.pos.x), int(town.pos.y), seed);
+    static_assert(kSites.size() == StarterRing::kSlots);
+    const StarterRing ring{town.pos, key};
+    auto in_tile = [&](Vec pos) {
+      return std::floor(pos.x / kTileSize) ==
+                 std::floor(center.x / kTileSize) &&
+             std::floor(pos.y / kTileSize) == std::floor(center.y / kTileSize);
+    };
+    for (size_t i = 0; i < kSites.size(); ++i) {
+      const auto slot = Hash(key + i);
+      const Vec pos =
+          ring.Position(i + ring.Offset(i), 326.f + (slot >> 12) % 10);
+      if (in_tile(pos)) {
+        return Resource{id, pos, kSites[i], int((id >> 32) % 3)};
+      }
+    }
+    // Some tundra towns are tiny islands. Fit extra seams between existing
+    // sites, even when there is no usable land beyond the common ring.
+    if (BiomeAt(town.pos, seed) == Biome::kTundra) {
+      constexpr std::array extras{Kind::kOre, Kind::kCopperOutcrop, Kind::kOre,
+                                  Kind::kCrystalOutcrop};
+      size_t next = 0;
+      for (size_t i = 0; i < kSites.size() && next < extras.size(); ++i) {
+        if (ring.Gap(i) < .85f) {
+          continue;
+        }
+        const Vec pos = ring.Midpoint(i, 330);
+        if (in_tile(pos)) {
+          return Resource{id, pos, extras[next], 0};
+        }
+        ++next;
+      }
+    }
+    return std::nullopt;
+  }
+  const unsigned chance = id % 100;
+  // Use previously empty tiles outside the common starter ring. Preserve
+  // existing site identities and leave the seabed distribution independent.
+  if (zone == Biome::kTundra && chance >= 83 && chance < 93) {
+    const auto kind = chance < 88   ? ResourceKind::kOre
+                      : chance < 91 ? ResourceKind::kCopperOutcrop
+                                    : ResourceKind::kCrystalOutcrop;
+    return Resource{id, center, kind, 0};
+  }
+  if (chance == 93) {
+    return Resource{id, center, ResourceKind::kOre, 0};
+  }
+  if (chance >= 21) {
+    return std::nullopt;
+  }
+  auto kind = chance < 14   ? ResourceKind::kTree
+              : chance < 18 ? ResourceKind::kStone
+                            : ResourceKind::kBerry;
+  if (center.y < -13000) {
+    if (zone == Biome::kHighlands && chance < 5) {
+      kind = ResourceKind::kOre;
+    }
+    if (zone == Biome::kMarsh && chance < 10) {
+      kind = ResourceKind::kReed;
+    }
+    if (zone == Biome::kSteppe && chance < 9) {
+      kind = ResourceKind::kBerry;
+    }
+    if (zone == Biome::kTundra && chance < 10) {
+      kind = ResourceKind::kStone;
+    }
+    if (zone == Biome::kWoodland && chance >= 14) {
+      kind = ResourceKind::kTree;
+    }
+  }
+  const auto pos = center + Vec{static_cast<float>((id >> 16) % 21) - 10,
+                                static_cast<float>((id >> 24) % 21) - 10};
+  return Resource{id, pos, kind, static_cast<int>((id >> 32) % 3)};
+}
 Chunk GenerateChunk(Coord coord, uint64_t seed) {
   const auto start = std::chrono::steady_clock::now();
   Chunk out;
@@ -420,35 +607,9 @@ Chunk GenerateChunk(Coord coord, uint64_t seed) {
         }
         continue;
       }
-      if (chance < 21) {
-        auto kind = chance < 14   ? ResourceKind::kTree
-                    : chance < 18 ? ResourceKind::kStone
-                                  : ResourceKind::kBerry;
-        if (center.y < -13000) {
-          const auto zone = BiomeAt(center, seed);
-          if (zone == Biome::kHighlands && chance < 5) {
-            kind = ResourceKind::kOre;
-          }
-          if (zone == Biome::kMarsh && chance < 10) {
-            kind = ResourceKind::kReed;
-          }
-          if (zone == Biome::kSteppe && chance < 9) {
-            kind = ResourceKind::kBerry;
-          }
-          if (zone == Biome::kTundra && chance < 10) {
-            kind = ResourceKind::kStone;
-          }
-          if (zone == Biome::kWoodland && chance >= 14) {
-            kind = ResourceKind::kTree;
-          }
-        }
-        Vec position = center + Vec{static_cast<float>((n >> 16) % 21) - 10,
-                                    static_cast<float>((n >> 24) % 21) - 10};
-        out.resources.push_back(
-            {n, position, kind, static_cast<int>((n >> 32) % 3)});
-      }
-      if (chance == 93) {
-        out.resources.push_back({n, center, ResourceKind::kOre, 0});
+      if (auto resource =
+              ForestResource(center, n, out.tiles.back().biome, seed)) {
+        out.resources.push_back(*resource);
       }
       if (chance == 97 && out.animals.size() < 4) {
         out.animals.push_back({center, center,
@@ -458,7 +619,7 @@ Chunk GenerateChunk(Coord coord, uint64_t seed) {
       if (chance == 99 && out.enemies.empty()) {
         bool safe = false;
         for (auto& s : Settlements()) {
-          if (Length(center - s.pos) < 500) {
+          if (Length(center - s.pos) < kInitialTownRadius + kWorkDangerRadius) {
             safe = true;
           }
         }
@@ -1611,7 +1772,9 @@ bool World::Clear(Vec position, const Save& save, float radius, bool boat,
       for (auto& resource : it->second.resources) {
         if (resource.kind != ResourceKind::kTree &&
             resource.kind != ResourceKind::kStone &&
-            resource.kind != ResourceKind::kOre) {
+            resource.kind != ResourceKind::kOre &&
+            resource.kind != ResourceKind::kCopperOutcrop &&
+            resource.kind != ResourceKind::kCrystalOutcrop) {
           continue;
         }
         if (save.harvested.contains(resource.id) ||

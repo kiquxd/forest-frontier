@@ -21,6 +21,10 @@ std::vector<int> FindResidents(const Save& save, const std::string& query);
 bool HasControlled(const Save& save);
 int64_t MoneySupply(const Save& save);
 int CityPopulation(const Save& save, int city);
+constexpr int FoodDemand(int population) {
+  return population;
+}
+int ConsumeMeals(std::array<int, kGoodTypes>& stock, int population);
 struct HouseholdUse {
   std::string slot;
   int morale{};
@@ -70,6 +74,14 @@ Action SetTownPolicy(Save& save, int city, CivicPlan preference, int budget,
 void ApproveTowns(Save& save, bool keep_orders);
 int MarketPrice(const Save& save, int city, int good, bool buy);
 ForeignPlan PreviewTown(const Save& save, int city, CivicPlan plan);
+struct MealForecast {
+  int workers{};
+  int available{};
+  int harvest{};
+  int morale{};
+  std::string advice;
+};
+MealForecast ForecastMeals(const Save& save, int city);
 ForeignPlan PlanForeignEconomy(const Save& save, int city,
                                const std::vector<Npc>& natives);
 void FinishForeignEconomies(Save& save);
@@ -100,6 +112,7 @@ struct ProductionRequirement {
 };
 struct ProductionStatus {
   uint64_t facility{};
+  int artisan{-1};
   double due{};
   int fee{};
   std::vector<std::string> missing;
@@ -111,6 +124,8 @@ ProductionStatus CheckProduction(const Save& save, int recipe, int source,
 Action QueueProduction(Save& save, int recipe, int source = -1,
                        uint64_t facility = 0);
 Action CancelProduction(Save& save, uint64_t id);
+int WorkshopArtisan(const Save& save, const WorkshopJob& job);
+void AssignWorkshopShifts(Save& save);
 struct ProductionProgress {
   double fraction{};
   double remaining{};
@@ -124,6 +139,8 @@ ProductionProgress GetProductionProgress(const Save& save,
 // This is separate from paused simulation updates and never uses offline time.
 int TickProduction(Save& save, double elapsed_seconds);
 Action CheckPlantResource(const Save& save, int city, int good);
+Action BuildGreenhouse(Save& save, int city);
+bool WinterGrowth(const Save& save, int city);
 Action PlantResource(Save& save, int city, int good);
 Action HarvestPlot(Save& save, int index);
 Action OrderRareGoods(Save& save, int from, int to, int good, int quantity);

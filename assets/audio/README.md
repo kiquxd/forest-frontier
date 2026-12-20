@@ -1,6 +1,6 @@
 # Original game audio
 
-Three loopable 32-second compositions: Forest, Harbor and Depths. Twelve synthesized
+Three loopable 128-second compositions: Forest, Harbor and Depths. Twelve synthesized
 sound effects provide footsteps, gathering, swings, hits, interface cues,
 underwater bubbles and ambient forest/water/fire sound and wolf attack alerts.
 

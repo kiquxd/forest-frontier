@@ -1,0 +1,31 @@
+seed,city,people,policy,planted,harvested,first_hunger,hungry,min_food,min_morale,wood,food,last_crop,last_delivery,ready,cargo,status,first_delivery,min_after_first_week,food_before_winter,final_population
+42,2,5,keep_start_farmer,3,146,0,0,27,70,40,1697,360,360,0,0,Waiting for planted berries to ripen,3,44,1619,5
+742019,2,5,keep_start_farmer,3,148,0,0,27,70,40,1745,360,360,0,0,Waiting for planted berries to ripen,4,49,1691,5
+814013,2,5,keep_start_farmer,3,149,0,0,27,70,40,1769,358,358,0,0,Waiting for planted berries to ripen,3,49,1715,5
+12233,2,5,keep_start_farmer,3,146,0,0,27,70,40,1673,360,354,0,24,Carrying goods to warehouse,3,49,1643,5
+90321,2,5,keep_start_farmer,3,149,0,0,27,70,40,1769,359,359,0,0,Waiting for planted berries to ripen,3,44,1667,5
+503,2,5,keep_start_farmer,3,147,0,0,27,70,40,1721,355,355,0,0,Waiting for planted berries to ripen,3,49,1667,5
+100001,2,5,keep_start_farmer,3,147,0,0,27,70,40,1721,353,353,0,0,Waiting for planted berries to ripen,3,44,1667,5
+100002,2,5,keep_start_farmer,3,150,0,0,27,70,40,1793,360,360,0,0,Waiting for planted berries to ripen,3,49,1715,5
+100003,2,5,keep_start_farmer,3,147,0,0,27,70,40,1721,350,350,0,0,Waiting for planted berries to ripen,4,44,1667,5
+100004,2,5,keep_start_farmer,3,145,0,0,27,70,40,1673,359,359,0,0,Waiting for planted berries to ripen,3,49,1595,5
+100005,2,5,keep_start_farmer,3,148,0,0,27,70,40,1745,359,360,0,0,Waiting for planted berries to ripen,4,49,1667,5
+100006,2,5,keep_start_farmer,3,147,0,0,27,70,40,1721,358,358,0,0,Waiting for planted berries to ripen,4,44,1667,5
+100007,2,5,keep_start_farmer,3,148,0,0,27,70,40,1745,359,359,0,0,Harvest interrupted · same target next turn,4,49,1667,5
+100008,2,5,keep_start_farmer,3,149,0,0,27,70,40,1769,355,355,0,0,Waiting for planted berries to ripen,3,49,1715,5
+100009,2,5,keep_start_farmer,3,147,0,0,27,70,40,1721,357,357,0,0,Waiting for planted berries to ripen,4,49,1667,5
+100010,2,5,keep_start_farmer,3,148,0,0,27,70,40,1745,357,357,0,0,Waiting for planted berries to ripen,3,49,1691,5
+100011,2,5,keep_start_farmer,3,150,0,0,22,70,40,1793,359,359,0,0,Waiting for planted berries to ripen,5,44,1691,5
+100012,2,5,keep_start_farmer,3,150,0,0,27,70,40,1793,359,359,0,0,Waiting for planted berries to ripen,4,44,1715,5
+100013,2,5,keep_start_farmer,3,144,0,0,27,70,40,1649,354,354,0,0,Waiting for planted berries to ripen,3,49,1595,5
+100014,2,5,keep_start_farmer,3,144,0,0,27,70,40,1649,352,353,0,0,Waiting for planted berries to ripen,3,44,1595,5
+100015,2,5,keep_start_farmer,3,150,0,0,27,70,40,1793,360,360,0,0,Waiting for planted berries to ripen,3,44,1691,5
+100016,2,5,keep_start_farmer,3,150,0,0,27,70,40,1793,357,357,0,0,Waiting for planted berries to ripen,3,49,1739,5
+100017,2,5,keep_start_farmer,3,150,0,0,27,70,40,1793,360,360,0,0,Waiting for planted berries to ripen,3,49,1715,5
+100018,2,5,keep_start_farmer,3,145,0,0,22,70,40,1673,354,355,0,0,Waiting for planted berries to ripen,5,44,1619,5
+100019,2,5,keep_start_farmer,3,147,0,0,27,70,40,1721,353,353,0,0,Waiting for planted berries to ripen,3,44,1667,5
+100020,2,5,keep_start_farmer,3,146,0,0,27,70,40,1697,353,353,1,0,Harvest interrupted · same target next turn,4,49,1643,5
+100021,2,5,keep_start_farmer,3,146,0,0,27,70,40,1697,360,360,0,0,Waiting for planted berries to ripen,3,49,1619,5
+100022,2,5,keep_start_farmer,3,144,0,0,27,70,40,1649,354,354,0,0,Waiting for planted berries to ripen,3,39,1595,5
+100023,2,5,keep_start_farmer,3,145,0,0,27,70,40,1673,351,351,1,0,Walking to resource,3,49,1643,5
+100024,2,5,keep_start_farmer,3,149,0,0,27,70,40,1769,358,358,0,0,Waiting for planted berries to ripen,3,49,1715,5

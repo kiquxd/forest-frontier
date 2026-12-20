@@ -2,17 +2,21 @@
 #define FOREST_FRONTIER_SRC_CAREERS_HPP_
 
 #include <string>
+#include <vector>
 
 #include "gameplay.hpp"
 
 namespace frontier {
 std::string Profession(const std::string& kind);
 int Proficiency(const Citizen& resident, const std::string& kind);
+std::vector<std::string> UnlockedSkins(const Citizen& resident);
+Action ChooseSkin(Save& save, int npc, const std::string& skin);
 int RequiredLevel(const Recipe& recipe);
 const Citizen* Artisan(const Save& save, const Facility& site,
-                       const Recipe& recipe);
+                       const Recipe& recipe, int preferred = -1);
 Action ReportToWork(const World& world, Save& save, int npc, uint64_t site);
 bool FieldCourse(const std::string& kind);
+bool TeachesCourse(const std::string& site, const std::string& course);
 std::string CourseBranch(const std::string& kind);
 Action Study(Save& save, int npc, uint64_t site,
              const std::string& course = {});

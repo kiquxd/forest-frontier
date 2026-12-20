@@ -6,6 +6,7 @@
 
 namespace frontier {
 std::string SurveySpecialty(int model);
+const Port* RescueTarget(const Save& save);
 struct CarrierOffer {
   int carrier{-1};
   int client{-1};
@@ -77,6 +78,7 @@ Action StopLine(Save& save, int city, int berth);
 int ChartDepth(Vec point, uint64_t seed);
 int Draft(int model);
 int FreightWeight(int good);
+Action QuotePort(const Save& save, int city, int berth = 0);
 Action BuildPort(Save& save, int city, int berth = 0);
 Action FitHull(Save& save, int city, int model, int berth = 0);
 // Negative destinations survey outer sectors. Zero cargo to a foreign
@@ -88,5 +90,6 @@ void AdvancePorts(Save& save);
 void AdvanceSailing(Save& save);
 int ShipLoad(const Port& port);
 void ValidatePorts(const Save& save);
+std::vector<Vec> CoastalRoute(const Save& save, int source, int destination);
 }  // namespace frontier
 #endif

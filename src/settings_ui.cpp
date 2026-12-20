@@ -24,9 +24,9 @@ struct Section {
 constexpr std::array<Section, 5> kSections = {
     {{"Language", "civic_charter", 0, 0, Skyline::kCastle},
      {"Video", "navigation_school", 1, 5, Skyline::kMill},
-     {"Interface", "apprenticeship", 6, 7, Skyline::kNightWatch},
+     {"Interface", "apprenticeship", 6, 8, Skyline::kNightWatch},
      {"Audio", "sailing", 9, 11, Skyline::kHarbor},
-     {"Controls", "engineering", 8, 8, Skyline::kCastle}}};
+     {"Controls", "engineering", 12, 12, Skyline::kCastle}}};
 // Only the view is grouped. Binding conflicts and serialization always use
 // the original action index, including older bindings kept for round trips.
 const std::array<std::vector<int>, 4>& BindingGroups() {
@@ -105,7 +105,7 @@ bool DrawSettingsPanel(Renderer& renderer, SettingsPanel& panel,
   SetUiNavigationLayer(panel.pending_key < 0 && !panel.capturing);
   renderer.LedgerText(Tr(panel.controls ? "Controls" : "Settings"),
                       {60, 118, w - 530, 44}, 26, {232, 193, 117, 255}, false);
-  if (!panel.controls && panel.selection >= 9 &&
+  if (!panel.controls && panel.selection >= 9 && panel.selection <= 11 &&
       SettingButton(renderer, {w - 460, box.y + 8, 200, 44},
                     panel.draft.music_mode == 4 ? "Music: Off" : "Music: On")) {
     panel.draft.music_mode = panel.draft.music_mode == 4 ? 0 : 4;
@@ -300,7 +300,8 @@ bool DrawSettingsPanel(Renderer& renderer, SettingsPanel& panel,
             "%",
         Tr("Tree contrast") + ": " +
             Tr(panel.draft.high_contrast ? "high" : "standard"),
-        "Keyboard controls",
+        Tr("Economy hints") + ": " +
+            Tr(panel.draft.economy_hints ? "on" : "off"),
         Tr("Background music") + ": " +
             Tr(std::array<const char*, 5>{"Automatic", "Forest", "Harbor",
                                           "Depths",
@@ -311,6 +312,7 @@ bool DrawSettingsPanel(Renderer& renderer, SettingsPanel& panel,
         Tr("Effects volume") + ": " +
             std::to_string(static_cast<int>(panel.draft.effects_volume * 100)) +
             "%"};
+    labels.push_back("Keyboard controls");
     const int language = LanguageIndex(panel.draft.language);
     labels.insert(labels.begin(), Tr("Language") + ": " +
                                       std::string(kLanguages[language].name));
@@ -350,7 +352,7 @@ bool DrawSettingsPanel(Renderer& renderer, SettingsPanel& panel,
         category = i;
         panel.selection = section.first;
         panel.notice.clear();
-        panel.controls = section.first == 8;
+        panel.controls = section.first == 12;
       }
     }
     const auto& section = kSections[category];
@@ -421,8 +423,8 @@ bool DrawSettingsPanel(Renderer& renderer, SettingsPanel& panel,
     for (int row = section.first; row <= section.last; ++row) {
       Rectangle control{left, top + (row - section.first) * stride, width,
                         stride - 9};
-      const bool slider = row == 4 || row >= 10;
-      const bool toggle = row == 1 || row == 5 || row == 7;
+      const bool slider = row == 4 || row == 10 || row == 11;
+      const bool toggle = row == 1 || row == 5 || row == 7 || row == 8;
       const float rail = std::min(width * .36f, 296.f);
       const float x = control.x + width - rail - 22;
       const float y = control.y + control.height / 2;
@@ -458,6 +460,7 @@ bool DrawSettingsPanel(Renderer& renderer, SettingsPanel& panel,
       if (toggle) {
         const bool on = row == 1   ? panel.draft.fullscreen
                         : row == 5 ? panel.draft.debug
+                        : row == 8 ? panel.draft.economy_hints
                                    : panel.draft.high_contrast;
         DrawRectangleRounded({control.x + width - 72, y - 12, 54, 24}, 1, 12,
                              on ? Color{98, 152, 112, 255} : kInk);
@@ -529,6 +532,9 @@ bool DrawSettingsPanel(Renderer& renderer, SettingsPanel& panel,
               std::clamp(panel.draft.effects_volume + delta * .1f, 0.f, 1.f);
         }
         if (i == 7) {
+          panel.draft.economy_hints = !panel.draft.economy_hints;
+        }
+        if (i == 11) {
           panel.controls = true;
         }
       }

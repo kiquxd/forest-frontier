@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <exception>
 #include <string>
 
@@ -6,6 +7,7 @@
 #include "input.hpp"
 #include "maritime.hpp"
 #include "nation.hpp"
+#include "ocean.hpp"
 #include "render.hpp"
 #include "resident_orders.hpp"
 #include "settlement_system.hpp"
@@ -32,6 +34,14 @@ void EraseCharacter(std::string& value) {
   value.resize(i);
 }
 }  // namespace
+void OpenAtlas(const Save& save, Ui& ui) {
+  ui.cartography = true;
+  ui.map_center = ui.strategy_camera;
+  ui.globe = !save.submerged;
+  ui.globe_angles = GlobeAngles(save, ui.map_center);
+  ui.globe_zoom = 1;
+  ui.globe_drag = false;
+}
 void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
   float w = GetScreenWidth(), h = GetScreenHeight(),
         side = std::min(w - 120, h - 160);
@@ -48,6 +58,142 @@ void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
     return UiActivate(r, true, text);
   };
   const bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+  if (ui.RouteEditing() || ui.map_journal) {
+    ui.globe = false;
+  }
+  if (ui.globe) {
+    const float r = (h - 168) * .5f * ui.globe_zoom;
+    auto shift = [&](float dx, float dy) {
+      if (dx == 0 && dy == 0) {
+        return;
+      }
+      if (ui.globe_zoom >= 8) {
+        const auto point = AtlasPoint(save, ui.globe_angles) +
+                           Vec{dx, dy} * (1 / AtlasScale(save, ui.globe_zoom));
+        ui.globe_angles = GlobeAngles(save, point);
+      } else {
+        ui.globe_angles.x +=
+            dx / (r * std::max(.25f, std::cos(ui.globe_angles.y)));
+        ui.globe_angles.y -= dy / r;
+      }
+    };
+    const auto mouse = GetMousePosition();
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+      ui.globe_drag =
+          GetMouseY() > 72 && GetMouseY() < h - 80 &&
+          CheckCollisionPointCircle(GetMousePosition(), {w / 2, h / 2}, r);
+      if (ui.globe_drag) {
+        ClearUiFocus();
+        ui.globe_press = mouse;
+        ui.globe_click = true;
+      }
+    }
+    const bool select =
+        ui.globe_drag && ui.globe_click &&
+        IsMouseButtonReleased(MOUSE_BUTTON_LEFT) &&
+        std::hypot(mouse.x - ui.globe_press.x, mouse.y - ui.globe_press.y) <= 4;
+    if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+      ui.globe_drag = false;
+    }
+    if (ui.globe_drag) {
+      const auto delta = GetMouseDelta();
+      if (std::hypot(mouse.x - ui.globe_press.x, mouse.y - ui.globe_press.y) >
+          4) {
+        ui.globe_click = false;
+      }
+      if (!ui.globe_click) {
+        shift(-delta.x, -delta.y);
+      }
+    }
+    if (!UiFocusActive()) {
+      const float step = std::min(.05f, GetFrameTime()) * 1.6f / ui.globe_zoom;
+      shift((IsKeyDown(KEY_RIGHT) - IsKeyDown(KEY_LEFT)) * step * r,
+            (IsKeyDown(KEY_DOWN) - IsKeyDown(KEY_UP)) * step * r);
+    }
+    ui.globe_angles.x = std::remainder(ui.globe_angles.x, 2 * PI);
+    ui.globe_angles.y = std::clamp(ui.globe_angles.y, -PI * .5f, PI * .5f);
+    const float wheel = GetMouseWheelMove();
+    const float zoom = wheel + IsKeyPressed(KEY_EQUAL) +
+                       IsKeyPressed(KEY_KP_ADD) - IsKeyPressed(KEY_MINUS) -
+                       IsKeyPressed(KEY_KP_SUBTRACT);
+    const float old_zoom = ui.globe_zoom;
+    ui.globe_zoom =
+        std::clamp(ui.globe_zoom * std::pow(1.25f, zoom), .8f, 96.f);
+    if (wheel && old_zoom >= 8 && ui.globe_zoom >= 8) {
+      const float factor = ui.globe_zoom / old_zoom - 1;
+      shift((mouse.x - w / 2) * factor, (mouse.y - h / 2) * factor);
+    }
+    if (ui.globe_zoom > 4) {
+      auto angles = ui.globe_angles;
+      angles.y = std::clamp(angles.y, -1.47f, 1.47f);
+      auto at = AtlasPoint(save, angles);
+      at.y = std::clamp(at.y, -54000.f, 20000.f);
+      ui.globe_angles = GlobeAngles(save, at);
+    }
+    if (button({w / 2 - 328, h - 60, 132, 36}, "Home") ||
+        IsKeyPressed(KEY_HOME)) {
+      ui.globe_angles = GlobeAngles(save, save.player);
+      ui.globe_zoom = 1;
+    }
+    const bool next = button({w / 2 - 186, h - 60, 180, 36}, "Next town · T") ||
+                      IsKeyPressed(KEY_T);
+    if (next || select || MenuConfirm()) {
+      const auto target = select ? mouse : Vector2{w / 2, h / 2};
+      const auto& towns = Settlements();
+      float best = select ? 28.f : 100000.f;
+      int closest = -1;
+      for (int i = 0; i < int(towns.size()); ++i) {
+        auto p = AtlasScreen(save, ui, towns[i].pos);
+        if (p.x < 0 || p.y < 0 || p.x > w || p.y > h) {
+          continue;
+        }
+        float distance = std::hypot(p.x - target.x, p.y - target.y);
+        if (select && ui.globe_zoom < 8 && target.x >= p.x + 8 &&
+            target.x < p.x + Measure(towns[i].name, 15) + 24 &&
+            std::abs(target.y - p.y) < 14) {
+          distance = 0;
+        }
+        if (select && ui.globe_zoom >= 8) {
+          const float top =
+              p.y - std::min(180.f, 110 * AtlasScale(save, ui.globe_zoom)) - 40;
+          if (std::abs(target.x - p.x) <
+                  Measure(towns[i].name, 18) * .5f + 13 &&
+              target.y >= top && target.y <= top + 29) {
+            distance = 0;
+          }
+        }
+        if (distance < best) {
+          best = distance;
+          closest = i;
+        }
+      }
+      if (next) {
+        closest = (closest + 1) % towns.size();
+      }
+      if (closest >= 0) {
+        ui.globe_angles = GlobeAngles(save, towns[closest].pos);
+        ui.globe_zoom = std::clamp(save.Meridian() / (PI * 510.f), 8.f, 96.f);
+        ClearUiFocus();
+      }
+    }
+    if (button({w / 2 + 4, h - 60, 172, 36}, "Local map · G") ||
+        IsKeyPressed(KEY_G)) {
+      auto angles = ui.globe_angles;
+      angles.y = std::clamp(angles.y, -1.38f, 1.38f);
+      ui.map_center = AtlasPoint(save, angles);
+      ui.map_center.y = std::clamp(ui.map_center.y, -49000.f, 16000.f);
+      if (ui.globe_zoom >= 8) {
+        ui.map_range = std::clamp(side / (2 * AtlasScale(save, ui.globe_zoom)),
+                                  900.f, 18000.f);
+      }
+      ui.globe = false;
+      ClearUiFocus();
+    }
+    if (button({w / 2 + 186, h - 60, 142, 36}, "Close · Esc")) {
+      ui.cartography = ui.globe = false;
+    }
+    return;
+  }
   bool map_click = false;
   Vector2 map_pointer = GetMousePosition();
   if (!ui.map_journal) {
@@ -121,6 +267,11 @@ void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
     BeginScissorMode(map.x, map.y, map.width, map.height);
     for (size_t i = 0; i < points.size(); ++i) {
       auto pos = project(points[i]);
+      if (i && WrapSurvey(save, points[i - 1], points[i])) {
+        const float edge = std::copysign(save.Meridian(), points[i - 1].x);
+        DrawLineEx(last, project({edge, kWorldLane}), 2, {83, 195, 193, 240});
+        last = project({-edge, kWorldLane});
+      }
       DrawLineEx(last, pos, 2, {83, 195, 193, 240});
       DrawCircleV(pos, 6, {252, 195, 86, 255});
       Text(std::to_string(i + 1), pos.x + 8, pos.y - 10, 16, WHITE);
@@ -181,7 +332,7 @@ void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
     DrawRectangleRounded(panel, .15f, 8, {18, 34, 25, 250});
     Wrapped(
         "Place " + std::string(GoodName(ui.planting_good)) +
-            ": clear explored home-town land within 58 units. Carry wood 2 "
+            ": clear home-town land within 58 units. Carry wood 2 "
             "and berries 2. Arrows: cursor · Enter/click: plant · Esc: cancel.",
         panel.x + 10, panel.y + 5, panel.width - 20, 15, {236, 220, 183, 255},
         3);
@@ -212,11 +363,10 @@ void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
                 cache.center.y +
                     (map_pointer.y - map.y) / map.height * cache.range * 2 -
                     cache.range};
-      if (ui.resident_route_points.size() < 16 &&
-          ExploredAt(save.explored, point)) {
+      if (ui.resident_route_points.size() < 16) {
         ui.resident_route_points.push_back(point);
       } else {
-        ui.road_status = "Choose an explored location; maximum 16 points";
+        ui.road_status = "Maximum 16 points";
       }
     }
     BeginScissorMode(map.x, map.y, map.width, map.height - 112);
@@ -278,11 +428,7 @@ void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
             cache.center.y +
                 (map_pointer.y - map.y) / map.height * cache.range * 2 -
                 cache.range};
-        if (ExploredAt(save.explored, point)) {
-          ui.road_points[ui.road_point_index] = point;
-        } else {
-          ui.road_status = "Choose an explored location";
-        }
+        ui.road_points[ui.road_point_index] = point;
       }
       auto project = [&](Vec point) {
         return Vector2{map.x + (point.x - cache.center.x + cache.range) /
@@ -394,12 +540,11 @@ void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
                  save.relations[city].discovered) {
         ui.road_to = city;
         ui.road_points.push_back(Settlements()[city].pos);
-      } else if (ExploredAt(save.explored, point) &&
-                 ui.road_points.size() < 63 &&
+      } else if (ui.road_points.size() < 63 &&
                  Length(point - ui.road_points.back()) >= 1) {
         ui.road_points.push_back(point);
       } else {
-        ui.road_status = "Choose an explored location; maximum 64 points";
+        ui.road_status = "Choose a distinct point; maximum 64 points";
       }
     }
     auto quote = QuoteRoad(save, ui.road_from, ui.road_to, ui.road_points);
@@ -445,8 +590,19 @@ void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
       ui.note_edit = false;
       return;
     }
+    const float slot = std::min(142.f, side / 4);
+    if (!save.submerged &&
+        (button({map.x + 3 * slot, map.y + side + 44, slot - 4, 34},
+                "Globe · G") ||
+         IsKeyPressed(KEY_G))) {
+      ui.globe = true;
+      ui.globe_angles = GlobeAngles(save, ui.map_center);
+      ui.globe_drag = false;
+      ClearUiFocus();
+      return;
+    }
     for (int i = 0; i < 3; i++) {
-      if (button({map.x + i * 132, map.y + map.height + 44, 126, 34},
+      if (button({map.x + i * slot, map.y + map.height + 44, slot - 4, 34},
                  std::string(i == 0   ? "Terrain"
                              : i == 1 ? "Politics"
                                       : "Economy") +
@@ -477,8 +633,7 @@ void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
       }
       if (selected >= 0) {
         open(selected, save.map_notes[selected].position, layer);
-      } else if (ExploredAt(layer ? save.explored_underwater : save.explored,
-                            point)) {
+      } else if (!layer || ExploredAt(save.explored_underwater, point)) {
         open(-1, point, layer);
       }
     }
@@ -520,7 +675,7 @@ void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
       }
     }
     if (save.map_notes.empty()) {
-      Wrapped("Click an explored location on the map to write your first note.",
+      Wrapped("Click a location on the map to write your first note.",
               box.x + 20, box.y + 90, box.width - 40, 18, {218, 226, 207, 255},
               2);
     }

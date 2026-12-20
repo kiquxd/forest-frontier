@@ -4,9 +4,12 @@
 #include <cmath>
 #include <limits>
 
+#include "alpine.hpp"
 #include "careers.hpp"
 #include "construction.hpp"
+#include "discoveries.hpp"
 #include "exchange.hpp"
+#include "gameplay.hpp"
 #include "maritime.hpp"
 #include "nation.hpp"
 #include "politics.hpp"
@@ -19,9 +22,8 @@ CommandTarget PickCommandTarget(const World& world, const Save& save,
                                 Vec position) {
   CommandTarget result;
   result.position = position;
-  result.label = "Unexplored land";
-  if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
-      !ExploredAt(save.explored, position)) {
+  result.label = "Invalid location";
+  if (!std::isfinite(position.x) || !std::isfinite(position.y)) {
     return result;
   }
   result.label = BiomeName(BiomeAt(position, save.seed));
@@ -51,7 +53,6 @@ CommandTarget PickCommandTarget(const World& world, const Save& save,
       const float distance = Length(enemy.pos - position);
       if (distance < nearest && !save.defeated.contains(enemy.id) &&
           world.ActiveAt(enemy.pos) &&
-          save.visible_surface.contains(MapCell(enemy.pos)) &&
           (!enemy.kind || save.relations[enemy.city].treaty == Treaty::kWar)) {
         nearest = distance;
         result.kind = "enemy";
@@ -109,8 +110,7 @@ CommandTarget PickCommandTarget(const World& world, const Save& save,
   nearest = 45;
   auto consider = [&](const Resource& resource, bool planted) {
     const float distance = Length(resource.pos - position);
-    if (ExploredAt(save.explored, resource.pos) &&
-        !save.harvested.contains(resource.id) &&
+    if (!save.harvested.contains(resource.id) &&
         (distance < nearest ||
          (distance == nearest && resource.id < result.resource))) {
       nearest = distance;
@@ -137,8 +137,7 @@ CommandTarget PickCommandTarget(const World& world, const Save& save,
   }
   for (int city = 0; city < static_cast<int>(Settlements().size()); ++city) {
     const auto warehouse = Settlements()[city].pos + Vec{55, 55};
-    if (ExploredAt(save.explored, Settlements()[city].pos) &&
-        Length(position - warehouse) < 110) {
+    if (Length(position - warehouse) < 110) {
       result.kind = "town";
       result.city = city;
       result.position = warehouse;
@@ -148,6 +147,77 @@ CommandTarget PickCommandTarget(const World& world, const Save& save,
   }
   return result;
 }
+std::vector<StateGoal> StateGoals(const Save& s, int city) {
+  const auto& stock = s.stocks.at(city);
+  const int population = CityPopulation(s, city);
+  bool trained = false, studying = false, gathering = false, harvested = false;
+  for (const auto& worker : s.citizens) {
+    if (worker.city != city || worker.state != "active") {
+      continue;
+    }
+    studying |= worker.lessons && worker.studying == "farming";
+    if (!Proficiency(worker, "farming")) {
+      continue;
+    }
+    trained = true;
+    if (worker.order.kind == "gather" && worker.order.good == 2 &&
+        !worker.order.exact) {
+      gathering = true;
+      harvested |= worker.practice.at("farming") > 0;
+    }
+  }
+  const bool garden =
+      std::any_of(s.plots.begin(), s.plots.end(), [&](const auto& plot) {
+        return plot.city == city && plot.good == 2 && plot.resource.id;
+      });
+  const int contacts =
+      std::count_if(s.relations.begin(), s.relations.end(),
+                    [](const auto& r) { return r.discovered; });
+  const int ships = std::count_if(
+      s.ports.begin(), s.ports.end(),
+      [&](const auto& p) { return OwnsCity(s, p.city) && p.ship_id != 0; });
+  const int discoveries =
+      std::count_if(s.registry.entries.begin(), s.registry.entries.end(),
+                    [](const auto& entry) { return entry.second.state == 0; });
+  return {
+      {"Five turns of food", "Towns: approve Food. Keep your Farmer at work.",
+       stock[2] + stock[4], std::max(1, FoodDemand(population) * 5)},
+      {"Household supplies", "Alternate Timber and Reeds while food is secure.",
+       std::min(stock[0], stock[3]), 5},
+      {"Learn Gathering", "Knowledge: learn the free Gathering lesson.",
+       HasSkill(s, "gathering"), 1},
+      {"Train a Farmer",
+       studying ? "Keep Balanced on. End turns to finish training."
+                : "Production: workbench > Training > Report > Study Farmer.",
+       trained, 1},
+      {"First farm harvest",
+       !garden     ? "Work: plant berries. Keep Balanced on."
+       : gathering ? "Keep Balanced on. Aim for five turns of food."
+                   : "Farmer: Work > Gather berries. Keep Balanced on.",
+       harvested, 1},
+      {"Gather five times",
+       "Leave the Farmer gathering. Use another worker for wood.", s.gathered,
+       5},
+      {"Learn Tools", "Knowledge: learn Craftsmanship, then Tools.",
+       HasSkill(s, "tools"), 1},
+      {"Craft four items",
+       "Production: report a carpenter to the workbench, then craft.",
+       s.crafted, 4},
+      {"Expand the town", "Learn Construction, then choose Expand in Growth.",
+       CityRadius(s, city) > 350, 1},
+      {"Make contact",
+       "Explore beyond town with one resident. Keep food in reserve.",
+       std::max(0, contacts - 1), 1},
+      {"Reach the sea",
+       "Gather at ten sites, learn Fishing, catch three fish, learn "
+       "Seamanship.",
+       HasSkill(s, "sailing"), 1},
+      {"Commission a ship",
+       "Fleet: build a pier. Produce a hull, then commission it.", ships, 1},
+      {"Record a discovery",
+       "Explore or survey a deposit. Check the archive with F7.", discoveries,
+       1}};
+}
 std::vector<StrategyObjective> StrategyObjectives(const Save& save) {
   const int towns = std::count(save.owners.begin(), save.owners.end(), 0);
   return {
@@ -156,6 +226,14 @@ std::vector<StrategyObjective> StrategyObjectives(const Save& save) {
       {"Explicit roads", static_cast<int>(save.roads.size()), 2},
       {"Completed commissions", save.completed_commissions, 5},
       {"Ironworking", save.technologies.contains("ironworking") ? 1 : 0, 1}};
+}
+int OpeningGoalIndex(const std::vector<StateGoal>& goals) {
+  int index = 0;
+  while (index + 1 < int(goals.size()) &&
+         goals[index].current >= goals[index].target) {
+    ++index;
+  }
+  return index;
 }
 bool LinkedAlly(const Save& save, int city) {
   return city >= 0 && city < static_cast<int>(save.relations.size()) &&
@@ -192,12 +270,7 @@ void ResolveStrategyUpkeep(Save& save) {
     if (demand == 0) {
       continue;
     }
-    int remaining = demand;
-    for (int good : {2, 4}) {
-      const int consumed = std::min(remaining, save.stocks[city][good]);
-      remaining -= consumed;
-      save.stocks[city][good] -= consumed;
-    }
+    const int remaining = ConsumeMeals(save.stocks[city], demand);
     int& morale = save.city_morale[city];
     const int bonus = remaining ? 0 : IssueHouseholdPiece(save, city, demand);
     morale = std::clamp(morale + bonus + (remaining == 0 ? 3 : -10), 0, 100);
@@ -266,6 +339,7 @@ Action BeginStrategyTurn(Save& save, World* world, DayRoll roll) {
   if (!committed.ok) {
     return committed;
   }
+  AssignWorkshopShifts(save);
   const auto natives = MakeNpcs();
   for (int city = 0; city < static_cast<int>(save.cabinets.size()); ++city) {
     if (!OwnsCity(save, city)) {
@@ -304,8 +378,25 @@ void FinishTurnEconomy(Save& save) {
   SettleConditions(save);
   FinishExchange(save);
   AdvancePorts(save);
+  AdvanceAlpine(save);
+  AdvanceRegistry(save);
   save.turn_steps = 0;
   ++save.turn;
+  if (save.turn == kPlanets.at(save.planet).turns) {
+    int towns = 0;
+    for (int i = 0; i < int(save.owners.size()); ++i) {
+      towns += OwnsCity(save, i);
+    }
+    RecordHistory(
+        save, "legend",
+        "Campaign milestone · " + std::to_string(save.turn) +
+            " turns · towns " + std::to_string(towns) + " · explored cells " +
+            std::to_string(save.explored.size()) + " · " +
+            (save.circumnavigator >= 0
+                 ? "first world circuit: " + save.circumnavigation_ship
+                 : "world circuit incomplete"),
+        save.home_city);
+  }
   FinishPolitics(save);
   PlanIndependentWorkshops(save);
   CloseAccounts(save);

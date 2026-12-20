@@ -27,12 +27,12 @@ bool VisibleAt(const Save& save, Vec position, bool underwater) {
 }
 int StoreMapNote(Save& save, int index, Vec position, bool underwater,
                  const std::string& title, const std::string& text) {
-  const auto& cells = underwater ? save.explored_underwater : save.explored;
   if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
-      Length(position) > 2e6f || !ExploredAt(cells, position) ||
+      Length(position) > 2e6f ||
+      (underwater && !ExploredAt(save.explored_underwater, position)) ||
       title.empty() || title.size() > 64 || text.size() > 2048) {
     throw std::runtime_error(
-        "Choose an explored location and a title (64 characters max).");
+        "Choose a location and a title (64 characters max).");
   }
   if (index < -1 || index >= static_cast<int>(save.map_notes.size())) {
     throw std::runtime_error("Invalid journal entry");

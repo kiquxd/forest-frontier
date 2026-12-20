@@ -21,7 +21,7 @@ struct CommandTarget {
   std::string label;
   std::string structure;
 };
-// Returns only explored, loaded objects; selection cannot reveal hidden actors.
+// Picking uses live surface objects and does not award survey progress.
 CommandTarget PickCommandTarget(const World& world, const Save& save,
                                 Vec position);
 struct StrategyObjective {
@@ -30,6 +30,14 @@ struct StrategyObjective {
   int target;
 };
 std::vector<StrategyObjective> StrategyObjectives(const Save& save);
+struct StateGoal {
+  std::string title;
+  std::string step;
+  int current;
+  int target;
+};
+std::vector<StateGoal> StateGoals(const Save& save, int city);
+int OpeningGoalIndex(const std::vector<StateGoal>& goals);
 constexpr int kLeaguePartners = 3;
 constexpr int kLeagueTrust = 70;
 bool LinkedAlly(const Save& save, int city);

@@ -11,6 +11,7 @@
 #include "adventure.hpp"
 #include "atlas_notes.hpp"
 #include "careers.hpp"
+#include "discoveries.hpp"
 #include "freight.hpp"
 #include "maritime.hpp"
 #include "nation.hpp"
@@ -182,13 +183,16 @@ std::vector<std::string> MissingSkillPrerequisites(const Save& save,
 bool HasSkill(const Save& save, const std::string& id) {
   return !save.campaign || id.empty() || save.skills.contains(id);
 }
-void InitializeCampaign(Save& save, bool sandbox) {
+void InitializeCampaign(Save& save, bool sandbox, int start_city) {
   EnsureCityState(save);
   if (save.campaign) {
     return;
   }
   const int n = static_cast<int>(Settlements().size());
   save.home_city = static_cast<int>(Hash(save.seed ^ 0x718acULL) % n);
+  if (start_city >= 0 && start_city < n) {
+    save.home_city = start_city;
+  }
   if (sandbox) {
     float nearest = 1e30f;
     for (int i = 0; i < n; i++) {
@@ -709,6 +713,15 @@ Action LearnTechnology(Save& save, int city) {
   save.coins -= 20;
   save.treasury[city] += 20;
   save.technologies.insert(type.technology);
+  if (save.strategy_mode && city < static_cast<int>(save.owners.size())) {
+    const auto subject =
+        "Technology: " + std::string(TechnologyName(type.technology));
+    if (save.owners[city] > 0) {
+      Discover(save, subject, Settlements()[city].pos, city, -1,
+               save.owners[city]);
+    }
+    Discover(save, subject, Settlements()[city].pos, city, save.controlled_npc);
+  }
   RecordHistory(save, "technology",
                 "Learned " + std::string(TechnologyName(type.technology)),
                 city);
@@ -1141,7 +1154,10 @@ int ResourceGood(ResourceKind kind) {
   if (kind == ResourceKind::kOre) {
     return 6;
   }
-  if (kind == ResourceKind::kCrystal) {
+  if (kind == ResourceKind::kCopperOutcrop) {
+    return 7;
+  }
+  if (kind == ResourceKind::kCrystal || kind == ResourceKind::kCrystalOutcrop) {
     return 8;
   }
   if (kind == ResourceKind::kPearl) {
@@ -1186,10 +1202,11 @@ float HarvestDuration(const Resource& resource, const Inventory& inventory) {
   return .7f;
 }
 Action Harvest(Save& save, const Resource& resource) {
-  return HarvestInto(save, save.inventory, save.submerged, resource);
+  return HarvestInto(save, save.inventory, save.submerged, resource,
+                     save.controlled_npc);
 }
 Action HarvestInto(Save& save, Inventory& cargo, bool submerged,
-                   const Resource& resource) {
+                   const Resource& resource, int npc) {
   if (!HasSkill(save, "gathering")) {
     return {false, "First gathering lesson: P at a town hall entrance"};
   }
@@ -1218,10 +1235,20 @@ Action HarvestInto(Save& save, Inventory& cargo, bool submerged,
     return {false, "Town technology required: " +
                        std::string(TechnologyName(MaterialTech(good)))};
   }
-  if (resource.kind == ResourceKind::kOre && !cargo.pickaxe) {
+  if ((resource.kind == ResourceKind::kOre ||
+       resource.kind == ResourceKind::kCopperOutcrop ||
+       resource.kind == ResourceKind::kCrystalOutcrop) &&
+      !cargo.pickaxe) {
     return {false, "Pickaxe required"};
   }
-  int amount = planted     ? (good == 0 ? 20 : 12)
+  auto* farmer = planted && good == 2 && save.strategy_mode
+                     ? GetCitizen(save, npc)
+                     : nullptr;
+  const int level =
+      farmer && farmer->city == plot->city && farmer->state == "active"
+          ? Proficiency(*farmer, "farming")
+          : 0;
+  int amount = planted     ? (good == 0 ? 20 : 12 + 4 * level)
                : good == 0 ? 3
                : good <= 3 ? 2
                            : 1;
@@ -1231,7 +1258,14 @@ Action HarvestInto(Save& save, Inventory& cargo, bool submerged,
   GoodCount(cargo, good) += amount;
   save.known_goods[good] = true;
   save.harvested.insert(resource.id);
-  if (planted) {
+  if (level) {
+    // The next crop is a new exact target. Old orders cannot harvest it.
+    plot->resource.id = save.next_entity++;
+    plot->ready = false;
+    plot->due = save.game_time + 180;
+    auto& xp = farmer->practice.at("farming");
+    xp = std::min(1000000, xp + 1);
+  } else if (planted) {
     save.plots.erase(plot);
   }
   save.gathered++;
@@ -1367,8 +1401,13 @@ std::vector<int> Gameplay::Explore(Save& save, float, float, float,
         if (good >= 6 && visible.contains(MapCell(resource.pos)) &&
             !save.harvested.contains(resource.id) &&
             save.known_deposits.size() < 4096) {
-          save.known_deposits.emplace(
-              resource.id, KnownDeposit{resource.pos, good, save.submerged});
+          if (save.known_deposits
+                  .emplace(resource.id,
+                           KnownDeposit{resource.pos, good, save.submerged})
+                  .second) {
+            Discover(save, std::string("Deposit: ") + GoodName(good),
+                     resource.pos, save.home_city, save.controlled_npc);
+          }
         }
       }
     }
@@ -1384,6 +1423,10 @@ std::vector<int> Gameplay::Explore(Save& save, float, float, float,
     if (!save.relations[i].discovered &&
         ExploredAt(save.explored, Settlements()[i].pos)) {
       save.relations[i].discovered = true;
+      if (IslandTown(i)) {
+        Discover(save, "Island: " + Settlements()[i].name, Settlements()[i].pos,
+                 save.home_city, save.controlled_npc);
+      }
       discovered.push_back(static_cast<int>(i));
       RecordHistory(save, "discovery", "Discovered " + Settlements()[i].name,
                     static_cast<int>(i));
