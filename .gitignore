@@ -28,6 +28,10 @@ __pycache__/
 
 # Local player feedback
 /issues.md
+/fix_issues.md
+
+# Local screenshots and test output
+/artifacts/
 
 # Local credentials, assistant configuration and editor files
 .env

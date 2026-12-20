@@ -1,3 +1,7 @@
+# 2026-12-20 — Documentation
+
+Moved the long reference to `MANUAL.md`. README retains the seven screenshots and quick start. The 30 images linked by both documents live in `screens/`. `artifacts/` and `fix_issues.md` are local only; earlier experiment paths below are historical.
+
 # 2026-12-20 — Resident appearances
 
 Added original pixel portraits and four walking poses per identity, with Everyday and 23 profession looks. State → Residents lets the selected citizen wear an unlocked look via thumbnails or cycling. Map, roster, conversations, campsite and historical portraits share the resident art. `nation_tests` covers graduation, isolation, equipment conservation, save roundtrip and invalid selection rejection. `--panel-smoke wardrobe` exercises both arrows and direct thumbnail selection using a qualified fixture. English screenshots: `artifacts/20_12_2026-19_37/`.

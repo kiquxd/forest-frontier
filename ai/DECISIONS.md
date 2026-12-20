@@ -1,5 +1,9 @@
 # Decisions
 
+### 2026-12-20 — Short illustrated README
+
+Keep the gallery and quick start in README. Maintain detailed player guidance in the field manual and game; the illustrated reference, complete limitations, setup and developer notes live in `MANUAL.md`. Track documentation screenshots in `screens/`; ignore `artifacts/`.
+
 ### 2026-12-20 — Resident identities and appearance
 
 Derive the face and everyday colors from the stable NPC ID. Store only the chosen cosmetic profession ID in the resident's schema-20 row; empty means Everyday. Unlocks come from personal practice, including level 1 at zero XP. Press and reporter share the Correspondent look. Reject saved selections without the matching qualification. Training does not overwrite the player's choice. Equipment, allocations, inventory and economic actions are independent of appearance.

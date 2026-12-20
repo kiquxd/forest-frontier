@@ -2,7 +2,7 @@
 
 This is the working backlog, not a release schedule. Checkboxes describe unfinished work. The first seven sections are in priority order. Supporting work and technical debt follow them.
 
-Keep unfinished parts when splitting a task. Remove completed work only after validation. When behavior changes, update [README Current limits](README.md#current-limits) and [the implementation audit](ai/PLACEHOLDERS.md) in the same change. Git history records completed work.
+Keep unfinished parts when splitting a task. Remove completed work only after validation. When behavior changes, update [Current limits](MANUAL.md#current-limits) and [the implementation audit](ai/PLACEHOLDERS.md) in the same change. Git history records completed work.
 
 ## Development order
 

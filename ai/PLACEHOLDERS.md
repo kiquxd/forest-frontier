@@ -2,7 +2,7 @@
 
 Current audit for the turn-based strategy redesign. These are actual remaining limits, not promised features. Use hidden raylib checks on macOS and Linux. Old world formats are intentionally unsupported.
 
-Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [README Current limits](../README.md#current-limits).
+Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [manual limits](../MANUAL.md#current-limits).
 
 ## Strategic warfare
 
