@@ -143,7 +143,8 @@ Deferred. Local guard companies, formation destinations, rations, personal ammun
 - [ ] Add route guidance to delivery targets without revealing undiscovered survey sites. Offer travel-time sorting and clearer comparisons of monetary and nonmonetary rewards.
 - [ ] Separate completed task history from the live board. Prevent the 2,048-record limit from blocking new work without dropping escrow, pending contracts or permanent reward evidence.
 - [ ] Improve winter resilience outside farm-first starts: 30/176 towns went hungry with one worker busy and no personal deliveries. Monitor short gaps between deliveries (3/178 six-person starts on Hold) and compare farm surpluses with demand and trade.
-- [ ] Resolve blocked workbench trips and validate later guide goals. Only 4/60 farm-first runs made contact by turn 50. Extend guidance to road shipments, foreign contracts and victory.
+- [ ] Hide workforce capacity warnings and stalled-order hints by difficulty, respecting the Economy hints setting.
+- [ ] Validate later guide goals and recovery after interruptions. In 60 farm-first starts nine made contact and one went hungry after danger interrupted farming. Extend guidance to road shipments, foreign contracts and victory.
 - [ ] Replace tool and vessel ownership flags where separate copies need distinct locations or properties. Add item quality, garment and accessory slots without breaking counted inventory or consuming weapons on attack.
 - [ ] Develop state traits through campaign choices while keeping shared bonuses distinct from individual backgrounds and professional skills.
 

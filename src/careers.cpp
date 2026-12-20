@@ -236,8 +236,14 @@ Action ReportToWork(const World& world, Save& save, int npc, uint64_t id) {
   }
   if (!OnSite(save, *c, *site)) {
     bool routed = false;
+    const auto offset =
+        (npc == save.controlled_npc ? save.player : c->position) -
+        site->position;
+    const float facing = std::atan2(offset.y, offset.x);
     for (int i = 0; i < 16 && !routed; ++i) {
-      const float angle = i * .39269908f;
+      // Try the near entrance first, alternating sides around the building.
+      const float angle =
+          facing + (i % 2 ? 1 : -1) * ((i + 1) / 2) * .39269908f;
       const auto goal =
           site->position + Vec{std::cos(angle), std::sin(angle)} * 87.f;
       routed = OrderResidentAt(world, save, npc, "move", goal).ok;

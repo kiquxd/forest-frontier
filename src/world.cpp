@@ -1913,8 +1913,9 @@ Vec World::Move(Vec position, Vec displacement, const Save& save, float radius,
   return position;
 }
 std::vector<Vec> World::Path(Vec start, Vec goal, const Save& save,
-                             bool land_only, int local_city) const {
-  const bool fine = local_city >= 0;
+                             bool land_only, int local_city,
+                             bool pedestrian) const {
+  const bool fine = local_city >= 0 || pedestrian;
   const bool boat =
       !land_only && (save.inventory.boat || save.inventory.ship ||
                      save.inventory.submarine || !save.vessels.empty());
@@ -1989,11 +1990,14 @@ std::vector<Vec> World::Path(Vec start, Vec goal, const Save& save,
           continue;
         }
         Coord next{coord.x + x, coord.y + y};
-        if (fine && Length(center(next) - Settlements()[local_city].pos) >
-                        CityRadius(save, local_city)) {
+        if (local_city >= 0 &&
+            Length(center(next) - Settlements()[local_city].pos) >
+                CityRadius(save, local_city)) {
           continue;
         }
-        if (std::abs(next.x - from.x) > 32 || std::abs(next.y - from.y) > 32) {
+        const int extent = pedestrian ? 60 : 32;
+        if (std::abs(next.x - from.x) > extent ||
+            std::abs(next.y - from.y) > extent) {
           continue;
         }
         if (!Clear(center(next), save, 12, boat, land_only)) {
@@ -2010,12 +2014,17 @@ std::vector<Vec> World::Path(Vec start, Vec goal, const Save& save,
                     land_only))) {
           continue;
         }
-        float weight =
-            (x && y ? 1.4142f : 1.f) *
-            (TerrainAt(center(next), seed_) == Terrain::kShallow ? 1.8f : 1.f);
+        const auto terrain = TerrainAt(center(next), seed_);
+        float weight = (x && y ? 1.4142f : 1.f) *
+                       (terrain == Terrain::kShallow ? 1.8f : 1.f);
         float candidate = cost + weight;
         auto found = records.find(next);
         if (found != records.end() && found->second.cost <= candidate) {
+          continue;
+        }
+        // Clear permits shallow terrain. Reject a crossing during search so
+        // that the planner can still try a dry edge around a narrow inlet.
+        if (pedestrian && !WalkableSegment(center(coord), center(next), save)) {
           continue;
         }
         records.insert_or_assign(next, Record{candidate, coord});
@@ -2031,5 +2040,19 @@ std::vector<Vec> World::Path(Vec start, Vec goal, const Save& save,
   }
   std::reverse(out.begin(), out.end());
   return out;
+}
+bool World::WalkableSegment(Vec from, Vec to, const Save& save) const {
+  const int samples =
+      std::max(1, static_cast<int>(std::ceil(Length(to - from) / 4)));
+  for (int i = 1; i <= samples; ++i) {
+    const auto p = from + (to - from) * (static_cast<float>(i) / samples);
+    const auto terrain = TerrainAt(p, seed_);
+    if ((terrain != Terrain::kForest && terrain != Terrain::kSand &&
+         !BridgeAt(save, p)) ||
+        !Clear(p, save, 12, false, true)) {
+      return false;
+    }
+  }
+  return true;
 }
 }  // namespace frontier

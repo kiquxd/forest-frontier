@@ -2,6 +2,12 @@
 
 Moved the long reference to `MANUAL.md`. README retains the seven screenshots and quick start. The 30 images linked by both documents live in `screens/`. `artifacts/` and `fix_issues.md` are local only; earlier experiment paths below are historical.
 
+# 2026-12-20 — Staffing hints and pedestrian routing
+
+Economy hints show available crew, warn about capacity below food demand, name stalled repeat gatherers and recommend manual relief below three turns of food. The HUD and governor use the same read-only advice. `--panel-smoke staffing` covers a low-food stalled order. Personal orders remain reserved until stopped.
+
+The pedestrian planner now checks dry or bridged edges and smooths clear segments on a fine grid anchored at the resident. Intermediate corners use precise arrival. Reporting tries the nearest side of the workplace first. `strategy_tests --routes` completed 688 accepted outbound trips, 688 workshop reports and 439 two-leg routes with static threats.
+
 # 2026-12-20 — Resident appearances
 
 Added original pixel portraits and four walking poses per identity, with Everyday and 23 profession looks. State → Residents lets the selected citizen wear an unlocked look via thumbnails or cycling. Map, roster, conversations, campsite and historical portraits share the resident art. `nation_tests` covers graduation, isolation, equipment conservation, save roundtrip and invalid selection rejection. `--panel-smoke wardrobe` exercises both arrows and direct thumbnail selection using a qualified fixture. English screenshots: `artifacts/20_12_2026-19_37/`.

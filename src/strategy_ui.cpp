@@ -26,6 +26,22 @@
 #include "vessels.hpp"
 
 namespace frontier {
+std::string WorkforceHint(const Save& save, const MealForecast& plan) {
+  if (plan.stalled >= 0) {
+    return ResidentName(save, plan.stalled) + " · " +
+           Tr(plan.relief >= 0
+                  ? "Low food. Stop this stalled order."
+                  : "No reachable sites. Use Stop to free this worker.");
+  }
+  if (plan.relief >= 0) {
+    return Tr("Under 3 turns of food. Consider Stop for") + " " +
+           ResidentName(save, plan.relief);
+  }
+  if (plan.short_staffed) {
+    return Tr("Too few free workers to replace each turn's meals.");
+  }
+  return {};
+}
 namespace {
 constexpr Color kPaper{255, 247, 218, 255};
 constexpr Color kSoft{197, 216, 205, 255};
@@ -4006,13 +4022,19 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
         const int projected = plan.morale;
         const auto source =
             TownClimate(save, city).fishing ? "Fish" : "Berries";
-        text(Tr("Estimate") + "  ·  " + Tr("Food") + " " +
+        const auto tip = WorkforceHint(save, plan);
+        text(Tr("Free crew") + " " + std::to_string(plan.available) + "/" +
+                 std::to_string(plan.workers) + "  ·  " + Tr("Food") + " " +
                  std::to_string(food) + " − " + std::to_string(demand) + "   " +
                  Tr(source) + " +" + std::to_string(harvest) + "   ·   " +
                  Tr("Morale") + " " + std::to_string(morale) + " → " +
                  std::to_string(projected),
-             4, kAccent);
-        text(Tr(plan.advice), 29, kPaper);
+             4,
+             plan.short_staffed || (plan.harvest < demand && food < 5 * demand)
+                 ? Color{255, 164, 101, 255}
+                 : kAccent);
+        text(tip.empty() ? Tr(plan.advice) : tip, 29,
+             tip.empty() ? kPaper : kAccent);
         top += 58;
       }
       if (offer || guide) {

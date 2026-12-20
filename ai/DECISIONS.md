@@ -4,6 +4,12 @@
 
 Keep the gallery and quick start in README. Maintain detailed player guidance in the field manual and game; the illustrated reference, complete limitations, setup and developer notes live in `MANUAL.md`. Track documentation screenshots in `screens/`; ignore `artifacts/`.
 
+### 2026-12-20 — Workforce advice and local walking
+
+Keep worker reservations until the player stops the order. Staff warnings use potential output before the stock target caps today's harvest. Under three turns of food, suggest a non-food repeating gatherer or a stalled gatherer, never an exact order or a delivery. Difficulty filtering for staffing and stalled orders is deferred. Do not automate retreat or rescue.
+
+Anchor pedestrian paths on the walker. Check shortcuts against land, bridges and physical collision geometry, preserve explicit waypoints and approach the same workplace from the nearest side first. Do not treat successful order creation as arrival.
+
 ### 2026-12-20 — Resident identities and appearance
 
 Derive the face and everyday colors from the stable NPC ID. Store only the chosen cosmetic profession ID in the resident's schema-20 row; empty means Everyday. Unlocks come from personal practice, including level 1 at zero XP. Press and reporter share the Correspondent look. Reject saved selections without the matching qualification. Training does not overwrite the player's choice. Equipment, allocations, inventory and economic actions are independent of appearance.

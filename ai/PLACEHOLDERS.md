@@ -20,7 +20,8 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [manual
 
 ## Population and settlement management
 
-- Both farm-first tutorial routes reached expansion without hunger in 30 worlds. Only four of 60 runs made contact within 50 turns. Travel can stall and residents can die. With municipal harvesting disabled, three of 178 six-person starts missed meals between deliveries.
+- Both farm-first routes reached expansion in 30 worlds. Nine of 60 runs made contact; one went hungry after danger interrupted farming. Dynamic obstacles and threats can still interrupt bounded local routes. With municipal harvesting disabled, three of 178 six-person starts missed meals between deliveries.
+- Workforce and stalled-order hints use Economy hints only. Difficulty-based filtering is pending.
 - Wild starter resources are equal except for four extra tundra mineral sites. Gardens are granted only at world creation. Without personal deliveries, seasonal tests found hunger in 30 of 176 towns with one worker busy. Forecasts exclude future deliveries and weather shocks. Towns and the owned production catalogue use scrolling panels; other ledger pages still use dense rows.
 
 - Named municipal crews share aggregate yields rather than walking to individual harvest sites. A plan adds one project per turn, without multi-stage scheduling or custom contract terms. Reviews show net changes, not a transaction-by-transaction explanation. Officers have individual preferences, not factions or personal grudges.

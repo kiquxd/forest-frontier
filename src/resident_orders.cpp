@@ -76,12 +76,55 @@ bool Land(const Save& save, Vec point) {
 // resident's vessel and underwater layer. Work remains home-town;
 // explicit strategic movement may scout active-area land outside that town.
 bool FreeMovement(const Save& save, const Citizen& resident) {
-  return save.strategy_mode && ((resident.order.kind == "route" &&
-                                 resident.order.phase != "patrol") ||
-                                resident.order.kind == "attack");
+  return save.strategy_mode &&
+         ((resident.order.kind == "route" && resident.order.phase != "patrol" &&
+           resident.order.waypoints.size() <= 1) ||
+          resident.order.kind == "attack");
+}
+bool PlanWalk(const World& world, const Save& save, Citizen& c,
+              Vec destination) {
+  const bool free = FreeMovement(save, c);
+  if (Length(destination - c.position) > 900 ||
+      !Safe(world, save, destination) ||
+      (!free && !InTown(save, c.city, destination))) {
+    return false;
+  }
+  auto nodes =
+      world.Path(c.position, destination, save, true, free ? -1 : c.city, true);
+  if (Length((nodes.empty() ? c.position : nodes.back()) - destination) > 35) {
+    return false;
+  }
+  for (const auto point : nodes) {
+    if ((free && !world.ActiveAt(point)) || !Safe(world, save, point)) {
+      return false;
+    }
+  }
+  nodes.push_back(destination);
+  std::vector<Vec> route;
+  Vec from = c.position;
+  for (size_t first = 0; first < nodes.size();) {
+    // Bound the lookahead even for a winding path. Don't snap to the far
+    // side of an obstacle just because the goal shares its grid cell.
+    size_t end = std::min(nodes.size(), first + 8);
+    while (end > first && !world.WalkableSegment(from, nodes[end - 1], save)) {
+      --end;
+    }
+    if (end == first) {
+      return false;
+    }
+    from = nodes[end - 1];
+    route.push_back(from);
+    first = end;
+  }
+  c.order.destination = destination;
+  c.order.route = std::move(route);
+  return true;
 }
 bool Plan(const World& world, const Save& save, Citizen& c, Vec destination,
           bool retry = false) {
+  if (c.order.kind == "route") {
+    return PlanWalk(world, save, c, destination);
+  }
   // The coarse grid can snap a valid approach outside the town or across
   // a tree. Use the bounded, town-aware planner for short work trips.
   const bool local_work =
@@ -229,7 +272,9 @@ void Sail(World& world, Save& save, Citizen& c, float dt) {
 }
 bool Walk(World& world, const Save& save, Citizen& c, float dt,
           const Vec* work_site = nullptr) {
-  if (Length(c.position - c.order.destination) < 8) {
+  const bool intermediate = c.order.kind == "route" &&
+                            c.order.waypoint + 1 < c.order.waypoints.size();
+  if (Length(c.position - c.order.destination) < (intermediate ? .1f : 8.f)) {
     c.order.route.clear();
     return true;
   }
@@ -239,8 +284,11 @@ bool Walk(World& world, const Save& save, Citizen& c, float dt,
     Wait(c, "Blocked route; waiting");
     return false;
   }
+  // Cutting even a few units off an intermediate corner can put the next
+  // segment through the obstacle the planner just avoided.
+  const float tolerance = c.order.kind == "route" ? .1f : 8.f;
   while (!c.order.route.empty() &&
-         Length(c.order.route.front() - c.position) < 8) {
+         Length(c.order.route.front() - c.position) < tolerance) {
     c.order.route.erase(c.order.route.begin());
   }
   if (c.order.route.empty()) {
@@ -739,6 +787,10 @@ Action OrderResidentRoute(const World& world, Save& save, int npc,
     return {false, "Choose an active local resident and 1-16 route points"};
   }
   Citizen candidate = *resident;
+  candidate.order = {};
+  candidate.order.kind = "route";
+  candidate.order.phase = "travel";
+  candidate.order.waypoints = waypoints;
   for (Vec point : waypoints) {
     if (!std::isfinite(point.x) || !std::isfinite(point.y) ||
         !InTown(save, resident->city, point) || !Land(save, point) ||

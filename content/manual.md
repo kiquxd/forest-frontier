@@ -217,6 +217,10 @@ On billing turns a municipal plan can use two surplus workers, two wood and one 
 
 ### Town plans
 
+**Free crew** shows available municipal workers out of the active town population. Check it after giving an order. The staffing warning compares potential town food output with one turn's meals, even if a full warehouse limits today's planned harvest. Personal deliveries and unexpected weather can change the outcome.
+
+A repeating gatherer with no reachable sites stays assigned. Select the named worker and choose **Stop** to release them. Below three turns of food, the governor can suggest stopping a non-food gathering job. Waiting for crops to ripen is different from running out of sites. Advice never cancels orders. Toggle it under **Settings → Interface → Economy hints**.
+
 Planning has no time limit. **Space** checks every populated town and opens **State → Towns** on the first undecided one. Personal orders reserve their own workers. The governor plans for those still free. If assigning or cancelling a job changes an approved forecast, review the updated proposal. **Keep orders** is an explicit choice and stays in effect until reopened or the turn ends.
 
 - **Approve** accepts the governor's priority for this turn. **Change plan** cycles through Balanced, Food, Timber, Reeds and Industry. **Keep orders** leaves existing work in place without additional municipal production. **Reopen** lets you reconsider.
@@ -251,6 +255,8 @@ Each completed turn consumes one berry or fish per active resident in town. Berr
 **Prepare for winter.** Berry crops need six normal turns or twelve full winter turns. Cold slows growth without killing the plants. In **Growth**, build a **Frost-proof greenhouse** with Construction, a local level 2 Farmer, 16 wood, 8 stone and 6 reeds. It restores normal growth for all current and future berry plots in that town. Crop failures still pause growth and gathering.
 
 ### Workshops
+
+**Report** tries the near side of a workshop first, then other approaches around the same building. A resident must physically arrive before starting work. A route can pause if danger approaches or an obstacle appears.
 
 Hover over the resource strip to see carried materials, the berry/fish split, local and state funds, and the previous turn's net wood, stone and food changes for the reported town. Wide layouts also show small changes inline. The six segments beside **End turn** show up to six turns of food at current demand; the number shows the full reserve.
 

@@ -3105,6 +3105,12 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                     std::to_string(plan.overhead +
                                    (plan.build_sawmill ? 20 : 0)) +
                     " coins · Expected sales " + std::to_string(plan.proceeds);
+      if (ActiveSettings().economy_hints) {
+        const auto tip = WorkforceHint(save, ForecastMeals(save, city));
+        if (!tip.empty()) {
+          forecast += "\n" + speaker + ": " + tip;
+        }
+      }
       if (const int due = MaintenanceDue(save, city)) {
         forecast +=
             "\nMandatory upkeep " + std::to_string(due) +

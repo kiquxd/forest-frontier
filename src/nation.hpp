@@ -36,6 +36,7 @@ Action ReserveHouseholdPiece(Save& save, int city, const std::string& product,
                              bool reserve);
 struct ForeignPlan {
   HouseholdUse household;
+  int food_capacity{};
   int mill_wood{};
   int potential{};
   int repairs{};
@@ -80,6 +81,9 @@ struct MealForecast {
   int harvest{};
   int morale{};
   std::string advice;
+  int stalled{-1};
+  int relief{-1};
+  bool short_staffed{};
 };
 MealForecast ForecastMeals(const Save& save, int city);
 ForeignPlan PlanForeignEconomy(const Save& save, int city,

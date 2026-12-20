@@ -14,6 +14,8 @@ The [top-right menu](screens/navigation.png) groups actions under **State**, **E
 
 Give a resident a job. Open [Towns](screens/towns.png) with **N** to compare the plan and workforce, or **C** to inspect recipes by workshop. **Space** opens pending plans. On the last one, **Approve & end turn** starts the turn. **Keep orders** skips municipal production.
 
+Watch **Free crew** after assigning work. A gatherer with no reachable sites still holds their job. Select them and use **Stop** to release them. Below three turns of food the town may suggest a worker to free. Only you can cancel their order.
+
 Each resident eats one berry or fish per turn. New home towns start with two ripe cultivated bushes for up to six residents, three for seven or more. Open [Farming in the tutorial](screens/seven-lesson.png) for [training, harvests and winter care](content/manual.md#farming). Train before picking so the bushes regrow. Keep Balanced on and aim for five turns of food.
 
 Select someone on the [map](screens/skin-world.png) and open [State → Residents → Appearance](screens/skin-gallery.png). Each resident keeps their own face and unlocks looks through personal training. Their choice also appears in [conversations](screens/skin-chat.png). Looks are cosmetic; equipment is separate.
@@ -63,6 +65,7 @@ Press **K** for the Knowledge map. Select a seal with the arrow keys to highligh
 ## Current limits
 
 - Local routes are bounded. Changing obstacles or danger can interrupt travel and delay food deliveries.
+- Staffing and stalled-order hints follow the Economy hints switch, without difficulty-based filtering.
 - Forecasts exclude future deliveries and weather shocks. Towns and Production use scrolling panels; other ledger pages still use dense rows.
 
 Development is ongoing. Combat is local, some trade is abstract and older save formats are unsupported.

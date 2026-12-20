@@ -1085,8 +1085,10 @@ class World {
                     bool surface = false) const;
   Vec Move(Vec position, Vec displacement, const Save& save, float radius = 12,
            bool boat = false, bool surface = false) const;
+  bool WalkableSegment(Vec from, Vec to, const Save& save) const;
   std::vector<Vec> Path(Vec start, Vec goal, const Save& save,
-                        bool land_only = false, int local_city = -1) const;
+                        bool land_only = false, int local_city = -1,
+                        bool pedestrian = false) const;
   std::unordered_map<Coord, Chunk, CoordHash> chunks;
   std::vector<Npc> npcs;
   std::vector<Building> buildings;

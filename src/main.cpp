@@ -47,6 +47,7 @@
 #include "progress.hpp"
 #include "raylib.h"
 #include "render.hpp"
+#include "resident_orders.hpp"
 #include "rlgl.h"
 #include "settings_ui.hpp"
 #include "settlement_system.hpp"
@@ -194,7 +195,8 @@ Options Parse(int argc, char** argv) {
                  panel == "ridge" || panel == "ridge-camp" ||
                  panel == "ridge-base" || panel == "discoveries" ||
                  panel == "newspapers" || panel == "opening" ||
-                 panel == "navigation" || panel == "ledger-flow") {
+                 panel == "staffing" || panel == "navigation" ||
+                 panel == "ledger-flow") {
         options.panel_preview = panel;
       } else if (panel != "cover" && panel != "knowledge" &&
                  panel != "manual" && panel != "shortcuts" &&
@@ -230,20 +232,20 @@ Options Parse(int argc, char** argv) {
           : panel == "fleet" || panel == "fleet-map" || panel == "submarine" ||
                   panel == "science-fleet" || panel == "science-map"
               ? 16
-          : panel == "production"                   ? 2
-          : panel == "council"                      ? 5
-          : panel == "shortcuts" || panel == "chat" ? 3
-          : panel == "pause"                        ? 6
-          : panel == "home"                         ? 7
-          : panel == "continue"                     ? 8
-          : panel == "foreign"                      ? 9
-          : panel == "directives"                   ? 10
-          : panel == "manual" || panel == "turning" ? 11
-          : panel == "ledger-flow"                  ? 20
-          : panel == "navigation"                   ? 19
-          : panel == "opening"                      ? 18
-          : panel == "knowledge"                    ? 12
-          : panel == "cover"                        ? 13
+          : panel == "production"                     ? 2
+          : panel == "council"                        ? 5
+          : panel == "shortcuts" || panel == "chat"   ? 3
+          : panel == "pause"                          ? 6
+          : panel == "home"                           ? 7
+          : panel == "continue"                       ? 8
+          : panel == "foreign"                        ? 9
+          : panel == "directives"                     ? 10
+          : panel == "manual" || panel == "turning"   ? 11
+          : panel == "ledger-flow"                    ? 20
+          : panel == "navigation"                     ? 19
+          : panel == "opening" || panel == "staffing" ? 18
+          : panel == "knowledge"                      ? 12
+          : panel == "cover"                          ? 13
           : panel == "island" || panel == "island-union" || panel == "berths" ||
                   panel == "port-works" || panel == "carrier" ||
                   panel == "carrier-signed" || panel == "merchant-line" ||
@@ -1800,6 +1802,21 @@ int Play(const Options& options) {
         if (frame_count == 30 &&
             !frontier::UnlockProgress(save, "gathering").ok) {
           throw std::runtime_error("Cannot reach the Farmer lesson");
+        }
+        if (frame_count == 31 && options.panel_preview == "staffing") {
+          const int city = save.home_city;
+          save.stocks[city][2] = frontier::CityPopulation(save, city) * 2;
+          save.stocks[city][4] = 0;
+          const int npc = save.controlled_npc;
+          if (!frontier::OrderResident(save, npc, "gather", 0).ok) {
+            throw std::runtime_error("Staffing scenario needs a timber order");
+          }
+          frontier::GetCitizen(save, npc)->order.status =
+              frontier::kNoReachableResource;
+          const auto hint = frontier::ForecastMeals(save, city);
+          if (hint.stalled != npc || hint.relief != npc) {
+            throw std::runtime_error("Missing low-food staffing hint");
+          }
         }
         if (frame_count == 5 || frame_count == 6) {
           const auto box = ui.advice_bounds;

@@ -405,6 +405,40 @@ void TownDecisions(frontier::Save save,
       "A changed crew reopens the approved town plan");
   frontier::ApproveTowns(save, false);
   const auto shared = frontier::ForecastMeals(save, home);
+  Check(shared.relief < 0 && shared.stalled < 0,
+        "Keep active food gatherers at work");
+  {
+    auto stressed = save;
+    auto* worker = frontier::GetCitizen(stressed, stressed.controlled_npc);
+    worker->order.good = 0;
+    const int reserve = 3 * frontier::FoodDemand(shared.workers);
+    stressed.stocks[home][2] = reserve;
+    Check(frontier::ForecastMeals(stressed, home).relief < 0,
+          "Three turns of food is not a crisis");
+    --stressed.stocks[home][2];
+    Check(frontier::ForecastMeals(stressed, home).relief == worker->npc,
+          "Name the busy worker under three turns");
+    worker->order.status = frontier::kNoReachableResource;
+    const auto hint = frontier::ForecastMeals(stressed, home);
+    Check(hint.stalled == worker->npc && hint.available == shared.available &&
+              worker->order.kind == "gather" &&
+              stressed.stocks[home][2] == reserve - 1,
+          "Stall advice does not cancel orders or consume food");
+    worker->order.phase = "deliver";
+    Check(frontier::ForecastMeals(stressed, home).relief < 0,
+          "Never suggest stopping a delivery");
+    stressed.stocks[home][2] = 10 * reserve;
+    for (auto& c : stressed.citizens) {
+      if (c.city == home && c.state == "active") {
+        c.order.kind = "gather";
+      }
+    }
+    Check(frontier::ForecastMeals(stressed, home).short_staffed,
+          "A large reserve must not hide a missing municipal workforce");
+    Check(frontier::DecideTown(stressed, home, frontier::CivicPlan::kHold).ok &&
+              !frontier::ForecastMeals(stressed, home).short_staffed,
+          "Explicit Hold is not a staffing shortage");
+  }
   Check(save.cabinets[home].plan > CivicPlan::kHold &&
             shared.available == free - 1 && shared.harvest > 0 &&
             save.cabinets[1].plan != CivicPlan::kReview,
@@ -2122,6 +2156,97 @@ void LoadLocalTerrain(frontier::World& world, const frontier::Save& s) {
   world.SyncInfrastructure(s);
 }
 
+// Isolate geometry from moving enemies. Replay accepted orders through the
+// actual walker, including the return to a workshop from each reached point.
+void RouteAudit(const std::filesystem::path& directory) {
+  using namespace frontier;
+  std::cout << "seed,kind,distance,accepted,arrived,walked,reversals,waits,"
+               "steps,straight_clear\n";
+  for (int n = 0; n < 12; ++n) {
+    const auto seed = OpeningSeed(n);
+    auto s = LoadSave(
+        CreateSaveSlot(directory / std::to_string(seed), "Routes", seed));
+    World world(seed);
+    LoadLocalTerrain(world, s);
+    const int id = s.controlled_npc;
+    auto* actor = GetCitizen(s, id);
+    const auto start = s.player;
+    const auto site = std::find_if(
+        s.facilities.begin(), s.facilities.end(), [&](const auto& f) {
+          return f.city == s.home_city && f.kind == "workbench";
+        });
+    Check(site != s.facilities.end(), "Missing workshop");
+    const auto bench = site->id;
+    const auto center = site->position;
+    auto walk = [&](const std::string& kind, Vec goal, bool accepted) {
+      const bool loop = kind == "roundtrip";
+      const auto target = loop ? start : goal;
+      const float distance = Length(goal - actor->position) * (loop ? 2 : 1);
+      bool straight = true;
+      for (int i = 1; i <= 180 && straight; ++i) {
+        const auto point =
+            actor->position + (goal - actor->position) * (i / 180.f);
+        straight = world.Clear(point, s, 12, false, true);
+      }
+      bool visited = !loop;
+      float walked = 0;
+      int reversals = 0, waits = 0, steps = 0;
+      Vec prev{};
+      while (accepted && actor->order.kind != "idle" && steps < 300) {
+        ++steps;
+        const Vec old = actor->position;
+        TickResidentOrder(world, s, *actor, kStrategyStep);
+        s.player = actor->position;
+        const auto delta = s.player - old;
+        if (Length(delta) > .01f) {
+          if (delta.x * prev.x + delta.y * prev.y <
+              -.5f * Length(delta) * Length(prev)) {
+            ++reversals;
+          }
+          prev = delta;
+        }
+        if (loop && !visited && Length(s.player - goal) < .1f) {
+          visited = true;
+          prev = {};
+        }
+        walked += Length(delta);
+        waits += actor->order.retry > 0;
+      }
+      const bool arrived =
+          accepted && visited && actor->order.kind == "idle" &&
+          Length(s.player - target) <= (kind == "bench" ? 112 : 8);
+      std::cout << seed << ',' << kind << ',' << distance << ',' << accepted
+                << ',' << arrived << ',' << walked << ',' << reversals << ','
+                << waits << ',' << steps << ',' << straight << '\n';
+      Check(!accepted || arrived, "Accepted static route failed to arrive");
+      return arrived;
+    };
+    for (float radius : {96.f, 260.f, 460.f, 720.f}) {
+      for (int i = 0; i < 24; ++i) {
+        const float angle = i * 3.14159265f / 12;
+        const auto goal =
+            start + Vec{std::cos(angle), std::sin(angle)} * radius;
+        if (!world.Clear(goal, s, 12, false, true) || !world.ActiveAt(goal)) {
+          continue;
+        }
+        s.player = actor->position = start;
+        actor->order = {};
+        if (walk("move", goal,
+                 OrderResidentAt(world, s, id, "move", goal).ok)) {
+          walk("bench", center, ReportToWork(world, s, id, bench).ok);
+        }
+        if (Length(goal - Settlements()[s.home_city].pos) <=
+            CityRadius(s, s.home_city)) {
+          s.player = actor->position = start;
+          actor->order = {};
+          walk("roundtrip", goal,
+               OrderResidentRoute(world, s, id, {goal, start}).ok);
+        }
+      }
+    }
+  }
+}
+
 // Use ordinary short move orders. A strait or a mountain can stop the scout.
 void SeekContact(frontier::World& world, frontier::Save& s, bool cautious) {
   using namespace frontier;
@@ -2834,6 +2959,11 @@ int main(int argc, char** argv) {
        std::to_string(
            std::chrono::steady_clock::now().time_since_epoch().count()));
   try {
+    if (argc == 2 && std::string(argv[1]) == "--routes") {
+      RouteAudit(directory);
+      std::filesystem::remove_all(directory);
+      return 0;
+    }
     if (argc == 2 && std::string(argv[1]) == "--minerals") {
       MineralAudit();
       return 0;

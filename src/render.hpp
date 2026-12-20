@@ -19,6 +19,8 @@
 #include "world.hpp"
 
 namespace frontier {
+struct MealForecast;
+std::string WorkforceHint(const Save& save, const MealForecast& plan);
 struct SaveSlot;
 enum class Skyline { kCastle, kMill, kHarbor, kNightWatch };
 struct SummaryView {

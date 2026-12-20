@@ -16,6 +16,7 @@
 #include "ocean.hpp"
 #include "politics.hpp"
 #include "progress.hpp"
+#include "resident_orders.hpp"
 #include "search.hpp"
 #include "settlement_system.hpp"
 #include "vessels.hpp"
@@ -1855,9 +1856,10 @@ ForeignPlan PlanEconomy(const Save& save, int city,
       repairing
           ? std::min(labor, std::max(0, reserve - office.reserve * demand))
           : 0;
+  plan.food_capacity = std::max(0, capacity - protected_labor);
   const int planned =
       std::clamp(goal + (policy == CivicPlan::kFood ? demand * 2 : 0) - reserve,
-                 0, std::max(0, capacity - protected_labor));
+                 0, plan.food_capacity);
   // Spoiled harvests still consume labor; no second assignment that day.
   const bool broken = Interrupted(save, city, Hazard::kBreakdown);
   const bool lost =
@@ -2016,6 +2018,30 @@ MealForecast ForecastMeals(const Save& save, int city) {
   // Keep orders uses ResolveStrategyUpkeep, not the municipal simulation.
   const bool hold = policy == CivicPlan::kHold;
   const int demand = FoodDemand(plan.workers);
+  // A full warehouse can cap today's harvest even with plenty of labor.
+  result.short_staffed = !hold && plan.food_capacity < demand;
+  // Advice only. A waiting order still belongs to the resident. In particular,
+  // never suggest interrupting a delivery or a Farmer waiting for regrowth.
+  for (const auto& worker : save.citizens) {
+    const auto& order = worker.order;
+    if (worker.city != city || worker.state != "active" || worker.underwater ||
+        order.kind != "gather" || order.exact || order.phase == "deliver" ||
+        CityAt(save, worker.position) != city ||
+        FieldWorker(save, city, worker.npc)) {
+      continue;
+    }
+    if (order.status == kNoReachableResource) {
+      result.stalled = worker.npc;
+      break;
+    }
+    if (!hold && food < 3 * demand && order.good != 2 && order.good != 4 &&
+        result.relief < 0) {
+      result.relief = worker.npc;
+    }
+  }
+  if (!hold && food < 3 * demand && result.stalled >= 0) {
+    result.relief = result.stalled;
+  }
   if (hold) {
     result.harvest = 0;
     result.morale = morale;
