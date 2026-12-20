@@ -34,7 +34,8 @@ Action OrderResidentRoute(const World& world, Save& save, int npc,
 Action CancelResidentOrder(Save& save, int npc);
 void TickResidentOrder(World& world, Save& save, Citizen& resident, float dt);
 void TickResidentOrders(World& world, Save& save, float dt);
-std::string ResidentOrderLabel(const Citizen& resident);
+std::string ResidentOrderTitle(const Citizen& resident, int language);
+std::string ResidentOrderLabel(const Citizen& resident, int language = 0);
 Action PlantResourceAt(const World& world, Save& save, int city, int good,
                        Vec position, Inventory& supplies);
 }  // namespace frontier

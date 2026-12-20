@@ -43,6 +43,7 @@ enum class InputAction {
   kResidents,
   kInventory,
   kManual,
+  kStopOrder,
   kCount
 };
 constexpr int kInputActions = static_cast<int>(InputAction::kCount);

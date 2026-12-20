@@ -11,6 +11,13 @@
 namespace frontier {
 namespace {
 Settings active_settings;
+struct MapGesture {
+  int button{-1};
+  Vector2 anchor{};
+  Vector2 velocity{};
+  bool dragging{};
+};
+MapGesture gesture;
 std::string ui_context;
 struct UiTarget {
   Rectangle box;
@@ -89,8 +96,14 @@ std::string PadName(InputAction action) {
 const Settings& ActiveSettings() {
   return active_settings;
 }
+int ActiveLanguage() {
+  return LanguageIndex(active_settings.language);
+}
 std::string Tr(const std::string& source) {
-  return Translate(source, LanguageIndex(active_settings.language));
+  return Translate(source, ActiveLanguage());
+}
+std::string Feedback(const std::string& message) {
+  return TranslateFeedback(message, ActiveLanguage());
 }
 void SetActiveSettings(const Settings& settings) {
   active_settings = settings;
@@ -123,8 +136,60 @@ void ClearUiFocus() {
 void SetUiNavigationLayer(bool enabled) {
   ui_layer = enabled;
 }
+void CancelMapDrag() {
+  gesture = {};
+}
+MapMotion UpdateMapDrag(bool inside) {
+  const auto mouse = GetMousePosition();
+  const bool left = IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+  if (left || IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE)) {
+    CancelMapDrag();
+    if (inside) {
+      gesture.button = left ? MOUSE_BUTTON_LEFT : MOUSE_BUTTON_MIDDLE;
+      gesture.anchor = mouse;
+    }
+  }
+  if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT)) {
+    CancelMapDrag();
+  }
+  MapMotion motion;
+  const float dt = std::clamp(GetFrameTime(), .001f, .05f);
+  auto& speed = gesture.velocity;
+  if (gesture.button >= 0) {
+    const float dx = mouse.x - gesture.anchor.x;
+    const float dy = mouse.y - gesture.anchor.y;
+    // Keep the original anchor during click jitter. Once dragging, returning
+    // to the starting point must never select the object underneath.
+    if (gesture.dragging || std::hypot(dx, dy) > 4) {
+      gesture.dragging = true;
+      gesture.anchor = mouse;
+      const float scale = active_settings.drag_sensitivity;
+      motion.delta = {dx * scale, dy * scale};
+      const float blend = 1 - std::exp(-dt * 25);
+      speed.x += (motion.delta.x / dt - speed.x) * blend;
+      speed.y += (motion.delta.y / dt - speed.y) * blend;
+    }
+    if (!IsMouseButtonDown(gesture.button)) {
+      motion.click = inside && !gesture.dragging &&
+                     gesture.button == MOUSE_BUTTON_LEFT &&
+                     IsMouseButtonReleased(MOUSE_BUTTON_LEFT);
+      gesture.button = -1;
+    }
+  } else if (active_settings.drag_inertia && std::hypot(speed.x, speed.y) > 5) {
+    // Integrate exponential decay in screen pixels, independent of zoom/FPS.
+    constexpr float kDecay = 9.f;
+    const float decay = std::exp(-kDecay * dt);
+    const float travel = (1 - decay) / kDecay;
+    motion.delta = {speed.x * travel, speed.y * travel};
+    speed = {speed.x * decay, speed.y * decay};
+  } else {
+    speed = {};
+  }
+  return motion;
+}
 void BeginUiNavigation(const std::string& context, bool enabled) {
   if (context != ui_context) {
+    CancelMapDrag();
     ui_targets.clear();
   }
   if (context != ui_context || !enabled ||

@@ -22,6 +22,8 @@ struct Settings {
   float text_scale{1.f};
   bool high_contrast{};
   bool economy_hints{true};
+  float drag_sensitivity{1.f};
+  bool drag_inertia{};
   int music_mode{};
   float music_volume{.45f};
   float effects_volume{.65f};

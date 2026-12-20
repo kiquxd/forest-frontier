@@ -407,7 +407,7 @@ void InitializeRealms(Save& save) {
     origins[city] =
         RecordHistory(save, "foundation",
                       house + " founded a " + type.name + " settlement", city);
-    save.history.back().turn = year * 360;
+    save.history.back().turn = year * kDaysPerYear;
   }
   for (const auto& npc : natives) {
     if (!npc.ruler) {
@@ -419,7 +419,7 @@ void InitializeRealms(Save& save) {
                   npc.name + " inherited the " + type.teacher +
                       " tradition of " + HouseName(save, city),
                   city, npc.id, -1, origins[city]);
-    save.history.back().turn = -360;
+    save.history.back().turn = -kDaysPerYear;
   }
   for (const auto& c : save.citizens) {
     if (OwnsCity(save, c.city) && save.cabinets[c.city].governor < 0 &&

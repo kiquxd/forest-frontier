@@ -8,7 +8,13 @@
 
 namespace frontier {
 std::string Profession(const std::string& kind);
+inline constexpr int kPracticePerLevel = 4;
+inline constexpr int kMasterLevel = 3;
+// A missing qualification differs from a newly trained worker with zero XP.
+int PracticePoints(const Citizen& resident, const std::string& kind);
+void CreditPractice(Citizen& resident, const std::string& kind);
 int Proficiency(const Citizen& resident, const std::string& kind);
+std::vector<std::string> Qualifications(const Citizen& resident);
 std::vector<std::string> UnlockedSkins(const Citizen& resident);
 Action ChooseSkin(Save& save, int npc, const std::string& skin);
 int RequiredLevel(const Recipe& recipe);
@@ -25,6 +31,6 @@ const Citizen* AttendingScholar(const Save& save);
 void AdvanceResearch(Save& save);
 void CreditDeed(Save& save, int npc, const std::string& deed, int points);
 Action Dedicate(Save& save, int city, int npc);
-std::string Biography(const Save& save, int npc);
+std::string Biography(const Save& save, int npc, int language = 0);
 }  // namespace frontier
 #endif

@@ -406,8 +406,7 @@ void FieldShift(Save& s, int city) {
     return;
   }
   found->order = {};
-  auto& practice = found->practice.at(skill);
-  practice = std::min(1000000, practice + 1);
+  CreditPractice(*found, skill);
   d.returning = !quantity;
   d.load = quantity;
   if (left < 0) {

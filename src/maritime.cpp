@@ -369,8 +369,7 @@ void Crew(Save& s, const Port& p, Vec pos) {
 }
 void Practice(Save& s, int npc, const std::string& skill) {
   if (auto* c = Mariner(s, npc)) {
-    auto& xp = c->practice[skill];
-    xp = std::min(1000000, xp + 1);
+    CreditPractice(*c, skill);
   }
 }
 bool ContractOpen(const Save& s, const Port& p) {
@@ -701,6 +700,13 @@ bool Steer(const Save& s, Vec& position, Vec goal, int model, float& budget) {
   return false;
 }
 
+// Expeditions cover more sea per turn on shorter campaigns. Cargo lanes
+// keep their contracted pace, and a climb is governed by terrain and food.
+int ExpeditionPace(const Save& s, const Port& p) {
+  return p.IsSurvey() || p.destination <= -7
+             ? kPlanets.at(s.planet).expedition_pace
+             : 1;
+}
 void Sail(Save& s, Port& p) {
   if (p.sail_turn == s.turn && p.stopped) {
     return;
@@ -814,7 +820,8 @@ void Sail(Save& s, Port& p) {
       --p.rations;
     }
     const float fraction = float(ShipLoad(p)) / ShipCapacity(p);
-    p.allowance = (storm ? 96.f : 300 * speed) * (1 - .10f * fraction);
+    p.allowance = (storm ? 96.f : 300 * speed) * (1 - .10f * fraction) *
+                  ExpeditionPace(s, p);
     if (sea.fog && !(p.destination <= -7 &&
                      s.coasts.at(-p.destination - 7).treaty_until > s.turn)) {
       p.allowance *= p.destination <= -7 && s.coasts[2].manual ? .9f : .8f;
@@ -1469,7 +1476,9 @@ void Resolve(Save& s, Port& p) {
                          : camp + Vec{450, -1320};
     const Vec goal =
         inland ? (field ? site : Vec{camp.x + 1100, -35550}) : camp;
-    int steps = 10;
+    // Both legs of a mountain trip use the same walking scale. The
+    // descent reserve below assumes ten 12-unit steps per turn.
+    int steps = climb ? 10 : 10 * ExpeditionPace(s, p);
     if (climb) {
       auto& book = p.log;
       const auto* leader = GetCitizen(s, p.specialist);
@@ -1480,7 +1489,9 @@ void Resolve(Save& s, Port& p) {
       ++book.field_turns;
       if (inland) {
         const int descent = int(std::ceil(Length(pos - camp) / 120.f)) + 2;
-        if (book.field_turns + descent >= 60 || leader->health < 40) {
+        const int remaining_meals =
+            book.field_food * 6 + (6 - (book.field_turns - 1) % 6);
+        if (remaining_meals <= descent + 1 || leader->health < 40) {
           book.acclimatization = 0;
           p.phase = "back to camp";
           RecordHistory(s, "exploration",
@@ -2190,7 +2201,7 @@ Action RotateReserve(Save& s, int city, int berth) {
   }
   const auto* worker = AtYard(s, city, "shipyard");
   if (!worker) {
-    return {false, "Report a shipwright to the yard"};
+    return {false, "Send a shipwright to the yard"};
   }
   p->works.rotating = true;
   p->builder = worker->npc;
@@ -2248,7 +2259,7 @@ Action HaulPierGoods(Save& s, int city, int berth, int good, int amount,
   StoreControlled(s);
   const auto* worker = AtYard(s, city, "docker");
   if (!worker) {
-    return {false, "Report a trained dockworker to the yard"};
+    return {false, "Send a trained dockworker to the yard"};
   }
   w.worker = worker->npc;
   w.home = worker->position;
@@ -2375,8 +2386,9 @@ Action PrepareVoyage(Save& s, int city, int target, int good, int amount,
   StoreControlled(s);
   const auto* captain = AtYard(s, city, "captain", -1, p->IsSurvey());
   if (!captain) {
-    return {false, p->IsSurvey() ? "Report a captain trained as Navigator"
-                                 : "Report a captain to the yard"};
+    return {false, p->IsSurvey()
+                       ? "Send a captain trained as Navigator to the yard"
+                       : "Send a captain to the yard"};
   }
   const auto* sailor = ShipCapacity(*p) >= 20
                            ? AtYard(s, city, "sailor", captain->npc)
@@ -2425,7 +2437,7 @@ Action PrepareVoyage(Save& s, int city, int target, int good, int amount,
     }
     if (!specialist) {
       return {false,
-              "Report a separate " + Profession(specialty) + " to the yard"};
+              "Send a separate " + Profession(specialty) + " to the yard"};
     }
   }
   for (Vec point : stations) {
@@ -3274,8 +3286,8 @@ void ValidatePorts(const Save& s) {
     const bool underway = p.phase != "berth";
     if (p.sail_turn < -1 || p.sail_turn > s.turn ||
         !std::isfinite(p.allowance) || !std::isfinite(p.sailed) ||
-        p.allowance < 0 || p.allowance > 900 || p.sailed < 0 ||
-        p.sailed > p.allowance + .01f) {
+        p.allowance < 0 || p.allowance > 900 * ExpeditionPace(s, p) ||
+        p.sailed < 0 || p.sailed > p.allowance + .01f) {
       throw std::runtime_error("Invalid sailing budget");
     }
     const bool visit =

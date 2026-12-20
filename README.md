@@ -6,7 +6,7 @@ A single-player, turn-based strategy game for **macOS and Linux**. Start with on
 
 ## Features/Gameplay
 
-Give residents orders, connect towns by road and send expeditions across oceans and up mountains. Plan at your own pace, then watch 30 seconds unfold with each turn.
+Give residents orders, connect towns by road and send expeditions across oceans and up mountains. Plan at your own pace. Twenty turns make a year.
 
 [Illustrated manual](MANUAL.md) · [In-game field manual (F1)](content/manual.md)
 

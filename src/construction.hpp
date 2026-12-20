@@ -13,6 +13,8 @@ bool ValidProjectSite(const Save& save, const BuildingProject& project);
 Action ProposeSite(const World& world, Save& save, int city,
                    const std::string& kind);
 void ProposeHousing(const World& world, Save& save);
+// Shared by the catalogue and placement. No terrain checks or reservations.
+Action QuoteBuilding(const Save& save, int city, const std::string& kind);
 Action QuoteConstruction(const World& world, const Save& save, int city,
                          const std::string& kind, Vec point);
 Action ReserveConstruction(const World& world, Save& save, int city,

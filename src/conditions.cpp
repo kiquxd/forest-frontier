@@ -66,9 +66,8 @@ LocalClimate TownClimate(const Save& save, int city) {
   const auto& location = Settlements().at(city);
   const auto& type = GetContent().towns[location.type].id;
   const auto biome = BiomeAt(location.pos, save.seed);
-  static constexpr std::array seasons{"Spring", "Summer", "Autumn", "Winter"};
-  const int season = (save.turn / 90) % 4;
-  LocalClimate climate{biome, seasons[season]};
+  const int season = SeasonIndex(save.turn);
+  LocalClimate climate{biome, kSeasons[season]};
   climate.fishing = type == "port" || type == "divers";
   climate.wood = biome == Biome::kWoodland                            ? 1
                  : biome == Biome::kSteppe || biome == Biome::kTundra ? -1

@@ -32,6 +32,8 @@ void Validate(const Settings& settings) {
       !std::isfinite(settings.music_volume) || settings.music_volume < 0 ||
       settings.music_volume > 1 || !std::isfinite(settings.effects_volume) ||
       settings.effects_volume < 0 || settings.effects_volume > 1 ||
+      !std::isfinite(settings.drag_sensitivity) ||
+      settings.drag_sensitivity < .25f || settings.drag_sensitivity > 2.f ||
       !std::isfinite(settings.zoom) || settings.zoom < .65f ||
       settings.zoom > 1.7f) {
     throw std::runtime_error("Invalid settings");
@@ -62,6 +64,8 @@ Settings LoadSettings(const std::filesystem::path& path) {
     settings.text_scale = json.value("text_scale", 1.f);
     settings.high_contrast = json.value("high_contrast", false);
     settings.economy_hints = json.value("economy_hints", true);
+    settings.drag_sensitivity = json.value("drag_sensitivity", 1.f);
+    settings.drag_inertia = json.value("drag_inertia", false);
     settings.music_mode = json.value("music_mode", 0);
     settings.music_volume = json.value("music_volume", .45f);
     settings.effects_volume = json.value("effects_volume", .65f);
@@ -133,6 +137,8 @@ void WriteSettings(const std::filesystem::path& path,
                          {"text_scale", settings.text_scale},
                          {"high_contrast", settings.high_contrast},
                          {"economy_hints", settings.economy_hints},
+                         {"drag_sensitivity", settings.drag_sensitivity},
+                         {"drag_inertia", settings.drag_inertia},
                          {"music_mode", settings.music_mode},
                          {"music_volume", settings.music_volume},
                          {"effects_volume", settings.effects_volume},

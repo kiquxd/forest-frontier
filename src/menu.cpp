@@ -10,6 +10,7 @@
 #include <ctime>
 #include <exception>
 #include <filesystem>
+#include <initializer_list>
 #include <iomanip>
 #include <optional>
 #include <random>
@@ -227,6 +228,212 @@ void LandscapeTriangle(Vector2 a, Vector2 b, Vector2 c, Color color) {
   }
   DrawTriangle(a, b, c, color);
 }
+
+void Facet(Color color, std::initializer_list<Vector2> points) {
+  const auto* p = points.begin();
+  for (size_t i = 2; i < points.size(); ++i) {
+    LandscapeTriangle(p[0], p[i - 1], p[i], color);
+  }
+}
+
+// Keep the entire subject inside the space beside the menu. The sky,
+// water and shoreline can extend past the edges of the composition.
+float ArtScale(float w, float h) {
+  return std::min(w / 960, h / 800);
+}
+void BeginIllustration(float left, float w, float h) {
+  BeginMode2D({{left + w * .5f, h * .5f}, {480, 400}, 0, ArtScale(w, h)});
+}
+
+void Cutter(float time) {
+  constexpr Color wood{99, 51, 39, 255};
+  constexpr Color dark{41, 35, 39, 255};
+  constexpr Color flax{255, 222, 159, 255};
+  constexpr Color shade{203, 139, 92, 255};
+  const float bob = 3 * std::sin(time * 1.25f);
+  rlPushMatrix();
+  rlTranslatef(0, bob, 0);
+  // The deck, stems and keel share the same waterline.
+  Facet(dark, {{119, 499},
+               {270, 512},
+               {468, 490},
+               {451, 540},
+               {404, 561},
+               {206, 561},
+               {159, 538}});
+  Facet(
+      wood,
+      {{140, 511}, {271, 524}, {461, 501}, {452, 529}, {274, 543}, {171, 535}});
+  Facet(dark, {{141, 503}, {192, 473}, {235, 473}, {247, 511}});
+  DrawRectangle(172, 467, 74, 7, wood);
+  for (int i = 0; i < 4; ++i) {
+    DrawRectangle(187 + 13 * i, 480, 8, 11, kGold);
+  }
+  for (int i = 0; i < 9; ++i) {
+    const float x = 210 + 26 * i, y = 529 - std::abs(x - 273) * .086f;
+    DrawCircleV({x, y}, 5, kGold);
+    DrawCircleV({x, y}, 3, dark);
+  }
+  DrawLineEx({130, 505}, {270, 517}, 4, kGold);
+  DrawLineEx({270, 517}, {464, 496}, 4, kGold);
+  DrawLineEx({431, 501}, {519, 464}, 6, wood);
+  DrawLineEx({115, 497}, {211, 256}, 2, dark);
+  DrawLineEx({211, 256}, {342, 176}, 2, dark);
+  DrawLineEx({342, 176}, {515, 466}, 2, dark);
+  DrawLineEx({342, 176}, {464, 495}, 2, dark);
+  for (int mast : {0, 1}) {
+    const float x = mast ? 342 : 211, top = mast ? 168 : 248;
+    DrawLineEx({x, 510}, {x, top}, 8, wood);
+    DrawLineEx({x + 3, 510}, {x + 3, top}, 2, kGold);
+    DrawLineEx({x - 83, 458}, {x + 10, 483}, 6, wood);
+    DrawLineEx({x - 76, top + 93}, {x, top + 49}, 6, wood);
+    const float wind = std::sin(time * 1.3f + mast) * 3;
+    Facet(flax, {{x - 5, top + 55},
+                 {x - 73, top + 95},
+                 {x - 95 + wind, 396},
+                 {x - 80, 455},
+                 {x - 5, 477}});
+    Facet(shade, {{x - 73, top + 95},
+                  {x - 95 + wind, 396},
+                  {x - 80, 455},
+                  {x - 70 + wind, 395}});
+    Facet({235, 178, 116, 255},
+          {{x - 5, top + 55}, {x - 28, 411}, {x - 5, 477}});
+    for (int i = 1; i < 5; ++i) {
+      DrawLineEx({x - 5 - 13 * i, top + 55 + 8 * i},
+                 {x - 5 - 15 * i, 477.f - 4 * i}, 1, Fade(wood, .26f));
+    }
+    Facet({170, 49, 39, 255},
+          {{x, top}, {x, top + 24}, {x - 77, top + 12 + wind}});
+    DrawCircleV({x, top}, 4, kGold);
+  }
+  Facet(flax, {{351, 216}, {453, 477}, {359, 469}});
+  Facet(shade, {{351, 216}, {359, 469}, {376, 447}});
+  Facet({245, 192, 132, 255}, {{375, 241}, {502, 465}, {458, 469}});
+  DrawLineEx({276, 510}, {342, 220}, 2, dark);
+  DrawLineEx({396, 505}, {342, 220}, 2, dark);
+  for (int i = 0; i < 9; ++i) {
+    const float y = 358 + i * 16.f;
+    DrawLineEx({342 - (y - 220) * .226f, y}, {342 + (y - 220) * .19f, y}, 1.5f,
+               dark);
+  }
+  rlPopMatrix();
+  for (int i = 0; i < 44; ++i) {
+    const float x = 168 + (i * 83 % 278) + 6 * std::sin(time + i);
+    const float y = 559 + bob + i * 2.9f;
+    DrawLineEx({x, y}, {x + 13 + i % 33, y}, 4,
+               Fade(i % 4 ? dark : flax, .72f - i * .015f));
+  }
+  for (int i = 0; i < 24; ++i) {
+    const float x = 124 + i * 15.f, y = 558 + bob + std::sin(i + time * 2) * 4;
+    DrawLineEx({x, y}, {x + 24, y + 1}, 3, Fade(flax, .8f));
+  }
+}
+
+void Headland(float right, float time) {
+  constexpr Color rock{32, 51, 59, 255};
+  constexpr Color brick{167, 57, 42, 255};
+  constexpr Color stone{253, 207, 146, 255};
+  Facet(rock, {{556, 474},
+               {653, 395},
+               {817, 384},
+               {right, 413},
+               {right, 496},
+               {685, 491}});
+  Facet({110, 76, 65, 255}, {{556, 474}, {653, 395}, {710, 388}, {631, 470}});
+  Facet({72, 62, 62, 255}, {{631, 470}, {710, 388}, {762, 389}, {699, 489}});
+  Facet({120, 119, 70, 255},
+        {{632, 414}, {689, 381}, {831, 379}, {right, 413}, {843, 404}});
+  for (int i = 0; i < 13; ++i) {
+    const float x = 556 + i * 34.f, y = 476 + 16 * std::sin(i * .28f);
+    DrawPoly({x, y}, 6, 11 + i % 4 * 5, 13 * i, rock);
+    DrawLineEx({x - 19, y + 14}, {x + 14, y + 16}, 3, Fade(stone, .55f));
+  }
+  DrawRectangle(777, 339, 94, 49, stone);
+  DrawRectangle(840, 309, 14, 39, rock);
+  Facet(brick, {{757, 344}, {805, 303}, {849, 303}, {883, 344}});
+  Facet(rock, {{777, 344}, {808, 315}, {840, 344}, {840, 388}, {777, 388}});
+  DrawRectangle(798, 355, 15, 33, brick);
+  DrawRectangle(850, 353, 12, 16, kGold);
+  // Widen each course from the same centreline down to the rock shelf.
+  for (int i = 0; i < 5; ++i) {
+    const float y = 192 + i * 38.f, r = 21 + i * 4.f;
+    Facet(i % 2 ? brick : stone,
+          {{731 - r, y}, {731 + r, y}, {735 + r, y + 38}, {727 - r, y + 38}});
+  }
+  Facet({49, 37, 44, 106}, {{733, 192}, {752, 192}, {772, 382}, {739, 382}});
+  DrawRectangle(684, 379, 94, 10, rock);
+  DrawRectangle(718, 347, 22, 32, rock);
+  DrawCircle(729, 347, 11, rock);
+  for (int y : {222, 287}) {
+    DrawRectangle(722, y, 10, 17, rock);
+  }
+  DrawRectangle(692, 183, 78, 11, rock);
+  DrawRectangle(706, 140, 50, 43, rock);
+  DrawRectangle(711, 145, 40, 33, kGold);
+  for (int x : {721, 738}) {
+    DrawRectangle(x, 145, 3, 33, rock);
+  }
+  for (int x = 695; x <= 767; x += 12) {
+    DrawRectangle(x, 169, 2, 16, rock);
+  }
+  DrawRectangle(693, 168, 76, 2, rock);
+  Facet(rock, {{694, 141}, {731, 111}, {768, 141}});
+  DrawLineEx({731, 113}, {731, 91}, 3, rock);
+  DrawCircle(731, 91, 4, brick);
+  const float sweep = std::sin(time * .48f);
+  LandscapeTriangle({731, 160}, {386, 154 + 45 * sweep},
+                    {386, 225 + 45 * sweep}, {255, 233, 155, 35});
+  for (int r = 5; r > 0; --r) {
+    DrawCircle(731, 160, r * 10, {255, 224, 120, 23});
+  }
+  DrawCircle(731, 160, 9, {255, 248, 203, 255});
+}
+
+void Coast(float panel, float w, float h, float time) {
+  constexpr float sea = 432;
+  const float horizon = h * .5f + (sea - 400) * ArtScale(w, h);
+  DrawRectangleGradientV(panel, 0, w, horizon + 1, {35, 72, 99, 255},
+                         {255, 162, 100, 255});
+  DrawRectangleGradientV(panel, horizon, w, h - horizon + 1,
+                         {59, 142, 146, 255}, {8, 39, 57, 255});
+  BeginIllustration(panel, w, h);
+  const float span = w / ArtScale(w, h), left = 480 - span / 2,
+              right = 480 + span / 2;
+  for (int i = 8; i > 0; --i) {
+    DrawCircle(535, 310, 78 + i * 17, {255, 184, 100, 16});
+  }
+  DrawCircle(535, 310, 78, {255, 232, 159, 255});
+  for (int i = 0; i < 32; ++i) {
+    const float x =
+        left + span * (i * 31 % 53) / 53 + 17 * std::sin(i + time * .08f);
+    DrawEllipse(x, 68 + i * 71 % 308, 33 + i % 6 * 15, 2 + i % 4,
+                {255, 212, 159, 62});
+  }
+  for (int i = 0; i < 6; ++i) {
+    const float x = 410 + i * 31.f + std::sin(time * .21f) * 18;
+    const float y = 126 + i * 13 % 47, wing = 5 + 4 * std::sin(time * 2 + i);
+    DrawLineEx({x - 10, y - wing}, {x, y}, 2, kBackground);
+    DrawLineEx({x, y}, {x + 10, y - wing}, 2, kBackground);
+  }
+  Facet({85, 93, 106, 255},
+        {{left, sea}, {left, sea - 87}, {110, sea - 74}, {422, sea}});
+  Facet({53, 78, 90, 255},
+        {{left, sea}, {left, sea - 43}, {140, sea - 52}, {281, sea}});
+  for (int i = 0; i < 220; ++i) {
+    const float x = left + span * (i * 73 % 223) / 223 + 9 * std::sin(i + time);
+    const float y = sea + i * 47 % 420;
+    DrawLineEx({x, y}, {x + 10 + i % 39, y}, 1 + i % 4, {152, 215, 198, 84});
+  }
+  for (int i = 0; i < 65; ++i) {
+    const float x = 535 + std::sin(time * .8f + i * 7) * (.98f * i + 13),
+                y = sea + i * 4.f;
+    DrawLineEx({x - 21, y}, {x + 22, y}, 3, Fade(kGold, .88f - i * .012f));
+  }
+  Headland(right + 50, time);
+  Cutter(time);
+  EndMode2D();
+}
 void Pine(float x, float y, float height, Color ink) {
   DrawLineEx({x, y}, {x, y - height * .9f}, std::max(1.f, height * .033f), ink);
   for (int j = 0; j < 7; ++j) {
@@ -246,7 +453,7 @@ void AlpineLake(int scene, float w, float h, float horizon, float time) {
   const Color light =
       scene == 2 ? Color{252, 140, 96, 255} : Color{255, 201, 125, 255};
   DrawRectangleGradientV(0, 0, w, horizon, sky, light);
-  const Vector2 sun{w * .78f, h * .225f};
+  const Vector2 sun{w * .76f, h * .216f};
   for (int ring = 9; ring > 0; --ring) {
     DrawCircleV(sun, h * (.106f + ring * .017f), {255, 211, 130, 13});
   }
@@ -263,7 +470,7 @@ void AlpineLake(int scene, float w, float h, float horizon, float time) {
     for (int i = 0; i < 11; ++i) {
       const float x = w * (i * .112f + depth * .031f);
       const float peak =
-          h * (.185f + depth * .098f + .047f * std::sin(i * 4.8f + depth));
+          h * (.259f + depth * .081f + .06f * std::sin(i * 4.8f + depth));
       const float r = w * (.22f - .03f * depth);
       LandscapeTriangle({x - r, horizon}, {x, peak}, {x + r, horizon},
                         ridges[depth]);
@@ -281,7 +488,8 @@ void AlpineLake(int scene, float w, float h, float horizon, float time) {
   }
   for (int i = 0; i < 8; ++i) {
     const float x = w * (.50f + i * .023f) + std::sin(time * .12f) * 13;
-    const float y = h * (.12f + .022f * std::cos(i * .9f)),
+    const float y = h *
+                    ((scene == 2 ? .055f : .12f) + .022f * std::cos(i * .9f)),
                 wing = 4 + std::sin(time * 2 + i) * 3;
     DrawLineEx({x - 8, y - wing}, {x, y}, 2, kBackground);
     DrawLineEx({x, y}, {x + 8, y - wing}, 2, kBackground);
@@ -303,7 +511,7 @@ void AlpineLake(int scene, float w, float h, float horizon, float time) {
 }
 
 void Lodge(float w, float h, float time) {
-  const float x = w * .635f, y = h * .575f, s = h / 800;
+  const float x = w * .635f, y = h * .575f, s = std::min(h / 660, w / 990);
   DrawEllipse(x - 110 * s, y + 12 * s, 274 * s, 22 * s, {24, 49, 47, 255});
   for (int i = 0; i < 25; ++i) {
     Pine(x + s * (i * 14 - 243), y, (83 + (i * 61) % 121) * s,
@@ -346,94 +554,216 @@ void Lodge(float w, float h, float time) {
   }
   DrawCircleV(point(41, -75), 6 * s, kGold);
   for (int i = 0; i < 16; ++i) {
+    block(57 + i * 8, 15, 7, 20, {152, 94, 58, 255});
+    if (i % 5 == 0) {
+      block(57 + i * 8, 9, 5, 39, kBackground);
+      block(57 + i * 8, 9, 5, 3, kGold);
+    }
+  }
+  const float bob = 2 * std::sin(time);
+  Facet({139, 61, 37, 255},
+        {point(117, 52 + bob), point(171, 59 + bob), point(229, 52 + bob),
+         point(204, 68 + bob), point(139, 68 + bob)});
+  DrawLineEx(point(117, 52 + bob), point(171, 59 + bob), 3 * s, kGold);
+  DrawLineEx(point(171, 59 + bob), point(229, 52 + bob), 3 * s, kGold);
+  DrawLineEx(point(159, 47 + bob), point(192, 75 + bob), 3 * s, kBackground);
+  for (int i = 0; i < 16; ++i) {
     block(-59 + std::sin(i + time) * 10, 32 + i * 5, 18, 2,
           Fade(kGold, .7f - i * .04f));
   }
 }
 
+void RiverTown(float panel, float w, float h, float time) {
+  BeginIllustration(panel, w, h);
+  const float span = w / ArtScale(w, h);
+  const float left = 480 - span / 2, right = 480 + span / 2;
+  constexpr Color shadow{43, 45, 58, 255};
+  constexpr Color copper{42, 92, 96, 255};
+  constexpr Color sunlit{224, 139, 84, 255};
+  // The quayside is continuous, even on ultrawide displays.
+  DrawRectangleRec({left, 372, span, 78}, shadow);
+  for (int i = 0; i < 36; ++i) {
+    Pine(left + span * i / 35, 392, 43 + i * 37 % 99, {30, 61, 64, 255});
+  }
+  for (int i = 0; i < 3; ++i) {
+    const float x = 258 + 167 * i, top = i == 1 ? 181 : 250;
+    DrawRectangleRec({x - 36, top, 72, 400 - top}, {151, 83, 60, 255});
+    DrawRectangleRec({x - 36, top, 32, 400 - top}, shadow);
+    DrawRectangleRec({x - 42, top, 84, 12}, kBackground);
+    LandscapeTriangle({x - 47, top}, {x, top - 85}, {x + 47, top}, copper);
+    LandscapeTriangle({x - 47, top}, {x, top - 85}, {x - 9, top}, shadow);
+    DrawLineEx({x, top - 83}, {x, top - 112}, 3, shadow);
+    LandscapeTriangle({x, top - 111}, {x, top - 91},
+                      {x + 47, top - 102 + 4 * std::sin(time * 2)},
+                      {195, 62, 47, 255});
+    if (i == 1) {
+      DrawCircleV({x, top + 51}, 30, shadow);
+      DrawCircleV({x, top + 51}, 25, kGold);
+      DrawLineEx({x, top + 51}, {x + 13, top + 39}, 3, shadow);
+      DrawLineEx({x, top + 51}, {x - 9, top + 43}, 4, shadow);
+    }
+    for (int j = -1; j < 2; ++j) {
+      DrawRectangleRec({x + j * 19 - 5, top + (i == 1 ? 94 : 25), 10, 24},
+                       kGold);
+    }
+  }
+  constexpr Color walls[] = {
+      {178, 111, 85, 255}, {197, 146, 101, 255}, {111, 90, 90, 255}};
+  for (int i = -9; i <= 9; ++i) {
+    const float x = 480 + 74 * i, y = 342 + 21 * std::sin(i * 4.12f);
+    const float width = 68;
+    DrawRectangleRec({x - 34, y, width, 429 - y}, walls[(i + 9) % 3]);
+    DrawRectangleRec({x - 34, y, 17, 429 - y}, Fade(shadow, .67f));
+    DrawRectangleRec({x + 13, y - 35, 12, 34}, shadow);
+    Facet(i % 3 ? Color{131, 56, 48, 255} : copper,
+          {{x - 43, y}, {x - 16, y - 36}, {x + 10, y - 36}, {x + 43, y}});
+    LandscapeTriangle({x - 43, y}, {x - 16, y - 36}, {x + 9, y}, shadow);
+    DrawRectangleRec({x - 36, y, 72, 5}, shadow);
+    for (int j = -1; j <= 1; ++j) {
+      DrawRectangleRec({x + 18 * j - 6, y + 14, 12, 21}, shadow);
+      DrawRectangleRec({x + 18 * j - 4, y + 16, 8, 15},
+                       (i + j) % 4 ? kGold : sunlit);
+      DrawRectangleRec({x + 18 * j - 5, y + 22, 10, 2}, shadow);
+    }
+    DrawRectangleRec({x - 8, 395, 17, 31}, shadow);
+    DrawCircleV({x, 395}, 8, shadow);
+    for (int j = 0; j < 21; ++j) {
+      const float dx = std::sin(i + j + time) * 13;
+      DrawLineEx({x + dx - 12, 450 + j * 6.f}, {x + dx + 14, 450 + j * 6.f}, 3,
+                 Fade(kGold, .8f - j * .035f));
+    }
+  }
+  DrawRectangleRec({left, 420, span, 7}, sunlit);
+  DrawRectangleRec({left, 427, span, 15}, shadow);
+  // Vaults are cut through to the water, not painted over the reflections.
+  for (float x = 480 - std::ceil(span / 356) * 178; x < right + 90; x += 178) {
+    DrawRectangleRec({x - 89, 505, 178, 25}, shadow);
+    DrawRectangleRec({x - 89, 500, 178, 6}, sunlit);
+    DrawRectangleRec({x - 89, 524, 21, 80}, shadow);
+    DrawRectangleRec({x + 68, 524, 21, 80}, shadow);
+    for (int i = 0; i < 18; ++i) {
+      const float a = PI * i / 18, b = PI * (i + 1) / 18;
+      const float x1 = x + 68 * std::cos(a), x2 = x + 68 * std::cos(b);
+      Facet(shadow, {{x1, 529},
+                     {x2, 529},
+                     {x2, 595 - 64 * std::sin(b)},
+                     {x1, 595 - 64 * std::sin(a)}});
+    }
+    DrawRectangleRec({x - 92, 596, 48, 9}, shadow);
+    DrawRectangleRec({x - 72, 460, 4, 43}, shadow);
+    DrawCircleV({x - 70, 460}, 18, Fade(kGold, .28f));
+    DrawCircleV({x - 70, 460}, 6, kGold);
+    DrawLineEx({x - 96, 607}, {x - 43, 607}, 3, Fade(kGold, .65f));
+  }
+  EndMode2D();
+}
+
+void Submersible(float time) {
+  constexpr Color brass{203, 146, 69, 255};
+  constexpr Color bronze{124, 76, 45, 255};
+  constexpr Color deep{17, 45, 55, 255};
+  constexpr Color glow{255, 242, 164, 255};
+  rlPushMatrix();
+  rlTranslatef(422, 378 + std::sin(time * .61f) * 9, 0);
+  Facet({255, 225, 129, 38}, {{189, -12}, {640, -109}, {640, 236}, {189, 12}});
+  Facet({255, 225, 129, 36}, {{189, -7}, {640, -59}, {640, 121}, {189, 8}});
+  DrawRectangle(-251, -8, 86, 16, bronze);
+  DrawEllipse(-240, 0, 13, 16 + 33 * std::abs(std::sin(time * 5)), brass);
+  Facet(bronze, {{-218, -72}, {-185, -63}, {-117, -21}, {-201, 0}});
+  Facet(bronze, {{-218, 72}, {-185, 63}, {-117, 21}, {-201, 0}});
+  DrawRectangle(-16, -151, 14, 66, bronze);
+  DrawRectangle(-13, -152, 6, 63, kGold);
+  DrawRectangle(-18, -156, 49, 15, brass);
+  DrawRectangle(23, -161, 12, 24, deep);
+  DrawRectangleRounded({-69, -110, 122, 67}, .35f, 8, bronze);
+  DrawRectangleRounded({-64, -105, 112, 46}, .32f, 8, brass);
+  for (int x = -49; x < 43; x += 24) {
+    DrawRectangle(x, -97, 17, 20, deep);
+    DrawRectangle(x + 2, -94, 13, 13, {76, 164, 168, 255});
+  }
+  DrawEllipse(0, 0, 213, 81, deep);
+  DrawEllipse(0, -4, 207, 74, bronze);
+  DrawEllipse(0, -16, 203, 60, brass);
+  DrawEllipse(0, -45, 151, 23, {240, 186, 96, 255});
+  DrawLineEx({-175, 40}, {176, 40}, 6, bronze);
+  for (int i = -8; i <= 8; ++i) {
+    DrawCircle(i * 20, 42, 2, kGold);
+  }
+  for (int i = 0; i < 4; ++i) {
+    const int x = -119 + i * 74;
+    DrawCircle(x, -4, 32, bronze);
+    DrawCircle(x, -5, 29, kGold);
+    DrawCircle(x, -5, 24, deep);
+    DrawCircle(x, -5, 19, {55, 126, 147, 255});
+    DrawCircle(x - 6, -12, 7, {157, 228, 210, 255});
+  }
+  DrawEllipse(193, 0, 20, 32, deep);
+  DrawEllipse(200, 0, 14, 23, glow);
+  for (int i = 1; i <= 5; ++i) {
+    DrawCircle(206, 0, 20 + i * 9, {255, 235, 152, 14});
+  }
+  for (int i = 0; i < 14; ++i) {
+    const float age = std::fmod(time * .23f + i / 14.f, 1.f);
+    DrawCircleLinesV(
+        {-249 - age * 130, -age * age * 238 + 6 * std::sin(i + time)},
+        3 + age * 7, Fade(glow, .55f * (1 - age)));
+  }
+  rlPopMatrix();
+}
+
+void Reef(float panel, float w, float h, float time) {
+  BeginIllustration(panel, w, h);
+  constexpr Color reef{16, 60, 69, 255};
+  for (int i = 0; i < 3; ++i) {
+    const int x = 667 + 111 * i, top = 413 + i * 47 % 80;
+    DrawRectangle(x, top, 56, 310, reef);
+    DrawRectangle(x + 6, top, 10, 208, {40, 98, 93, 255});
+    DrawRectangle(x - 12, top - 12, 80, 24, reef);
+    DrawRectangle(x - 15, top - 16, 86, 6, {54, 122, 109, 255});
+  }
+  Submersible(time);
+  const float span = w / ArtScale(w, h);
+  DrawRectangleRec({480 - span / 2, 710, span, h / ArtScale(w, h)}, reef);
+  const int margin = static_cast<int>(std::ceil(span / 54));
+  for (int i = 18 - margin; i <= 18 + margin; ++i) {
+    const float x = i * 27 - 36.f;
+    const float y = 659 + 47 * std::sin(i * .28f);
+    const float height = 35 + std::abs(i * 37 % 122);
+    DrawPoly({x, y + 34}, 7, 55 + i % 5 * 5, 12 * i, reef);
+    Vector2 start{x, y};
+    for (int j = 1; j <= 6; ++j) {
+      Vector2 end{x + std::sin(i + time * .7f + j * .52f) * j * 3,
+                  y - j * height / 6};
+      const Color leaf =
+          i % 5 ? Color{43, 127, 99, 255} : Color{197, 95, 65, 255};
+      DrawLineEx(start, end, 5, leaf);
+      LandscapeTriangle(start, end, {start.x + (j % 2 ? 17 : -17), end.y - 12},
+                        leaf);
+      start = end;
+    }
+  }
+  EndMode2D();
+}
+
+float HomePanelWidth(float w) {
+  return std::round(std::clamp(w * .36f, 350.f, 560.f));
+}
+
 void Landscape(int scene, float w, float h, bool home = false) {
+  const float panel = home ? HomePanelWidth(w) : 0;
+  if (w <= panel || h <= 0) {
+    return;
+  }
   const float time = GetTime();
-  const Color skies[] = {Color{36, 70, 67, 255}, Color{48, 82, 111, 255},
-                         Color{83, 65, 87, 255}, Color{15, 64, 78, 255}};
-  DrawRectangleGradientV(0, 0, static_cast<int>(w), static_cast<int>(h),
-                         skies[scene], {12, 25, 28, 255});
-  float horizon = h * .50f;
-  if (scene != 3) {
-    AlpineLake(scene, w, h, horizon, time);
+  if (scene == 0 || scene == 2) {
+    AlpineLake(scene, w, h, h * .5f, time);
   }
   if (scene == 0) {
     Lodge(w, h, time);
   } else if (scene == 1) {
-    LandscapeTriangle({w * .88f, h * .54f}, {w, h}, {w * .65f, h},
-                      {42, 58, 52, 255});
-    float x = w * .70f, y = h * .63f + 3 * std::sin(time);
-    LandscapeTriangle({x - 90, y}, {x + 95, y}, {x + 40, y + 30},
-                      {103, 71, 44, 255});
-    DrawLineEx({x, y}, {x, y - 155}, 4, {148, 116, 70, 255});
-    LandscapeTriangle({x + 5, y - 145}, {x + 85, y - 12}, {x + 5, y - 12},
-                      {210, 208, 173, 255});
-    LandscapeTriangle({x - 5, y - 122}, {x - 5, y - 12}, {x - 70, y - 12},
-                      {174, 190, 160, 255});
-    DrawLineEx({x - 78, y + 7}, {x + 72, y + 7}, 4, kGold);
-    LandscapeTriangle({x, y - 155}, {x, y - 135},
-                      {x + 46, y - 145 + 4 * std::sin(time * 2)},
-                      {175, 64, 43, 255});
-    for (int i = 0; i < 5; ++i) {
-      DrawCircleV({x - 36 + 21 * i, y + 13}, 3, kBackground);
-    }
-    float lx = w * .89f, ly = h * .56f;
-    DrawCircleV({lx, ly - 100}, 44, {255, 210, 120, 31});
-    LandscapeTriangle({lx, ly - 100}, {lx - w * .39f, ly - 110},
-                      {lx - w * .39f, ly - 195}, {255, 233, 161, 46});
-    DrawRectangle(static_cast<int>(lx - 15), static_cast<int>(ly - 105), 30,
-                  110, {172, 166, 132, 255});
-    DrawRectangle(static_cast<int>(lx - 19), static_cast<int>(ly - 110), 38, 20,
-                  {220, 183, 97, 255});
-    for (int i = 0; i < 3; ++i) {
-      DrawRectangleRec({lx - 15, ly - 79 + i * 31, 30, 12}, {148, 66, 54, 255});
-    }
-    LandscapeTriangle({lx, ly - 135}, {lx + 25, ly - 111}, {lx - 25, ly - 111},
-                      {86, 69, 52, 255});
+    Coast(panel, w - panel, h, time);
   } else if (scene == 2) {
-    for (int i = 0; i < 3; ++i) {
-      const float x = w * (.56f + .085f * i), top = h * (i == 1 ? .24f : .31f),
-                  r = h * .037f;
-      DrawRectangleRec({x - r, top, 2 * r, horizon - top}, {42, 51, 60, 255});
-      DrawRectangleRec({x, top, r, horizon - top}, {90, 71, 65, 255});
-      LandscapeTriangle({x - r - 9, top}, {x, top - r * 2}, {x + r + 9, top},
-                        {73, 43, 45, 255});
-      DrawLineEx({x, top - r * 2}, {x, top - r * 2 - 33}, 2, kBackground);
-      LandscapeTriangle({x, top - r * 2 - 32}, {x, top - r * 2 - 14},
-                        {x + 39, top - r * 2 - 19 + 3 * std::sin(time * 2)},
-                        {179, 66, 43, 255});
-      for (int j = -1; j < 2; ++j) {
-        DrawRectangleRec({x + j * r * .55f - 3, top + 14, 6, 13}, kGold);
-      }
-    }
-    for (int i = 0; i < 11; i++) {
-      float x = w * .48f + i * w * .05f, y = horizon - 10 + (i % 3) * 18;
-      float bh = 55 + (i % 4) * 17.f;
-      DrawRectangle(static_cast<int>(x), static_cast<int>(y - bh),
-                    static_cast<int>(w * .052f), static_cast<int>(bh),
-                    {88, 94, 73, 255});
-      LandscapeTriangle({x - 5, y - bh}, {x + w * .056f, y - bh},
-                        {x + w * .026f, y - bh - 30}, {121, 82, 57, 255});
-      DrawRectangle(static_cast<int>(x + 12), static_cast<int>(y - bh + 20), 8,
-                    13, {224, 180, 104, 255});
-      DrawRectangle(static_cast<int>(x + 30), static_cast<int>(y - bh + 20), 8,
-                    13, {224, 180, 104, 255});
-    }
-    DrawRectangle(static_cast<int>(w * .46f), static_cast<int>(horizon + 8),
-                  static_cast<int>(w * .54f), 28, {63, 78, 69, 255});
-    for (int i = 0; i < 18; i++) {
-      DrawRectangle(static_cast<int>(w * .46f + i * w * .033f),
-                    static_cast<int>(horizon - 2), 18, 14, {79, 90, 73, 255});
-    }
-    for (int i = 0; i < 52; ++i) {
-      const float x = w * (.46f + .04f * (i % 13)) + 5 * std::sin(time + i);
-      DrawLineEx({x, horizon + 42 + i * 2}, {x + 15, horizon + 42 + i * 2}, 2,
-                 {246, 177, 89, 116});
-    }
+    RiverTown(panel, w - panel, h, time);
   } else {
     DrawRectangleGradientV(0, 0, w, h, {40, 141, 148, 255}, {8, 24, 46, 255});
     for (int i = 0; i < 80; ++i) {
@@ -452,37 +782,13 @@ void Landscape(int scene, float w, float h, bool home = false) {
     }
     for (int i = 0; i < 7; i++) {
       LandscapeTriangle({w * (.46f + i * .085f), 0}, {w * (.5f + i * .085f), 0},
-                        {w * (.22f + i * .12f), h}, {53, 124, 133, 24});
+                        {w * (.22f + i * .12f), h}, {135, 225, 195, 32});
     }
     DrawEllipse(static_cast<int>(w * .74f), static_cast<int>(h * 1.02f),
                 w * .6f, h * .28f, {19, 44, 48, 255});
-    for (int i = 0; i < 16; i++) {
-      float x = w * (.4f + i * .04f), y = h * (.87f + .06f * std::sin(i));
-      DrawLineEx({x, y}, {x + 10, y - 55 - (i % 3) * 22.f}, 5,
-                 {39, 106, 79, 255});
-      DrawCircleV({x + 10, y - 55 - (i % 3) * 22.f}, 6, {54, 130, 96, 255});
-      DrawCircleLines(static_cast<int>(x),
-                      static_cast<int>(y - 140 - (i % 4) * 55), 3 + i % 4,
-                      {94, 168, 169, 120});
-    }
-    float x = w * .72f, y = h * .49f + 6 * std::sin(time * .63f);
-    LandscapeTriangle({x + 65, y}, {w, h * .4f}, {w, h * .73f},
-                      {231, 222, 140, 38});
-    DrawEllipse(x - 104, y, 11, 25, {56, 84, 81, 255});
-    DrawEllipse(x, y + 5, 98, 33, {41, 60, 65, 255});
-    DrawEllipse(static_cast<int>(x), static_cast<int>(y), 96, 31,
-                {165, 151, 83, 255});
-    DrawRectangleRounded({x - 31, y - 51, 61, 28}, .4f, 8, {124, 126, 78, 255});
-    DrawLineEx({x + 4, y - 49}, {x + 4, y - 78}, 6, {173, 171, 108, 255});
-    DrawLineEx({x + 1, y - 77}, {x + 22, y - 77}, 7, kGold);
-    DrawCircleV({x + 90, y}, 7, kGold);
-    DrawLineEx({x - 81, y + 17}, {x + 78, y + 17}, 3, {93, 69, 41, 255});
-    for (int i = 0; i < 4; i++) {
-      DrawCircleV({x - 58 + i * 34.f, y}, 11, {50, 73, 76, 255});
-      DrawCircleV({x - 58 + i * 34.f, y}, 7, {93, 161, 170, 255});
-    }
+    Reef(panel, w - panel, h, time);
   }
-  if (scene != 3) {
+  if (scene == 0 || scene == 2) {
     for (int i = 0; i < 38; ++i) {
       const float x = w * (.29f + i * .021f);
       const float distance = std::abs(x / w - .70f);
@@ -596,7 +902,7 @@ void Renderer::DrawMenuEntry(Rectangle box, MenuMark mark,
 int Renderer::DrawHome(int scene, const SaveSlot* slot, int& choice) {
   const float w = GetScreenWidth(), h = GetScreenHeight();
   Landscape(scene, w, h, true);
-  const float panel = std::round(std::clamp(w * .36f, 350.f, 560.f));
+  const float panel = HomePanelWidth(w);
   const float pad = std::round(panel * .105f), span = panel - 2 * pad;
   const float scale = std::min({h / 800, panel / 440, 1.22f});
   const float top = std::round((h - 712 * scale) / 2);
@@ -902,10 +1208,12 @@ std::optional<std::filesystem::path> MainMenu(MenuOptions& options) {
       DrawRectangleRounded(size_box, .25f, 8, {25, 66, 68, 255});
       DrawRectangleRoundedLinesEx(size_box, .25f, 8,
                                   UiFocused(size_box) ? 3 : 1, kGold);
-      renderer.LedgerText(Tr("Planet") + " · " +
-                              std::to_string(kPlanets[planet].turns / 1000) +
-                              "k " + Tr("turns") + "  >",
-                          size_box, 18, kInk);
+      renderer.LedgerText(
+          Tr("Planet") + " · " + std::to_string(kPlanets[planet].turns / 1000) +
+              "k " + Tr("turns") + " · " +
+              std::to_string(kPlanets[planet].turns / kTurnsPerYear) + " " +
+              Tr("years") + "  >",
+          size_box, 18, kInk);
       const bool changed_size = UiActivate(size_box, true, "found:planet");
       if (changed_size) {
         planet = (planet + 1) % kPlanets.size();

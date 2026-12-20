@@ -19,6 +19,7 @@
 #include "world.hpp"
 
 namespace frontier {
+inline constexpr int kConstructionTab = 8;
 struct MealForecast;
 std::string WorkforceHint(const Save& save, const MealForecast& plan);
 struct SaveSlot;
@@ -72,6 +73,7 @@ struct Ui {
   std::string field_status;
   std::string build_kind;
   int build_city{-1};
+  int build_here_city{-1};
   Vec build_point{};
   bool build_pinned{};
   Rectangle build_panel{};
@@ -207,7 +209,7 @@ struct Ui {
   bool government{};
   bool town_hall{};
   int gov_tab{};
-  std::array<Rectangle, 8> state_tabs{};
+  std::array<Rectangle, 9> state_tabs{};
   Rectangle council_button{};
   Rectangle plan_button{};
   Rectangle finish_plan_button{};
@@ -234,6 +236,7 @@ struct Ui {
   float catalogue_scroll{};
   float recipe_scroll{};
   std::unordered_map<std::string, bool> town_topics;
+  std::string reveal_town_topic;
   float town_scroll{};
   int ledger_city{-1};
   void ShowTurnPlan() {
@@ -241,6 +244,7 @@ struct Ui {
     town_scroll = 0;
   }
   std::string resident_search;
+  bool show_professions{};
   std::string warehouse_search;
   std::string board_search;
   int board_filter{};
@@ -342,9 +346,6 @@ struct Ui {
            !settings_open && !government && discovered_towns.empty() &&
            !ocean_open;
   }
-  bool globe_drag{};
-  Vector2 globe_press{};
-  bool globe_click{};
   Vec globe_angles;
   float globe_zoom{1};
   float map_range{4000};
@@ -432,6 +433,7 @@ class Renderer {
       kRealm,
       kFleet,
       kGoals,
+      kTutorial,
       kOrders,
       kWork,
       kTalk,

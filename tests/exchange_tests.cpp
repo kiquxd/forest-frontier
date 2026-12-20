@@ -1321,13 +1321,16 @@ void Shipping(bool stress = false, uint64_t seed = 503) {
                                       NearestForeignIsland(plotted), 0, 0)
                    .ok,
           "Survey ship missed stations or doubled as a delegation");
-    for (int i = 0; i < 15; ++i) {
+    for (int i = 0; i < 50 && active.ports.front().phase == "loading"; ++i) {
       active.turn_steps = 1;
       frontier::AdvancePorts(active);
       ++active.turn;
     }
+    active.turn_steps = 150;
+    frontier::AdvanceSailing(active);
     active.turn_steps = 17;
     auto emergency = active;
+    ++emergency.turn;
     emergency.ports.front().water_turns = 150;
     emergency.turn_steps = 1;
     const auto position = emergency.ports.front().position;
@@ -2292,7 +2295,7 @@ void Shipping(bool stress = false, uint64_t seed = 503) {
                   "Recall crossed the world or earned a false first");
             wrapped = true;
           }
-          Check(frontier::Length(delta) < 901,
+          Check(frontier::Length(delta) <= barque.allowance + 1,
                 "World route exceeded one turn of sailing");
         }
         Check(wrapped && barque.phase == "berth" &&

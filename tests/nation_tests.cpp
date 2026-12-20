@@ -570,16 +570,19 @@ int main(int argc, char** argv) {
                 !frontier::ChooseSkin(garden, first, "farming").ok &&
                 farmer->outfit == outfit && farmer->clothes == clothes,
             "Graduation unlocks a personal look without reallocating gear");
-      Check(!frontier::BuildGreenhouse(garden, home).ok &&
+      Check(!frontier::QuoteGreenhouse(garden, home).ok &&
+                !frontier::BuildGreenhouse(garden, home).ok &&
                 frontier::Study(garden, second, school->id, "farming").ok,
             "Farmer 1 cannot build a greenhouse");
       for (int i = 0; i < 3; ++i) {
         frontier::FinishLessons(garden);
       }
-      garden.turn = 270;
+      garden.turn = 15;
       garden.plots.push_back({home, 2, garden.game_time + 180, false});
       auto outside = garden;
-      Check(frontier::BuildGreenhouse(garden, home).ok &&
+      Check(frontier::QuoteGreenhouse(garden, home).ok &&
+                frontier::BuildGreenhouse(garden, home).ok &&
+                !frontier::QuoteGreenhouse(garden, home).ok &&
                 !frontier::BuildGreenhouse(garden, home).ok &&
                 garden.stocks[home][0] == 0 && garden.stocks[home][1] == 0 &&
                 garden.stocks[home][3] == 0,

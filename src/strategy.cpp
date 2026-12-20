@@ -60,7 +60,7 @@ CommandTarget PickCommandTarget(const World& world, const Save& save,
         result.position = enemy.pos;
         result.resource = enemy.id;
         result.label = enemy.kind ? "Hostile guard" : "Wolf";
-        result.label += "  ·  " + std::to_string(enemy.hp) + " HP";
+        result.hit_points = enemy.hp;
       }
     }
   }
@@ -85,8 +85,8 @@ CommandTarget PickCommandTarget(const World& world, const Save& save,
     if (const auto* site = ProjectAt(save, b.pos)) {
       if (site->remaining) {
         result.structure = "site";
-        result.label = BuildingPlan(site->kind)->name + " · " +
-                       std::to_string(site->remaining) + " turns left";
+        result.label = BuildingPlan(site->kind)->name;
+        result.turns_left = site->remaining;
         return result;
       }
       if (site->kind == "extension") {
@@ -160,10 +160,10 @@ std::vector<StateGoal> StateGoals(const Save& s, int city) {
       continue;
     }
     trained = true;
+    harvested |= worker.practice.at("farming") > 0;
     if (worker.order.kind == "gather" && worker.order.good == 2 &&
         !worker.order.exact) {
       gathering = true;
-      harvested |= worker.practice.at("farming") > 0;
     }
   }
   const bool garden =
@@ -188,7 +188,7 @@ std::vector<StateGoal> StateGoals(const Save& s, int city) {
        HasSkill(s, "gathering"), 1},
       {"Train a Farmer",
        studying ? "Keep Balanced on. End turns to finish training."
-                : "Production: workbench > Training > Report > Study Farmer.",
+                : "Production: workbench > Training > Approach > Study Farmer.",
        trained, 1},
       {"First farm harvest",
        !garden     ? "Work: plant berries. Keep Balanced on."
@@ -201,7 +201,8 @@ std::vector<StateGoal> StateGoals(const Save& s, int city) {
       {"Learn Tools", "Knowledge: learn Craftsmanship, then Tools.",
        HasSkill(s, "tools"), 1},
       {"Craft four items",
-       "Production: report a carpenter to the workbench, then craft.",
+       "Production: select a carpenter, choose Approach at the workbench, then "
+       "craft.",
        s.crafted, 4},
       {"Expand the town", "Learn Construction, then choose Expand in Growth.",
        CityRadius(s, city) > 350, 1},
@@ -389,8 +390,9 @@ void FinishTurnEconomy(Save& save) {
     }
     RecordHistory(
         save, "legend",
-        "Campaign milestone · " + std::to_string(save.turn) +
-            " turns · towns " + std::to_string(towns) + " · explored cells " +
+        "Campaign milestone · " + std::to_string(save.turn) + " turns · " +
+            std::to_string(save.turn / kTurnsPerYear) + " years · towns " +
+            std::to_string(towns) + " · explored cells " +
             std::to_string(save.explored.size()) + " · " +
             (save.circumnavigator >= 0
                  ? "first world circuit: " + save.circumnavigation_ship

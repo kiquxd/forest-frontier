@@ -7,6 +7,7 @@
 #include "adventure.hpp"
 #include "discoveries.hpp"
 #include "exchange.hpp"
+#include "localization.hpp"
 #include "nation.hpp"
 #include "ocean.hpp"
 #include "progress.hpp"
@@ -143,19 +144,52 @@ std::string Profession(const std::string& kind) {
   }
   return "";
 }
-int Proficiency(const Citizen& c, const std::string& kind) {
-  const auto it = c.practice.find(kind);
-  return it == c.practice.end() ? 0 : std::min(3, 1 + it->second / 4);
+namespace {
+// A press apprenticeship and the school course teach the same profession.
+// Keep both saved IDs readable without adding their overlapping progress.
+std::string PracticeTrack(const Citizen& c, const std::string& kind) {
+  if (kind != "press" && kind != "reporter") {
+    return kind;
+  }
+  const auto press = c.practice.find("press");
+  const auto reporter = c.practice.find("reporter");
+  if (press == c.practice.end() && reporter == c.practice.end()) {
+    return kind;
+  }
+  return reporter == c.practice.end() ||
+                 (press != c.practice.end() && press->second > reporter->second)
+             ? "press"
+             : "reporter";
 }
-std::vector<std::string> UnlockedSkins(const Citizen& resident) {
-  std::vector<std::string> skins{""};
+}  // namespace
+int PracticePoints(const Citizen& c, const std::string& kind) {
+  const auto it = c.practice.find(PracticeTrack(c, kind));
+  return it == c.practice.end() ? -1 : it->second;
+}
+void CreditPractice(Citizen& c, const std::string& kind) {
+  const auto it = c.practice.find(PracticeTrack(c, kind));
+  if (it != c.practice.end()) {
+    it->second = std::min(1000000, it->second + 1);
+  }
+}
+int Proficiency(const Citizen& c, const std::string& kind) {
+  const int xp = PracticePoints(c, kind);
+  return xp < 0 ? 0 : std::min(kMasterLevel, 1 + xp / kPracticePerLevel);
+}
+std::vector<std::string> Qualifications(const Citizen& resident) {
+  std::vector<std::string> skills;
   for (const auto& [skill, xp] : resident.practice) {
     if (xp >= 0 && !Profession(skill).empty()) {
-      skins.push_back(skill == "press" ? "reporter" : skill);
+      skills.push_back(skill == "press" ? "reporter" : skill);
     }
   }
-  std::sort(skins.begin(), skins.end());
-  skins.erase(std::unique(skins.begin(), skins.end()), skins.end());
+  std::sort(skills.begin(), skills.end());
+  skills.erase(std::unique(skills.begin(), skills.end()), skills.end());
+  return skills;
+}
+std::vector<std::string> UnlockedSkins(const Citizen& resident) {
+  auto skins = Qualifications(resident);
+  skins.insert(skins.begin(), std::string{});
   return skins;
 }
 
@@ -267,7 +301,7 @@ Action Study(Save& save, int npc, uint64_t id, const std::string& course) {
       save.turn_steps || !save.strategy_mode || c->workplace != id ||
       !OnSite(save, *c, *site) || Profession(site->kind).empty() ||
       Teaching(save, npc)) {
-    return {false, "Report to this site first and finish the journey"};
+    return {false, "Choose Approach first and wait for the resident to arrive"};
   }
   if (!course.empty() && !TeachesCourse(site->kind, course)) {
     return {false, "This site does not teach that course"};
@@ -283,7 +317,7 @@ Action Study(Save& save, int npc, uint64_t id, const std::string& course) {
     return {true, "Course cancelled"};
   }
   const int level = Proficiency(*c, subject);
-  if (level >= 3) {
+  if (level >= kMasterLevel) {
     return {false, "Already a master"};
   }
   const std::string branch = course.empty() ? "crafting" : CourseBranch(course);
@@ -359,8 +393,7 @@ void AdvanceResearch(Save& save) {
           ResidentName(save, scholar->npc) + " discovered " + node.name,
           scholar->city, scholar->npc);
       CreditDeed(save, scholar->npc, "Discovered " + node.name, 5);
-      auto& xp = GetCitizen(save, scholar->npc)->practice["school"];
-      xp = std::min(1000000, xp + 1);
+      CreditPractice(*GetCitizen(save, scholar->npc), "school");
     }
     save.research_topic.clear();
     return;
@@ -400,7 +433,7 @@ void FinishLessons(Save& save) {
                         ResidentName(save, c.teacher),
                     c.city, c.npc);
     }
-    c.practice[c.studying] = level * 4;
+    c.practice[PracticeTrack(c, c.studying)] = level * kPracticePerLevel;
     c.teacher = -1;
     RecordHistory(save, "graduation",
                   ResidentName(save, c.npc) + " qualified: " +
@@ -435,18 +468,22 @@ Action Dedicate(Save& save, int city, int npc) {
                 "Town hall dedicated to " + ResidentName(save, npc), city, npc);
   return {true, "The town hall bears their name"};
 }
-std::string Biography(const Save& save, int npc) {
+std::string Biography(const Save& save, int npc, int language) {
+  const auto tr = [language](const std::string& text) {
+    return Translate(text, language);
+  };
   const auto* c = GetCitizen(save, npc);
   if (!c) {
     return ResidentName(save, npc);
   }
-  std::string text = ResidentName(save, npc) + " · " + c->state + " · Renown " +
-                     std::to_string(c->renown);
+  std::string text = ResidentName(save, npc) + " · " + tr(c->state) + " · " +
+                     tr("Renown") + " " + std::to_string(c->renown);
   if (c->origin >= 0) {
-    text += " · From " + Settlements()[c->origin].name;
+    text += " · " + tr("From") + ": " + Settlements()[c->origin].name;
   }
   if (c->navigation_mentor >= 0) {
-    text += " · Navigation mentor: " + ResidentName(save, c->navigation_mentor);
+    text += " · " + tr("Navigation mentor") + ": " +
+            ResidentName(save, c->navigation_mentor);
   }
   if (c->discoveries) {
     const auto* founder = c;
@@ -460,46 +497,50 @@ std::string Biography(const Save& save, int npc) {
       ++generation;
     }
     if (founder) {
-      text += " · Explorer house: " + ResidentName(save, founder->npc) +
-              " · Generation " + std::to_string(generation) +
-              " · Voyages with discoveries: " + std::to_string(c->discoveries);
+      text += " · " + tr("Explorer house") + ": " +
+              ResidentName(save, founder->npc) + " · " + tr("Generation") +
+              " " + std::to_string(generation) + " · " +
+              tr("Voyages with discoveries") + ": " +
+              std::to_string(c->discoveries);
     }
     for (const auto& heir : save.citizens) {
       if (heir.explorer_parent == npc) {
-        text += " · Heir: " + ResidentName(save, heir.npc);
+        text += " · " + tr("Heir") + ": " + ResidentName(save, heir.npc);
       }
     }
   }
   if (save.circumnavigator == npc) {
-    text += " · First world circuit: " + save.circumnavigation_ship +
-            " · Turn " + std::to_string(save.circumnavigation_turn);
+    text += " · " + tr("First world circuit") + ": " +
+            save.circumnavigation_ship + " · " + tr("Turn") + " " +
+            std::to_string(save.circumnavigation_turn);
   }
   for (const auto& [id, ridge] : save.alpine.records) {
     const auto height = std::to_string(ridge.peak.height) + " m";
     if (ridge.first == npc) {
-      text += " · First ascent: " + height + " · Turn " +
-              std::to_string(ridge.date);
+      text += " · " + tr("First ascent") + ": " + height + " · " + tr("Turn") +
+              " " + std::to_string(ridge.date);
     }
     if (ridge.winter == npc) {
-      text += " · First winter ascent: " + height;
+      text += " · " + tr("First winter ascent") + ": " + height;
     }
     if (ridge.pioneers[0] == npc) {
-      text += " · Traverse pioneer: " + height;
+      text += " · " + tr("Traverse pioneer") + ": " + height;
     }
     if (ridge.pioneers[1] == npc) {
-      text += " · Direct route pioneer: " + height;
+      text += " · " + tr("Direct route pioneer") + ": " + height;
     }
   }
   for (int i = 0; i < 3; ++i) {
     if (save.coasts[i].first_climber == npc) {
-      text += " · First ascent: " + FeatureName(save, i, 2) + " · Turn " +
+      text += " · " + tr("First ascent") + ": " + FeatureName(save, i, 2) +
+              " · " + tr("Turn") + " " +
               std::to_string(save.coasts[i].summit_turn);
     }
     if (save.discoverers[i] == npc) {
-      text += " · First landfall " + std::to_string(i + 1);
+      text += " · " + tr("First landfall") + " " + std::to_string(i + 1);
     }
     if (save.circuits[i] == npc) {
-      text += " · Circumnavigation " + std::to_string(i + 1);
+      text += " · " + tr("Circumnavigation") + " " + std::to_string(i + 1);
     }
   }
   for (const char* type :
@@ -510,7 +551,7 @@ std::string Biography(const Save& save, int npc) {
         "sailor",     "docker",      "navigator",     "cartographer",
         "naturalist", "ship_doctor", "ship_carpenter"}) {
     if (const int level = Proficiency(*c, type)) {
-      text += " · " + Profession(type) + " " + std::to_string(level);
+      text += " · " + tr(Profession(type)) + " " + std::to_string(level);
     }
   }
   return text;

@@ -8,9 +8,19 @@ For step-by-step instructions, start with [First turns](content/manual.md#first-
 
 ### Running a town
 
-Take your time planning. When you end a turn, 30 seconds unfold on the map. Residents walk to work, workshops use local supplies and wagons carry goods between towns. A deal only helps if the cargo gets there.
+Take your time planning. When you end a turn, residents walk to work, workshops use local supplies and wagons carry goods between towns. A deal only helps if the cargo gets there.
 
-The [top-right menu](screens/navigation.png) groups actions under **State**, **Economy**, **Knowledge**, **World** and **Chronicles**. Try the optional [First 50 turns](screens/opening.png) guide. Hold **Option / Alt** for shortcuts and **Shift** for the route grid. Toggle forecasts in **Settings → Interface → Economy hints**.
+Drag with the left or middle mouse button to pull the terrain along with the pointer. **Settings → Interface** adjusts drag sensitivity (25–200%) and optional inertia for the local view, flat atlas and globe. Choose **Apply** to save.
+
+Each turn represents 18 days. Five turns make a season and twenty make a year. The six campaign lengths span 50, 500, 1,000, 2,500, 5,000 and 12,500 years. Survey ships and northern voyages cover more distance per turn in short campaigns. The six distance multipliers are 10, 8, 7, 6, 5 and 4, from shortest to longest. They also apply to inland surveys, but mountain parties climb and descend at walking pace. Weather, rest and food determine when they return.
+
+Use **Stop** or **X** to cancel a selected resident's order. To train a Farmer, learn Gathering, select a workbench or school in Production and choose **Training → Approach**. Wait for arrival, then choose **Study Farmer**. Assign **Work → Gather berries** separately. The opening guide checks supplies before suggesting the next goal, so a shortage can bring an earlier reminder back.
+
+The [top-right menu](screens/navigation.png) groups actions under **State**, **Economy**, **Knowledge**, **World** and **Chronicles**. Reopen the optional [First 50 turns](screens/opening.png) guide from **Knowledge** or with **Option / Alt + Z**. Hold **Option / Alt** for shortcuts and **Shift** for the route grid. Toggle forecasts in **Settings → Interface → Economy hints**.
+
+**Economy → Construction** lists housing, town upgrades, ongoing construction and facilities. Select a card for its illustration, costs and missing requirements. On town land, **Build here** opens the catalogue with the location pinned for preview. Confirm the building on the map. The frost-proof greenhouse is a town-wide upgrade without a map site.
+
+Expand **State → Residents → Professions** for personal practice counters and the work that advances each skill. **Production → Training** shows the same progress at the selected workplace. Four practice points advance one level, up to level 3 (Master). Use `--panel-smoke professions` to inspect a resident with several qualifications.
 
 Give a resident a job. Open [Towns](screens/towns.png) with **N** to compare the plan and workforce, or **C** to inspect recipes by workshop. **Space** opens pending plans. On the last one, **Approve & end turn** starts the turn. **Keep orders** skips municipal production.
 
@@ -222,7 +232,7 @@ Development is ongoing. Combat is local, some trade is abstract and older save f
 
 #### Menus, controls and save management
 
-- Localization is partial. Main menus, settings, core map controls, State navigation and the Knowledge tree have translations. All 15 chapters have short translated guides; the full manual remains in English. Detailed management rows, event reports, many orders, item descriptions and dialogue still use English.
+- Localization is partial. Translations cover menus, settings, core map controls, State navigation, the Knowledge tree, resident work orders, routes and group priorities. All 15 chapters have short translated guides; the full manual remains in English. Some management rows, event reports, complex order messages, item descriptions and dialogue still use English.
 
 - Towns stores one pending letter per sender. Trust follows town contracts, without a separate personal grudge model or comprehensive bilateral diplomatic history.
 
@@ -234,7 +244,7 @@ Development is ongoing. Combat is local, some trade is abstract and older save f
 #### Persistence and content identity
 
 - Living enemy health, position and attack state are transient; chunk regeneration/reload can reset a surviving enemy. Foreign NPC/animal movement and active projectiles are also transient.
-- Each turn is one chronicle day (360 per year) and thirty seconds of simulation. Partial turns persist; transient enemies and projectiles can differ after reload. No offline progression.
+- Partial turns persist; transient enemies and projectiles can differ after reload. No offline progression.
 - Fresh strategy worlds use schema 20 only. Older formats and development saves missing the new fleet, career or marine population records are rejected without conversion. Resident identities rely on stable NPC indices.
 
 #### Local model integration
@@ -450,6 +460,8 @@ out=$(mktemp -d)
 build/forest_frontier --hidden --frames 120 --seed 42 --log-dir "$out" --screenshot "$out/map.png"
 build/forest_frontier --strategy-smoke --width 900 --height 650 --log-dir "$out" --screenshot "$out/realm.png"
 build/forest_frontier --battle-smoke --log-dir "$out" --screenshot "$out/battle.png"
+# Choose forest, coast, town or underwater to preview the animated home screen.
+FRONTIER_MENU_SCENE=coast build/forest_frontier --panel-smoke home --log-dir "$out" --screenshot "$out/coast.png"
 build/forest_frontier --panel-smoke resources --log-dir "$out" --screenshot "$out/warehouse.png"
 build/forest_frontier --panel-smoke production --log-dir "$out" --screenshot "$out/workshop.png"
 build/forest_frontier --panel-smoke shortcuts --log-dir "$out" --screenshot "$out/shortcuts.png"
@@ -460,7 +472,7 @@ build/forest_frontier --town-smoke preview --width 1280 --height 800 --log-dir "
 build/forest_frontier --town-smoke site --width 1280 --height 800 --log-dir "$out" --screenshot "$out/site.png"
 ```
 
-`--panel-smoke` also accepts `residents`, `projects`, `orders`, `towns`, `growth` and `history` to exercise the State sidebar. Use `directives` for municipal controls, `foreign` to inspect a neighbor's economy, `home` for a fresh menu, `continue` for an in-memory sample world or `pause` to open the pause screen with Esc. Set `FRONTIER_MENU_SCENE` to `forest`, `town`, `coast` or `underwater` to pick a landscape.
+`--panel-smoke` also accepts `residents`, `projects`, `orders`, `towns`, `construction`, `growth` and `history` to exercise the State sidebar. Use `opening` to check tutorial reopening, `directives` for municipal controls, `foreign` to inspect a neighbor's economy, `home` for a fresh menu, `continue` for an in-memory sample world or `pause` to open the pause screen with Esc. Set `FRONTIER_MENU_SCENE` to `forest`, `town`, `coast` or `underwater` to pick a landscape.
 
 Tests cover local fishing/mining/planting supply orders, physical road freight/cargo/returns/route access, and fresh-format save validation, world generation, gameplay, campaigns, workshop queues, closed money accounting, resident selection/warehouses/growth, facilities/roads/bridges, resident losses/ransom, tribute, quests/equipment, obsolete-save rejection, controls, tree unlocks, resource memory, save-file workflows, summaries, dialogue transport and launcher lifecycle. Run checks once after related changes are complete. A short real-window journal/save check is available on Linux/X11 or XWayland; screenshot capture requires Wayland and grim. Longer workflow checks are optional when changing those workflows or preparing a release:
 

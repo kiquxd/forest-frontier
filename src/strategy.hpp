@@ -20,6 +20,8 @@ struct CommandTarget {
   int city{-1};
   std::string label;
   std::string structure;
+  int hit_points{};
+  int turns_left{};
 };
 // Picking uses live surface objects and does not award survey progress.
 CommandTarget PickCommandTarget(const World& world, const Save& save,

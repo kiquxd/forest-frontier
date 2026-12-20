@@ -66,7 +66,49 @@ void Renderer::LedgerText(const std::string& text, Rectangle box, float size,
              {std::round(x), std::round(box.y + (box.height - size) * .5f)},
              size, 1, color);
 }
+namespace {
+void DrawGreenhouse(Rectangle box, Color tint) {
+  const float unit = std::min(box.width, box.height) / 32;
+  auto point = [&](float x, float y) {
+    return Vector2{box.x + x * unit, box.y + y * unit};
+  };
+  const auto frame = ColorTint({240, 199, 124, 255}, tint);
+  const auto glass = ColorTint({73, 155, 152, 255}, tint);
+  DrawRectangleV(point(2, 13), {28 * unit, 15 * unit},
+                 ColorTint({36, 86, 79, 255}, tint));
+  DrawTriangle(point(16, 3), point(1, 13), point(31, 13), glass);
+  for (int x : {6, 13, 20, 27}) {
+    DrawCircleV(point(x, 23), 3 * unit, ColorTint({115, 164, 91, 255}, tint));
+    DrawCircleV(point(x - 1, 22), unit, ColorTint({255, 128, 95, 255}, tint));
+  }
+  for (int x : {2, 9, 16, 23, 30}) {
+    DrawLineEx(point(x, 13), point(x, 28), unit, frame);
+    DrawLineEx(point(x, 13), point(16, 3), unit, frame);
+  }
+  for (int y : {13, 28}) {
+    DrawLineEx(point(1, y), point(31, y), 2 * unit, frame);
+  }
+}
+}  // namespace
 void Renderer::Icon(const std::string& id, Rectangle box, Color tint) const {
+  if (id == "building:greenhouse") {
+    DrawGreenhouse(box, tint);
+    return;
+  }
+  if (id.starts_with("building:")) {
+    const auto kind = id.substr(9);
+    const int style =
+        kind == "extension"
+            ? 5
+            : BuildingStyle({{}, 0, false, kind}, kind == "press" ? 3 : 1);
+    const auto source =
+        sprites_[biome_sprite_start_ - 2 * kBuildingSet + style];
+    const auto width = box.height * source.width / source.height;
+    DrawTexturePro(atlas_, source,
+                   {box.x + (box.width - width) / 2, box.y, width, box.height},
+                   {}, 0, tint);
+    return;
+  }
   auto found = icon_ids_.find(id);
   if (found == icon_ids_.end()) {
     found = icon_ids_.find("book");

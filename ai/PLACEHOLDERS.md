@@ -157,7 +157,7 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [manual
 
 ## Menus, controls and save management
 
-- Localization is partial. Main menus, settings, core map controls, State navigation and the Knowledge tree have translations. All 15 chapters have short translated guides; the full manual remains in English. Detailed management rows, event reports, many orders, item descriptions and dialogue still use English.
+- Localization is partial. Translations cover menus, settings, core map controls, State navigation, the Knowledge tree, resident work orders, routes and group priorities. All 15 chapters have short translated guides; the full manual remains in English. Some management rows, event reports, complex order messages, item descriptions and dialogue still use English.
 
 - Towns stores one pending letter per sender. Trust follows town contracts, without a separate personal grudge model or comprehensive bilateral diplomatic history.
 
@@ -169,7 +169,7 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [manual
 ## Persistence and content identity
 
 - Living enemy health, position and attack state are transient; chunk regeneration/reload can reset a surviving enemy. Foreign NPC/animal movement and active projectiles are also transient.
-- Each turn is one chronicle day (360 per year) and thirty seconds of simulation. Partial turns persist; transient enemies and projectiles can differ after reload. No offline progression.
+- Partial turns persist; transient enemies and projectiles can differ after reload. No offline progression.
 - Fresh strategy worlds use schema 20 only. Older formats and development saves missing the new fleet, career or marine population records are rejected without conversion. Resident identities rely on stable NPC indices.
 
 ## Local model integration

@@ -110,6 +110,14 @@ int TeamSkill(Save& s, const RopeTeam& team, const std::string& skill) {
   }
   return level;
 }
+// Only trained participants gain practice, at the action's completion.
+void PracticeTeam(Save& s, const RopeTeam& team, const std::string& skill) {
+  for (int npc : team.members) {
+    if (auto* member = Member(s, npc)) {
+      CreditPractice(*member, skill);
+    }
+  }
+}
 Vec RoutePosition(const RopeTeam& team, size_t index, uint64_t seed) {
   const auto start = team.start[index];
   const Vec delta = team.peak.summit - start;
@@ -445,7 +453,7 @@ Action KitOrder(Save& s, int npc, int tool, bool resolve) {
     RecordHistory(s, "exploration", "Packed " + AlpineTool(tool), c->city, npc);
     return {true, "Packed"};
   }
-  return {false, "Report to the workshop · " + ToolCost(tool)};
+  return {false, "Approach the workshop · " + ToolCost(tool)};
 }
 }  // namespace
 Action AssembleKit(Save& s, int npc, int tool) {
@@ -712,11 +720,13 @@ void Arrive(Save& s, RopeTeam& team) {
     cache->second -= load;
   }
   if (team.stage == count / 3 && TeamSkill(s, team, "naturalist")) {
+    PracticeTeam(s, team, "naturalist");
     Discover(s, "Nature: alpine herbs", point, team.city, leader, team.state);
   }
   if (team.stage == count / 2) {
     Discover(s, "Mountain pass", point, team.city, leader, team.state);
     if (TeamSkill(s, team, "geology")) {
+      PracticeTeam(s, team, "geology");
       Discover(s, "Outcrop: " + MineralName(Mineral(team.peak)), point,
                team.city, leader, team.state, team.peak.seed);
       team.cargo = std::min(ridge.remaining, 1);
@@ -756,12 +766,9 @@ void Arrive(Save& s, RopeTeam& team) {
       if (!team.state) {
         CreditDeed(s, id, deed, first ? 10 : 2);
       }
-      auto& c = *Member(s, id);
-      if (Proficiency(c, "climber")) {
-        auto& xp = c.practice.at("climber");
-        xp = std::min(1000000, xp + 1);
-      }
     }
+    PracticeTeam(s, team, "climber");
+    PracticeTeam(s, team, "cartographer");
   }
 }
 void AdvanceTeam(Save& s, RopeTeam& team) {
@@ -885,6 +892,9 @@ void AdvanceTeam(Save& s, RopeTeam& team) {
           std::min(ridge.remaining, std::max(0, capacity - team.cargo));
       ridge.remaining -= amount;
       team.cargo += amount;
+      if (amount > 0) {
+        PracticeTeam(s, team, "mining");
+      }
       team.extraction = 0;
       team.status = "Hauling ore";
       Log(s, team,
@@ -906,6 +916,7 @@ void AdvanceTeam(Save& s, RopeTeam& team) {
     const int victim = team.members[(hazard >> 8) % people];
     auto& c = *Member(s, victim);
     const int damage = TeamSkill(s, team, "ship_doctor") ? 3 : 12;
+    PracticeTeam(s, team, "ship_doctor");
     c.health = std::max(
         1, c.health - std::max(1, damage - 8 * team.equipment[kMedicine]));
     team.equipment[kMedicine] = 0;
@@ -929,14 +940,18 @@ void AdvanceTeam(Save& s, RopeTeam& team) {
     team.direct_pitches |= bit;
   }
   team.progress += pace;
+  if (storm) {
+    PracticeTeam(s, team, "weather");
+  }
   team.fatigue +=
       1 + std::max(0, pitch.difficulty / 4 - team.equipment[kCoats]);
   team.status = pitch.type;
   if (team.progress >= pitch.distance) {
     team.progress = 0;
     ++team.stage;
-    if (TeamSkill(s, team, "guide")) {
+    if (!rope && TeamSkill(s, team, "guide")) {
       ridge.anchors[team.lane] |= bit;
+      PracticeTeam(s, team, "guide");
     }
     MoveTeam(s, team);
     Arrive(s, team);
@@ -988,6 +1003,7 @@ void AdvanceAlpine(Save& s) {
       ++team.food;
       team.exposure = 0;
       team.rescued = team.returning = true;
+      PracticeTeam(s, other, "rescue");
       Log(s, team, "Relieved by " + ResidentName(s, other.members.front()));
       if (!other.state) {
         CreditDeed(s, other.members.front(), "Mountain rescue", 6);
@@ -1011,6 +1027,7 @@ void AdvanceAlpine(Save& s) {
       }
     }
     if (team.cargo) {
+      PracticeTeam(s, team, "porter");
       auto& ridge = s.alpine.records.at(team.peak.seed);
       const int mineral = Mineral(team.peak);
       const int price = team.cargo * (3 + mineral * 2);

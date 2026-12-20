@@ -190,7 +190,7 @@ Deferred. Local guard companies, formation destinations, rations, personal ammun
 
 ### Presentation, controls and accessibility
 
-- [ ] Complete Russian, French, Spanish, Italian and Portuguese translations for detailed management rows, reports, orders, items, dialogue and the full manual beyond its 15 short guides. Check long labels, variable quantities and keyboard hints in each language.
+- [ ] Finish Russian, French, Spanish, Italian and Portuguese translations for remaining management rows, reports, complex order messages, item descriptions, dialogue and the full manual beyond its 15 short guides. Check long labels, variable quantities and keyboard hints in each language.
 
 - [ ] Extend architectural variation, interiors, profession-specific animation and interaction feedback. Make occupied workshops, waiting workers and stalled cargo distinguishable at a glance.
 - [ ] Improve waves, tides and shoreline presentation. Expand the soundtrack and ambient mix while retaining independent volume controls and positional effects.

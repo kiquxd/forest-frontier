@@ -203,9 +203,26 @@ void Emblem(Mark mark, Vector2 c, float size, Color ink) {
   }
 }
 
+std::string TargetLabel(const CommandTarget& target) {
+  if (target.kind == "resident") {
+    return target.label;
+  }
+  if (target.kind == "town") {
+    return Settlements()[target.city].name + " · " + Tr("Warehouse");
+  }
+  if (target.kind == "enemy") {
+    return Tr(target.label) + " · " + std::to_string(target.hit_points) + " " +
+           Tr("HP");
+  }
+  if (target.structure == "site") {
+    return Tr(target.label) + " · " + Tr("Turns left") + ": " +
+           std::to_string(target.turns_left);
+  }
+  return Tr(target.label);
+}
 std::string ShortOrder(const Citizen& resident) {
   if (resident.state != "active") {
-    return resident.state;
+    return Tr(resident.state);
   }
   const auto& order = resident.order;
   if (order.retry > 0 && order.kind != "idle") {
@@ -286,8 +303,9 @@ std::string TurnReport(const Save& save, const Ui& ui) {
   };
   const auto& office = save.cabinets[ui.report_city];
   const auto risk = office.day.hit ? DaySummary(office.day) + " · " : "";
-  return risk + Settlements()[ui.report_city].name + "   ·   Wood " +
-         change(0) + "   Stone " + change(1) + "   Food " + change(2);
+  return risk + Settlements()[ui.report_city].name + "   ·   " + Tr("Wood") +
+         " " + change(0) + "   " + Tr("Stone") + " " + change(1) + "   " +
+         Tr("Food") + " " + change(2);
 }
 }  // namespace
 void PlanCapitalRoad(const Save& save, Ui& ui, int town) {
@@ -437,6 +455,7 @@ void Renderer::UpdateStrategy(World& world, Save& save, Gameplay& game, Ui& ui,
   camera.offset = {GetScreenWidth() * .5f, GetScreenHeight() * .5f};
   auto target = Project(ui.strategy_camera);
   camera.target = {target.x, target.y};
+  bool map_click = false;
   if (!ui.Blocked()) {
     if (!UiFocusActive()) {
       Vec screen{static_cast<float>(ActionDown(InputAction::kRight) -
@@ -453,8 +472,15 @@ void Renderer::UpdateStrategy(World& world, Save& save, Gameplay& game, Ui& ui,
         ui.strategy_cursor_ready = true;
       }
     }
-    if (IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)) {
-      auto delta = GetMouseDelta();
+    const auto mouse = GetMousePosition();
+    const auto motion = UpdateMapDrag(
+        ui.build_kind.empty() ? OnStrategyMap(mouse, ui)
+                              : !CheckCollisionPointRec(mouse, ui.build_panel));
+    map_click = motion.click;
+    const auto delta = motion.delta;
+    if (delta.x || delta.y) {
+      ui.follow_ship = 0;
+      ui.strategy_cursor_ready = false;
       ui.strategy_camera =
           ui.strategy_camera -
           Unproject({delta.x / camera.zoom, delta.y / camera.zoom});
@@ -591,7 +617,7 @@ void Renderer::UpdateStrategy(World& world, Save& save, Gameplay& game, Ui& ui,
         ui.strategy_cursor_ready = false;
       }
       const bool keyboard = !UiFocusActive() && IsKeyPressed(KEY_ENTER);
-      const bool click = !over_panel && IsMouseButtonPressed(MOUSE_BUTTON_LEFT);
+      const bool click = !over_panel && map_click;
       if (click || keyboard || (!ui.build_pinned && !over_panel)) {
         ui.build_point = GroundUnder(
             keyboard || (!click && ui.strategy_cursor_ready) ? camera.offset
@@ -608,8 +634,8 @@ void Renderer::UpdateStrategy(World& world, Save& save, Gameplay& game, Ui& ui,
                                        ui.build_kind, ui.build_point);
     return;
   }
-  const bool mouse_pick = (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) || quick) &&
-                          OnStrategyMap(GetMousePosition(), ui);
+  const bool mouse_pick =
+      (map_click || quick) && OnStrategyMap(GetMousePosition(), ui);
   const bool keyboard_pick = !UiFocusActive() && IsKeyPressed(KEY_ENTER) &&
                              !IsKeyDown(KEY_LEFT_CONTROL) &&
                              !IsKeyDown(KEY_RIGHT_CONTROL);
@@ -1362,6 +1388,21 @@ void Renderer::DrawSpread(float spine, float top, float half, float height) {
              half, height, is_left, extent, lift);
   }
 }
+namespace {
+void OpenTutorial(const Save& save, Ui& ui) {
+  ui.realm_open = ui.strategy_goals = ui.work_picker = false;
+  ui.command_target = {};
+  ui.guide_dismissed = true;
+  ui.opening_guide = save.turn < 50;
+  if (!ui.opening_guide) {
+    // The live checklist has ended; the opening lesson is still readable.
+    ui.chapter = 0;
+    ui.book_page = 0;
+    ui.book_cover = false;
+    ui.manual_open = true;
+  }
+}
+}  // namespace
 void Renderer::DrawShortcuts(Save& save, Ui& ui,
                              const ShortcutAnchors& layout) {
   using enum ShortcutAnchors::Destination;
@@ -1569,6 +1610,9 @@ void Renderer::DrawShortcuts(Save& save, Ui& ui,
   if (extra(kGoals, "Goals", KEY_B)) {
     ui.strategy_goals = true;
     ui.roster_folded = false;
+  }
+  if (extra(kTutorial, "First 50 turns", KEY_Z)) {
+    OpenTutorial(save, ui);
   }
   if (extra(kOrders, "Trade", KEY_T)) {
     state(4);
@@ -1944,7 +1988,7 @@ void Renderer::DrawOceanDesk(Save& save, Ui& ui) {
                400, 171);
         }
         line(coast.stage == 3 ? Tr("Supplies only · 10 fish")
-             : passenger < 0  ? Tr("Report a separate dockworker")
+             : passenger < 0  ? Tr("Send a separate dockworker")
                               : Tr("Settle permanently") + ": " +
                                     ResidentName(save, passenger),
              400, 213, kTeal);
@@ -2172,7 +2216,9 @@ enum class DestinationPage {
   kProjects,
   kTrade,
   kGrowth,
+  kConstruction,
   kTree,
+  kTutorial,
   kManual,
   kAtlas,
   kDiplomacy,
@@ -2209,6 +2255,7 @@ const auto& NavigationSections() {
         Skyline::kMill,
         {{kResources, "Resources", "chest", InputAction::kInventory},
          {kProduction, "Production", "pickaxe", InputAction::kCraft},
+         {kConstruction, "Construction", "town"},
          {kGrowth, "Growth", "good_0"},
          {kTrade, "Trade", "coins"},
          {kProjects, "Projects", "book", InputAction::kQuests}}},
@@ -2216,7 +2263,8 @@ const auto& NavigationSections() {
         Mark::kBook,
         Skyline::kCastle,
         {{kTree, "Skills & research", "book", InputAction::kProgress},
-         {kManual, "Field manual", "chest", InputAction::kManual}}},
+         {kManual, "Field manual", "chest", InputAction::kManual},
+         {kTutorial, "First 50 turns", "book"}}},
        {"World",
         Mark::kCompass,
         Skyline::kHarbor,
@@ -2271,6 +2319,9 @@ void OpenDestination(Save& save, Ui& ui, int city, DestinationPage page) {
     case kGrowth:
       town(6);
       break;
+    case kConstruction:
+      town(kConstructionTab);
+      break;
     case kHistory:
       town(7);
       break;
@@ -2283,6 +2334,9 @@ void OpenDestination(Save& save, Ui& ui, int city, DestinationPage page) {
       ui.summary.tab = 4;
       ui.summary.editable = true;
       ui.summary.status.clear();
+      break;
+    case kTutorial:
+      OpenTutorial(save, ui);
       break;
     case kManual:
       ui.manual_open = true;
@@ -2312,6 +2366,9 @@ void OpenDestination(Save& save, Ui& ui, int city, DestinationPage page) {
 }  // namespace
 void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
                                const Camera2D& camera) {
+  if (!ui.government || ui.gov_tab != kConstructionTab) {
+    ui.build_here_city = -1;
+  }
   const float w = GetScreenWidth(), h = GetScreenHeight();
   const float side = 266, right = w - side - 12;
   const bool planning = save.turn_steps == 0;
@@ -2400,26 +2457,29 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
     const float x = w / 2 - 300, y = h - 148;
     ui.build_panel = {x, y, 600, 136};
     Panel(ui.build_panel);
-    label(plan.name + "   ·   " + Settlements()[ui.build_city].name +
-              "   ·   " + std::to_string(BuildTurns(plan.id)) + " turns",
+    label(Tr(plan.name) + "   ·   " + Settlements()[ui.build_city].name +
+              "   ·   " + Tr("Turns left") + ": " +
+              std::to_string(BuildTurns(plan.id)),
           x + 18, y + 20, 566, 19, kAccent);
-    label("Wood " + std::to_string(plan.wood) + "    Stone " +
-              std::to_string(plan.stone) + "    Gold " +
+    label(Tr("Wood") + " " + std::to_string(plan.wood) + "    " + Tr("Stone") +
+              " " + std::to_string(plan.stone) + "    " + Tr("Gold") + " " +
               std::to_string(plan.coins) +
-              (plan.id == "house"       ? "    +4 housing"
-               : plan.id == "extension" ? "    +2 housing"
+              (plan.id == "house"       ? "    " + Tr("Housing") + " +4"
+               : plan.id == "extension" ? "    " + Tr("Housing") + " +2"
                                         : ""),
           x + 18, y + 46, 566, 16, kPaper);
-    label(ui.build_quote.message, x + 18, y + 70, 566, 16,
+    label(Feedback(ui.build_quote.message), x + 18, y + 70, 566, 16,
           ui.build_quote.ok ? kTeal : kAccent);
-    label(ui.build_pinned ? "Tab / Enter to confirm   ·   Esc to cancel"
-                          : "Click or Enter to pin   ·   Arrows to pan",
+    label(Tr(ui.build_pinned ? "Tab / Enter to confirm   ·   Esc to cancel"
+                             : "Click or Enter to pin   ·   Arrows to pan"),
           x + 18, y + 108, 305, 15, kSoft);
     if (button("Build", {x + 330, y + 90, 120, 36}, "confirm:" + plan.id,
                ui.build_pinned && ui.build_quote.ok, true)) {
       const auto result = StartConstruction(world, save, ui.build_city, plan.id,
                                             ui.build_point);
-      ui.strategy_status = result.message;
+      ui.strategy_status =
+          result.ok ? Tr(plan.name) + " · " + Tr("Under construction")
+                    : result.message;
       if (result.ok) {
         ui.build_kind.clear();
         ui.strategy_quote_key.clear();
@@ -2460,12 +2520,25 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
   Emblem(Mark::kPine, {44, 37}, 30, kPaper);
   if (city >= 0 && city < static_cast<int>(save.stocks.size())) {
     const auto& stock = save.stocks[city];
-    label(Settlements()[city].name, 74, 27, city_width - 76, 19, kAccent);
     const int food = stock[2] + stock[4], people = CityPopulation(save, city);
-    LedgerText(Tr("Turn") + " " + std::to_string(save.turn + 1) + "   ·   " +
-                   std::to_string(people) + "/" +
-                   std::to_string(save.housing[city]) + " " + Tr("housed"),
+    label(Settlements()[city].name, 74, 27, city_width - 121, 19, kAccent);
+    LedgerText(
+        std::to_string(people) + "/" + std::to_string(save.housing[city]),
+        {city_width - 44, 17, 50, 20}, 15, kSoft);
+    const auto season = Tr(kSeasons[SeasonIndex(save.turn)]);
+    LedgerText(Tr("Turn") + " " + std::to_string(save.turn + 1) + " · " +
+                   Tr("Year") + " " + std::to_string(CalendarYear(save.turn)) +
+                   " · " + season,
                {74, 38, city_width - 84, 19}, 15, kSoft, false);
+    if (CheckCollisionPointRec(mouse, ui.header_bounds[0])) {
+      ui.strategy_hint =
+          Tr("Year") + " " + std::to_string(CalendarYear(save.turn)) + " · " +
+          season + " · " + Tr("Day") + " " +
+          std::to_string(CalendarDay(save.turn)) + " · " +
+          std::to_string(kDaysPerTurn) + " " + Tr("days per turn") + " · " +
+          std::to_string(people) + "/" + std::to_string(save.housing[city]) +
+          " " + Tr("housed");
+    }
     const float slot = (resource_width - 16) / 5;
     auto stat = [&](int index, const std::string& icon,
                     const std::string& title, int value, Color color = kPaper) {
@@ -3669,7 +3742,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
                       ? Tr("Navigator") + " + " + Tr("Sailor") + " + " +
                             Tr(Profession(SurveySpecialty(model)))
                   : port->IsSurvey() ? "Captain + Navigator training"
-                                     : "Report trained crew to shipyard",
+                                     : "Send trained crew to the shipyard",
                   26, 325, 290, 15, kPaper);
           }
           if (button("Repair", {26, 347, 100, 32}, "refit:" + id,
@@ -3755,7 +3828,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
         }
         if (UiFocused(select) || CheckCollisionPointRec(mouse, select)) {
           ui.strategy_hint =
-              !missing.empty() ? missing
+              !missing.empty() ? Feedback(missing)
               : survey ? "Map unobstructed underwater contacts next turn"
                        : "Straight course up to 900 · launch or land within 96 "
                          "of shore";
@@ -3961,11 +4034,12 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
           ui.strategy_hint =
               Settlements()[resident->city].name + "   ·   " +
               ResidentName(save, npc) + "   ·   " +
-              std::to_string(resident->health) + " HP   ·   " +
+              std::to_string(resident->health) + " " + Tr("HP") + "   ·   " +
               (resident->state == "active"
-                   ? (SeaDuty(save, npc) ? duty(*resident)
-                                         : ResidentOrderLabel(*resident))
-                   : resident->state);
+                   ? (SeaDuty(save, npc)
+                          ? duty(*resident)
+                          : ResidentOrderLabel(*resident, ActiveLanguage()))
+                   : Tr(resident->state));
         }
         if (!ui.shortcuts_open &&
             UiActivate(box, planning && resident->state == "active",
@@ -4122,7 +4196,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
       const float top = h - 118 - height;
       ui.order_bounds = {right, top, side, height};
       panel(ui.order_bounds);
-      label("REPEATING WORK", right + 14, top + 24, 195, 16, kAccent);
+      label(Tr("REPEATING WORK"), right + 14, top + 24, side - 60, 16, kAccent);
       if (button("X", {right + side - 40, top + 7, 32, 31}, "close-work")) {
         ui.work_picker = false;
       }
@@ -4150,16 +4224,22 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
       const bool garrison = kind == "enemy" && ui.command_target.city >= 0;
       const bool patrol = kind == "ground" && resident &&
                           resident->job == "guard" && resident->trained;
+      const int site_city =
+          kind == "ground" && !voyage
+              ? SurfaceCityAt(save, ui.command_target.position)
+              : -1;
+      const bool can_build_here = site_city >= 0 && OwnsCity(save, site_city);
       const float height =
-          voyage            ? 160
-          : patrol          ? (resident->commander == resident->npc ? 272 : 236)
-          : kind == "enemy" ? (garrison ? 217 : 181)
-          : kind == "resource" ? 92
-                               : 200;
+          (can_build_here ? 36.f : 0.f) +
+          (voyage   ? 160
+           : patrol ? (resident->commander == resident->npc ? 272 : 236)
+           : kind == "enemy"    ? (garrison ? 217 : 181)
+           : kind == "resource" ? 92
+                                : 200);
       ui.order_bounds = {right, h - 118 - height, side, height};
       panel(ui.order_bounds);
       float y = ui.order_bounds.y + 8;
-      label(ui.command_target.label, right + 14, y + 15, side - 60, 18,
+      label(TargetLabel(ui.command_target), right + 14, y + 15, side - 60, 18,
             kAccent);
       bool dismiss =
           button("X", {right + side - 40, y, 32, 30}, "close-target");
@@ -4196,15 +4276,15 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
           dismiss = result.ok;
         }
         if (UiFocused(box) || CheckCollisionPointRec(GetMousePosition(), box)) {
-          ui.strategy_hint = quote.message;
+          ui.strategy_hint = Feedback(quote.message);
         }
         y += 36;
       };
       if (kind == "building") {
         const auto& target = ui.command_target;
-        label(Settlements()[target.city].name + "   ·   Housing " +
-                  std::to_string(CityPopulation(save, target.city)) + "/" +
-                  std::to_string(save.housing[target.city]),
+        label(Settlements()[target.city].name + "   ·   " + Tr("Housing") +
+                  " " + std::to_string(CityPopulation(save, target.city)) +
+                  "/" + std::to_string(save.housing[target.city]),
               right + 14, y + 14, side - 28, 15, kPaper);
         y += 35;
         if (target.structure == "house" &&
@@ -4218,14 +4298,17 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
           ClearUiFocus();
         }
         y += 36;
-        if (button("Town growth", {right + 12, y, side - 24, 30}, "town-growth",
-                   planning)) {
-          manage(target.city, 6);
+        if (button("Construction", {right + 12, y, side - 24, 30},
+                   "town-construction", planning)) {
+          manage(target.city, kConstructionTab);
+          ui.gov_status.clear();
+          ui.state_search_focus = false;
           dismiss = true;
         }
       } else if (voyage) {
         const bool ready = save.vehicle > 0 && OwnsVessel(save, save.vehicle);
-        label(ready ? Vessel(save.vehicle).name : "Select a vessel in World",
+        label(ready ? Tr(Vessel(save.vehicle).name)
+                    : Tr("Select a vessel in World"),
               right + 14, y + 11, side - 28, 15, kTeal);
         y += 28;
         command(OpenWater(save, ui.command_target.position) ? "Sail here"
@@ -4248,24 +4331,25 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
           const bool blocked =
               world.SightBlocked(guard->position, target, save, true);
           label(
-              weapon.name + "   ·   " +
-                  std::to_string(GuardDamage(save, weapon)) + " damage" +
-                  (weapon.kind == "bow"
-                       ? "   ·   " + std::to_string(guard->cargo.ammo) + " ammo"
-                       : ""),
+              Tr(weapon.name) + "   ·   " + Tr("Damage") + " " +
+                  std::to_string(GuardDamage(save, weapon)) +
+                  (weapon.kind == "bow" ? "   ·   " + Tr("Ammo") + " " +
+                                              std::to_string(guard->cargo.ammo)
+                                        : ""),
               right + 14, y + 10, side - 28, 14, kPaper);
-          label(std::to_string(static_cast<int>(distance)) + " / " +
-                    std::to_string(static_cast<int>(reach)) + " range   ·   " +
-                    (blocked            ? "Blocked"
-                     : distance > reach ? "Approach"
-                                        : "In reach"),
+          label(Tr("Range") + " " + std::to_string(static_cast<int>(distance)) +
+                    " / " + std::to_string(static_cast<int>(reach)) +
+                    "   ·   " +
+                    Tr(blocked            ? "Blocked"
+                       : distance > reach ? "Approach"
+                                          : "In reach"),
                 right + 14, y + 32, side - 28, 15,
                 blocked || distance > reach ? kAccent : kTeal);
         } else {
-          label("Select a trained, armed guard", right + 14, y + 10, side - 28,
-                15, kPaper);
-          label("Requires the Militia branch", right + 14, y + 32, side - 28,
-                14, kSoft);
+          label(Tr("Select a trained, armed guard"), right + 14, y + 10,
+                side - 28, 15, kPaper);
+          label(Tr("Requires the Militia branch"), right + 14, y + 32,
+                side - 28, 14, kSoft);
         }
         y += 52;
         if (garrison) {
@@ -4300,6 +4384,19 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
         y += 36;
       } else {
         command("Move / explore here", "move");
+        if (can_build_here) {
+          if (button("Build here", {right + 12, y, side - 24, 30}, "build-here",
+                     planning)) {
+            manage(site_city, kConstructionTab);
+            ui.build_here_city = site_city;
+            ui.build_point = ui.command_target.position;
+            ui.gov_status.clear();
+            ui.state_search_focus = false;
+            ClearUiFocus();
+            dismiss = true;
+          }
+          y += 36;
+        }
         if (patrol) {
           command("Patrol and return", "patrol");
           if (resident->commander == resident->npc) {
@@ -4341,11 +4438,11 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
   }
   const float text_width = subject_width - 90;
   const bool small = subject_width < 265;
-  LedgerText(resident ? ResidentName(save, save.controlled_npc) : "People",
+  LedgerText(resident ? ResidentName(save, save.controlled_npc) : Tr("People"),
              {90, middle - 28, text_width - (small ? 39 : 62), 24}, 21, kPaper,
              false);
   if (resident) {
-    LedgerText(std::to_string(save.health) + (small ? "" : " HP"),
+    LedgerText(std::to_string(save.health) + (small ? "" : " " + Tr("HP")),
                {90 + text_width - (small ? 36 : 60), middle - 26,
                 small ? 36.f : 60.f, 20},
                16, save.health < 30 ? Color{244, 114, 89, 255} : kTeal);
@@ -4363,8 +4460,9 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
         90, middle + 18, text_width, 16,
         resident && resident->order.retry > 0 ? kAccent : kSoft);
   if (resident && CheckCollisionPointRec(mouse, ui.subject_bounds)) {
-    ui.strategy_hint =
-        port_role.empty() ? ResidentOrderLabel(*resident) : port_role;
+    ui.strategy_hint = port_role.empty()
+                           ? ResidentOrderLabel(*resident, ActiveLanguage())
+                           : port_role;
   }
   ui.dock_bounds = {left, middle - 38, width, 76};
   Panel(ui.dock_bounds, 38);
@@ -4410,8 +4508,17 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
     ui.work_picker = !ui.work_picker;
     ui.command_target = {};
   }
-  if (order_button(1, Mark::kStop, "Stop", "stop",
-                   "Cancel the order and keep carried goods")) {
+  const auto stop_key = ActionKey(InputAction::kStopOrder);
+  const bool stop_pressed =
+      planning && resident && !ui.Blocked() && !ui.shortcuts_open &&
+      !ui.manual_open && !ui.work_picker && ui.build_kind.empty() &&
+      !IsKeyDown(KEY_LEFT_SUPER) && !IsKeyDown(KEY_RIGHT_SUPER) &&
+      !IsKeyDown(KEY_LEFT_CONTROL) && !IsKeyDown(KEY_RIGHT_CONTROL) &&
+      ActionPressed(InputAction::kStopOrder);
+  if (order_button(
+          1, Mark::kStop, "Stop", "stop",
+          stop_key + " · " + Tr("Cancel the order and keep carried goods")) ||
+      stop_pressed) {
     ui.strategy_status = CancelResidentOrder(save, save.controlled_npc).message;
     ui.strategy_quote_key.clear();
   }
@@ -4475,8 +4582,8 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
   LedgerText(Tr(planning ? "End turn" : "Resolving"),
              {sun.x - 41, middle + 1, 82, 20}, 16, planning ? kInk : kPaper);
   if (end_hover) {
-    ui.strategy_hint =
-        "Space   ·   Resolve 30 seconds of orders, freight and production";
+    ui.strategy_hint = Tr("Space   ·   End turn") + " · " +
+                       std::to_string(kDaysPerTurn) + " " + Tr("days per turn");
   }
   if (ui.shortcuts_open) {
     if (!ui.shortcuts_used) {
@@ -4516,7 +4623,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
         const auto jobs = std::count_if(
             save.production.begin(), save.production.end(),
             [&](const auto& job) { return job.facility == target.resource; });
-        action = std::to_string(jobs) + " / 8 jobs";
+        action = Tr("Jobs") + ": " + std::to_string(jobs) + " / 8";
       } else {
         action = "Inspect";
       }
@@ -4528,8 +4635,8 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
               48,
           74.f, h - 204);
       Panel({x, y, 220, 48});
-      LedgerText(target.label, {x + 7, y + 3, 206, 23}, 18, kAccent);
-      LedgerText(action, {x + 7, y + 25, 206, 19}, 15, kPaper);
+      LedgerText(TargetLabel(target), {x + 7, y + 3, 206, 23}, 18, kAccent);
+      LedgerText(Tr(action), {x + 7, y + 25, 206, 19}, 15, kPaper);
       break;
     }
   }
@@ -4559,8 +4666,9 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
       label(ui.battle_report, offset + 9, h - 162, span - 18, 15, kAccent,
             true);
     }
-    LedgerText(message.empty() ? "Victory · continue playing" : message,
-               {offset + 10, h - 152, span - 20, 25}, 18, kPaper);
+    LedgerText(
+        message.empty() ? Tr("Victory · continue playing") : Feedback(message),
+        {offset + 10, h - 152, span - 20, 25}, 18, kPaper);
   }
 }
 }  // namespace frontier

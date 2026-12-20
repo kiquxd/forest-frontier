@@ -765,7 +765,22 @@ void Conditions(frontier::Save save, const std::filesystem::path& directory) {
   using frontier::Hazard;
   const int home = save.home_city;
   const auto spring = frontier::TownClimate(save, home);
-  save.turn = 270;
+  for (const auto& planet : frontier::kPlanets) {
+    Check(frontier::CalendarYear(planet.turns - 1) == planet.turns / 20 &&
+              frontier::CalendarDay(planet.turns) == 1,
+          "Campaign calendar drift");
+  }
+  for (int turn = 0; turn < 40; ++turn) {
+    save.turn = turn;
+    const int t = turn % 20;
+    Check(frontier::TownClimate(save, home).season == (t < 5    ? "Spring"
+                                                       : t < 10 ? "Summer"
+                                                       : t < 15 ? "Autumn"
+                                                                : "Winter") &&
+              frontier::CalendarDay(turn) == 1 + 18 * t,
+          "Wrong seasonal boundary");
+  }
+  save.turn = 15;
   Check(frontier::TownClimate(save, home).food < spring.food,
         "Winter reduces local capacity");
   save.turn = 35;
@@ -824,7 +839,9 @@ void Conditions(frontier::Save save, const std::filesystem::path& directory) {
         "Keep closed statements across reload");
   save.stocks[home][2] = 10;
   save.stocks[home][4] = 0;
-  save.plots.push_back({home, 2, 20, false});
+  // The first upkeep bill falls in winter. Half a turn of growth is
+  // enough to ripen this crop unless the failure stops growth entirely.
+  save.plots.push_back({home, 2, save.game_time + 15, false});
   const auto balance = frontier::MoneySupply(save);
   const auto upkeep = frontier::BuildingCost(save, home);
   for (int city = 0; city < static_cast<int>(save.stocks.size()); ++city) {
@@ -1093,7 +1110,8 @@ void OpeningAudit(const std::string& mode) {
             free -= people / 2;
           } else if (policy.starts_with("one_busy")) {
             --free;
-          } else if (policy == "winter_break" && turn < 270) {
+          } else if (policy == "winter_break" &&
+                     frontier::SeasonIndex(turn) != 3) {
             --free;
           } else if (policy == "alternate_shifts" && turn % 2 == 0) {
             --free;
@@ -1549,6 +1567,13 @@ void SurfaceHarvests(frontier::World& world, frontier::Save save) {
           !Harvest(save, bush).ok &&
           GetCitizen(save, npc)->practice.at("farming") == 1,
       "Farmer delivers a single crop and leaves a new unripe target");
+  const auto goals = StateGoals(save, 0);
+  const auto harvest = std::find_if(
+      goals.begin(), goals.end(),
+      [](const auto& goal) { return goal.title == "First farm harvest"; });
+  Check(harvest != goals.end() && harvest->current >= harvest->target &&
+            GetCitizen(save, npc)->order.kind == "idle",
+        "Finishing an exact order must keep the first harvest credited");
 }
 void PlantAndUnload(frontier::World& world, frontier::Save save) {
   const int npc = save.controlled_npc;
@@ -2008,6 +2033,15 @@ void Construction(frontier::World& world, frontier::Save save,
     throw std::runtime_error("No natural site for " + kind);
   };
   const auto house = place("house");
+  auto short_of_wood = save;
+  short_of_wood.stocks[city][0] = 19;
+  const auto blocked = frontier::QuoteBuilding(short_of_wood, city, "house");
+  Check(!blocked.ok &&
+            blocked.message == frontier::QuoteConstruction(world, short_of_wood,
+                                                           city, "house", house)
+                                   .message &&
+            frontier::QuoteBuilding(save, city, "house").ok,
+        "Catalogue and site preview agree on local materials");
   auto housing_plan = save;
   housing_plan.housing[city] = frontier::CityPopulation(housing_plan, city);
   housing_plan.cabinets[city].rules.expand_housing = true;
@@ -2045,7 +2079,8 @@ void Construction(frontier::World& world, frontier::Save save,
           crossing.coins == gold,
       "A footprint cannot occupy an existing road");
   save.skills.erase("gathering");
-  Check(!frontier::StartConstruction(world, save, city, "house", house).ok,
+  Check(!frontier::QuoteBuilding(save, city, "house").ok &&
+            !frontier::StartConstruction(world, save, city, "house", house).ok,
         "Construction checks ancestors");
   save.skills.insert("gathering");
   Check(!frontier::StartConstruction(world, save, city, "house", center).ok &&

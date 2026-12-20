@@ -24,9 +24,9 @@ struct Section {
 constexpr std::array<Section, 5> kSections = {
     {{"Language", "civic_charter", 0, 0, Skyline::kCastle},
      {"Video", "navigation_school", 1, 5, Skyline::kMill},
-     {"Interface", "apprenticeship", 6, 8, Skyline::kNightWatch},
-     {"Audio", "sailing", 9, 11, Skyline::kHarbor},
-     {"Controls", "engineering", 12, 12, Skyline::kCastle}}};
+     {"Interface", "apprenticeship", 6, 10, Skyline::kNightWatch},
+     {"Audio", "sailing", 11, 13, Skyline::kHarbor},
+     {"Controls", "engineering", 14, 14, Skyline::kCastle}}};
 // Only the view is grouped. Binding conflicts and serialization always use
 // the original action index, including older bindings kept for round trips.
 const std::array<std::vector<int>, 4>& BindingGroups() {
@@ -41,7 +41,7 @@ const std::array<std::vector<int>, 4>& BindingGroups() {
                         kProgress, kQuests, kQuestAction}) {
       result[1].push_back(static_cast<int>(action));
     }
-    for (auto action : {kTalk, kGather}) {
+    for (auto action : {kTalk, kGather, kStopOrder}) {
       result[2].push_back(static_cast<int>(action));
     }
     for (int i = 0; i < kInputActions; ++i) {
@@ -105,7 +105,7 @@ bool DrawSettingsPanel(Renderer& renderer, SettingsPanel& panel,
   SetUiNavigationLayer(panel.pending_key < 0 && !panel.capturing);
   renderer.LedgerText(Tr(panel.controls ? "Controls" : "Settings"),
                       {60, 118, w - 530, 44}, 26, {232, 193, 117, 255}, false);
-  if (!panel.controls && panel.selection >= 9 && panel.selection <= 11 &&
+  if (!panel.controls && panel.selection >= 11 && panel.selection <= 13 &&
       SettingButton(renderer, {w - 460, box.y + 8, 200, 44},
                     panel.draft.music_mode == 4 ? "Music: Off" : "Music: On")) {
     panel.draft.music_mode = panel.draft.music_mode == 4 ? 0 : 4;
@@ -302,6 +302,10 @@ bool DrawSettingsPanel(Renderer& renderer, SettingsPanel& panel,
             Tr(panel.draft.high_contrast ? "high" : "standard"),
         Tr("Economy hints") + ": " +
             Tr(panel.draft.economy_hints ? "on" : "off"),
+        Tr("Drag sensitivity") + ": " +
+            std::to_string(std::lround(panel.draft.drag_sensitivity * 100)) +
+            "%",
+        Tr("Map inertia") + ": " + Tr(panel.draft.drag_inertia ? "on" : "off"),
         Tr("Background music") + ": " +
             Tr(std::array<const char*, 5>{"Automatic", "Forest", "Harbor",
                                           "Depths",
@@ -352,7 +356,7 @@ bool DrawSettingsPanel(Renderer& renderer, SettingsPanel& panel,
         category = i;
         panel.selection = section.first;
         panel.notice.clear();
-        panel.controls = section.first == 12;
+        panel.controls = section.first == 14;
       }
     }
     const auto& section = kSections[category];
@@ -391,7 +395,7 @@ bool DrawSettingsPanel(Renderer& renderer, SettingsPanel& panel,
     const auto sample =
         category == 1   ? std::to_string(panel.draft.width) + " × " +
                               std::to_string(panel.draft.height)
-        : category == 3 ? labels[9]
+        : category == 3 ? labels[11]
                         : Translate("Forest", language) + "  ·  " +
                               Translate("Turn", language) + " 12";
     renderer.LedgerText(
@@ -423,8 +427,9 @@ bool DrawSettingsPanel(Renderer& renderer, SettingsPanel& panel,
     for (int row = section.first; row <= section.last; ++row) {
       Rectangle control{left, top + (row - section.first) * stride, width,
                         stride - 9};
-      const bool slider = row == 4 || row == 10 || row == 11;
-      const bool toggle = row == 1 || row == 5 || row == 7 || row == 8;
+      const bool slider = row == 4 || row == 9 || row == 12 || row == 13;
+      const bool toggle =
+          row == 1 || row == 5 || row == 7 || row == 8 || row == 10;
       const float rail = std::min(width * .36f, 296.f);
       const float x = control.x + width - rail - 22;
       const float y = control.y + control.height / 2;
@@ -436,9 +441,11 @@ bool DrawSettingsPanel(Renderer& renderer, SettingsPanel& panel,
                                  : 0);
       if (slider) {
         float& value = row == 4    ? panel.draft.zoom
-                       : row == 10 ? panel.draft.music_volume
+                       : row == 9  ? panel.draft.drag_sensitivity
+                       : row == 12 ? panel.draft.music_volume
                                    : panel.draft.effects_volume;
-        const float low = row == 4 ? .65f : 0.f, high = row == 4 ? 1.7f : 1.f;
+        const float low = row == 4 ? .65f : row == 9 ? .25f : 0.f;
+        const float high = row == 4 ? 1.7f : row == 9 ? 2.f : 1.f;
         if (clicked && IsMouseButtonPressed(MOUSE_BUTTON_LEFT) &&
             GetMousePosition().x >= x - 10) {
           panel.dragging = row;
@@ -458,10 +465,11 @@ bool DrawSettingsPanel(Renderer& renderer, SettingsPanel& panel,
         DrawCircleV({x + fill, y}, 7, kIvory);
       }
       if (toggle) {
-        const bool on = row == 1   ? panel.draft.fullscreen
-                        : row == 5 ? panel.draft.debug
-                        : row == 8 ? panel.draft.economy_hints
-                                   : panel.draft.high_contrast;
+        const bool on = row == 1    ? panel.draft.fullscreen
+                        : row == 5  ? panel.draft.debug
+                        : row == 8  ? panel.draft.economy_hints
+                        : row == 10 ? panel.draft.drag_inertia
+                                    : panel.draft.high_contrast;
         DrawRectangleRounded({control.x + width - 72, y - 12, 54, 24}, 1, 12,
                              on ? Color{98, 152, 112, 255} : kInk);
         DrawCircleV({control.x + width - (on ? 31 : 59), y}, 9,
@@ -521,20 +529,27 @@ bool DrawSettingsPanel(Renderer& renderer, SettingsPanel& panel,
           panel.draft.high_contrast = !panel.draft.high_contrast;
         }
         if (i == 8) {
-          panel.draft.music_mode = (panel.draft.music_mode + delta + 5) % 5;
+          panel.draft.drag_sensitivity = std::clamp(
+              panel.draft.drag_sensitivity + delta * .05f, .25f, 2.f);
         }
         if (i == 9) {
+          panel.draft.drag_inertia = !panel.draft.drag_inertia;
+        }
+        if (i == 10) {
+          panel.draft.music_mode = (panel.draft.music_mode + delta + 5) % 5;
+        }
+        if (i == 11) {
           panel.draft.music_volume =
               std::clamp(panel.draft.music_volume + delta * .1f, 0.f, 1.f);
         }
-        if (i == 10) {
+        if (i == 12) {
           panel.draft.effects_volume =
               std::clamp(panel.draft.effects_volume + delta * .1f, 0.f, 1.f);
         }
         if (i == 7) {
           panel.draft.economy_hints = !panel.draft.economy_hints;
         }
-        if (i == 11) {
+        if (i == 13) {
           panel.controls = true;
         }
       }

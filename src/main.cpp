@@ -156,12 +156,12 @@ Options Parse(int argc, char** argv) {
     } else if (arg == "--panel-smoke") {
       const auto panel = value();
       const std::vector<std::string> tabs = {
-          "residents", "resources", "production", "projects",
-          "orders",    "towns",     "growth",     "history"};
+          "residents", "resources", "production", "projects",    "orders",
+          "towns",     "growth",    "history",    "construction"};
       auto tab = std::find(tabs.begin(), tabs.end(), panel);
       if (tab != tabs.end()) {
         options.state_tab_smoke = static_cast<int>(tab - tabs.begin());
-      } else if (panel == "wardrobe") {
+      } else if (panel == "wardrobe" || panel == "professions") {
         options.state_tab_smoke = 0;
         options.panel_preview = panel;
       } else if (panel == "exchange" || panel == "imports" ||
@@ -323,7 +323,8 @@ Options Parse(int argc, char** argv) {
              "  [--town-smoke preview|site] (hidden town building workflow)\n"
              "  [--panel-smoke "
              "residents|resources|production|projects|orders|towns|growth|"
-             "history|shortcuts|chat|manual|turning|cover|knowledge|language|"
+             "history|construction|shortcuts|chat|manual|turning|cover|"
+             "knowledge|language|"
              "council|pause|"
              "settings-flow|fleet|fleet-map|submarine|island|island-union|"
              "berths|port-works|carrier|carrier-signed|merchant-line|freight-"
@@ -354,6 +355,7 @@ Options Parse(int argc, char** argv) {
         !options.town_smoke.empty()
             ? (options.town_smoke == "preview" ? 60 : 135)
         : options.panel_preview == "ledger-flow"                          ? 80
+        : options.panel_preview == "opening"                              ? 58
         : options.panel_preview == "chat"                                 ? 26
         : options.panel_preview == "survey-globe"                         ? 310
         : options.panel_preview == "discoveries"                          ? 310
@@ -428,20 +430,23 @@ std::string CpuName() {
 }
 // raylib 5 automation IDs update the process-local input state only. Never
 // synthesize system events or move the desktop pointer for background tests.
+void ClickWidget(int frame, int start, const std::string& id) {
+  if (frame == start) {
+    const auto box = frontier::UiTargetBounds(id);
+    if (!box.width) {
+      throw std::runtime_error("Unreachable widget: " + id);
+    }
+    PlayAutomationEvent(
+        {0, 7, {int(box.x + box.width / 2), int(box.y + box.height / 2)}});
+    PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+  } else if (frame == start + 1) {
+    PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+  }
+}
 void LedgerSmokeInput(int frame, const frontier::Ui& ui,
                       const frontier::Save& save) {
   auto click = [&](int start, const std::string& id) {
-    if (frame == start) {
-      const auto box = frontier::UiTargetBounds(id);
-      if (!box.width) {
-        throw std::runtime_error("Unreachable widget: " + id);
-      }
-      PlayAutomationEvent(
-          {0, 7, {int(box.x + box.width / 2), int(box.y + box.height / 2)}});
-      PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
-    } else if (frame == start + 1) {
-      PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
-    }
+    ClickWidget(frame, start, id);
   };
   auto key = [&](int start, int code) {
     if (frame == start || frame == start + 1) {
@@ -458,8 +463,9 @@ void LedgerSmokeInput(int frame, const frontier::Ui& ui,
   }
   click(17, "recipe:axe");
   key(20, KEY_N);
-  click(23, "topic:Workforce");
-  click(26, "topic:Turn plan");
+  // Collapse the plan before expanding Workforce on compact screens.
+  click(23, "topic:Turn plan");
+  click(26, "topic:Workforce");
   click(29, "topic:Town policy");
   if (frame == 32 &&
       (!ui.town_topics.at("Workforce") || !ui.town_topics.at("Town policy") ||
@@ -495,7 +501,9 @@ void LedgerSmokeInput(int frame, const frontier::Ui& ui,
     throw std::runtime_error("Turn review did not restore the decision");
   }
 }
-void StrategySmokeInput(int frame, const frontier::Ui& ui) {
+void StrategySmokeInput(int frame, const frontier::Ui& ui,
+                        const Camera2D& camera,
+                        const frontier::Settings& settings) {
   constexpr unsigned kKeyUp = 1, kKeyDown = 2, kMouseUp = 5, kMouseDown = 6,
                      kPosition = 7;
   auto click = [&](int start, int x, int y) {
@@ -513,14 +521,58 @@ void StrategySmokeInput(int frame, const frontier::Ui& ui) {
   };
   const int h = GetScreenHeight();
   const int right = GetScreenWidth() - 120;
+  // Drag from the town centre without selecting the building. A second
+  // gesture on the flat atlas must pan without starting a note.
+  static frontier::Vec start;
+  const bool atlas = frame >= 119;
+  const int phase = frame - (atlas ? 123 : 3);
+  const auto center = atlas ? ui.map_center : ui.strategy_camera;
+  if (phase == 0) {
+    start = center;
+    auto test = settings;
+    test.drag_inertia = atlas;
+    test.drag_sensitivity = 1.5f;
+    frontier::SetActiveSettings(test);
+    PlayAutomationEvent({0, kPosition, {GetScreenWidth() / 2, h / 2}});
+    PlayAutomationEvent({0, kMouseDown, {MOUSE_BUTTON_LEFT}});
+  } else if (phase == 1) {
+    PlayAutomationEvent(
+        {0, kPosition, {GetScreenWidth() / 2 + 60, h / 2 + 20}});
+  } else if (phase == 2) {
+    PlayAutomationEvent({0, kMouseUp, {MOUSE_BUTTON_LEFT}});
+  } else if (phase == 4) {
+    const auto pixels =
+        atlas ? (start - center) * (std::min(GetScreenWidth() - 120, h - 160) /
+                                    (2 * ui.map_range))
+              : frontier::Project(start - center) * camera.zoom;
+    if (ui.map_journal || ui.government || !ui.command_target.label.empty() ||
+        (atlas
+             ? (!ui.cartography || ui.globe || pixels.x <= 90 || pixels.y <= 30)
+             : frontier::Length(pixels - frontier::Vec{90, 30}) > .5f)) {
+      throw std::runtime_error(
+          "Map drag selected a target or moved incorrectly: " +
+          std::to_string(pixels.x) + ", " + std::to_string(pixels.y));
+    }
+    frontier::SetActiveSettings(settings);
+  }
+  key(119, KEY_M);
+  key(121, KEY_G);
+  key(127, KEY_ESCAPE);
   click(10, 185, 93);
   click(14, 36, 183);
   click(19, 36, 137);
   click(25, ui.work_bounds.x + ui.work_bounds.width / 2,
         ui.work_bounds.y + ui.work_bounds.height / 2);
   click(30, right, h - 150);
-  click(35, right, h - 372);
+  const auto& orders = frontier::WorkOrders();
+  const auto berries =
+      std::find_if(orders.begin(), orders.end(), [](const auto& order) {
+        return order.kind == "gather" && order.good == 2;
+      });
+  click(35, right,
+        ui.order_bounds.y + 49 + 37 * (berries - orders.begin()) + 16);
   key(42, KEY_SPACE);
+  key(116, KEY_X);
   const auto nav = ui.header_bounds[2];
   click(130, nav.x + 10 + (nav.width - 20) * .7f, 35);
   key(132, KEY_DOWN);
@@ -606,7 +658,8 @@ void ShortcutSmokeInput(int frame, const frontier::Ui& ui) {
   hold(KEY_RIGHT_ALT, 59, 75);
 }
 void TownSmokeInput(int frame, frontier::World& world, frontier::Save& save,
-                    const frontier::Ui& ui, const Camera2D& camera) {
+                    const frontier::Ui& ui, const Camera2D& camera,
+                    bool from_map) {
   const int city = save.home_city;
   const auto center = frontier::Settlements()[city].pos;
   auto click = [](float x, float y) {
@@ -656,23 +709,48 @@ void TownSmokeInput(int frame, frontier::World& world, frontier::Save& save,
         break;
       }
     }
+  } else if (from_map && frame == 40) {
+    for (int y = 224; y >= -224; y -= 16) {
+      for (int x = 224; x >= -224; x -= 16) {
+        const auto point = center + frontier::Vec{float(x), float(y)};
+        if (frontier::PickCommandTarget(world, save, point).kind == "ground" &&
+            frontier::QuoteConstruction(world, save, city, "house", point).ok) {
+          pick(point, 0);
+          return;
+        }
+      }
+    }
+    throw std::runtime_error("No clear land for Build here");
+  } else if (from_map && frame == 44) {
+    const auto box = frontier::UiTargetBounds("strategy:build-here");
+    if (!box.width) {
+      throw std::runtime_error("Build here missing on " +
+                               ui.command_target.kind);
+    }
+    click(box.x + box.width / 2, box.y + box.height / 2);
   } else if (frame == 40) {
     pick(center, 70);
   } else if (frame == 44) {
     if (!ui.government || !ui.town_hall) {
       throw std::runtime_error("Hall click failed");
     }
-    const auto box = ui.state_tabs[6];
+    const auto box = ui.state_tabs[frontier::kConstructionTab];
     click(box.x + box.width / 2, box.y + box.height / 2);
-  } else if (frame == 46) {
-    const auto box = ui.state_tabs[6];
+  } else if (!from_map && frame == 46) {
+    const auto box = ui.state_tabs[frontier::kConstructionTab];
     click(box.x + box.width / 2, box.y + box.height / 2);
   } else if (frame == 48) {
+    if (ui.gov_tab != frontier::kConstructionTab || !ui.housing_button.width) {
+      throw std::runtime_error("Construction catalogue did not open");
+    }
     const auto box = ui.housing_button;
     click(box.x + box.width / 2, box.y + box.height / 2);
   } else if (frame == 54) {
     if (ui.build_kind != "house") {
       throw std::runtime_error("Housing placement failed");
+    }
+    if (from_map) {
+      return;
     }
     for (int y = 240; y >= -240; y -= 16) {
       for (int x = 240; x >= -240; x -= 16) {
@@ -1155,6 +1233,11 @@ int Play(const Options& options) {
     frontier::FoundBerryGarden(save);
   }
   save.strategy_mode = true;
+  if (options.panel_preview == "professions") {
+    auto* model = frontier::GetCitizen(save, save.controlled_npc);
+    model->practice = {
+        {"workbench", 8}, {"farming", 3}, {"reporter", 5}, {"mining", 0}};
+  }
   if (options.panel_preview == "wardrobe") {
     auto* model = frontier::GetCitizen(save, save.controlled_npc);
     model->practice = {
@@ -1602,7 +1685,8 @@ int Play(const Options& options) {
           }
         }
       } else if (!options.town_smoke.empty()) {
-        TownSmokeInput(frame_count, world, save, ui, camera);
+        TownSmokeInput(frame_count, world, save, ui, camera,
+                       options.town_smoke == "preview");
       }
       if (options.panel_preview.starts_with("carrier")) {
         if (frame_count == 20 ||
@@ -1783,6 +1867,22 @@ int Play(const Options& options) {
       }
       if (options.panel_smoke == 18) {
         // Raylib automation changes the hidden window's input state only.
+        if (options.panel_preview == "opening") {
+          ClickWidget(frame_count, 32, "strategy:dismiss-guide");
+          ClickWidget(frame_count, 35, "section:Knowledge");
+          ClickWidget(frame_count, 38, "destination:First 50 turns");
+          ClickWidget(frame_count, 41, "strategy:dismiss-guide");
+          if ((frame_count == 35 || frame_count == 44) && ui.opening_guide) {
+            throw std::runtime_error("Tutorial did not close");
+          }
+          if (frame_count == 44 || frame_count == 49) {
+            PlayAutomationEvent(
+                {0, frame_count == 44 ? 2u : 1u, {KEY_LEFT_ALT}});
+          }
+          if (frame_count == 46 || frame_count == 47) {
+            PlayAutomationEvent({0, frame_count == 46 ? 2u : 1u, {KEY_Z}});
+          }
+        }
         if (frame_count == 10) {
           const auto box = frontier::UiTargetBounds("strategy:farming-guide");
           PlayAutomationEvent(
@@ -1901,6 +2001,14 @@ int Play(const Options& options) {
         }
         PlayAutomationEvent(
             {0, frame_count == 23 ? 6u : 5u, {MOUSE_BUTTON_LEFT}});
+      }
+      if (options.panel_preview == "professions") {
+        ClickWidget(frame_count, 27,
+                    "professions:" + std::to_string(save.controlled_npc));
+        if (frame_count == 32 &&
+            (!ui.show_professions || save.turn || save.turn_steps)) {
+          throw std::runtime_error("Could not inspect resident practice");
+        }
       }
       if (options.panel_preview == "wardrobe" && frame_count >= 27 &&
           frame_count <= 36) {
@@ -2060,10 +2168,48 @@ int Play(const Options& options) {
           PlayAutomationEvent({0, phase == 0 ? 6u : 5u, {MOUSE_BUTTON_LEFT}});
         }
       }
-      if (options.panel_smoke == 10 && frame_count == 25) {
-        ui.town_topics["Turn plan"] = false;
-        ui.town_topics["Governor"] = true;
-        ui.town_scroll = 350;
+      if (options.panel_smoke == 10) {
+        if (frame_count == 27 &&
+            !frontier::UiTargetBounds("topic:Governor").width) {
+          PlayAutomationEvent({0, 2, {KEY_PAGE_DOWN}});
+        } else if (frame_count == 28) {
+          PlayAutomationEvent({0, 1, {KEY_PAGE_DOWN}});
+        }
+        if (frame_count == 24 || frame_count == 30) {
+          const auto box = frontier::UiTargetBounds(
+              frame_count == 24 ? "topic:Turn plan" : "topic:Governor");
+          if (!box.width) {
+            throw std::runtime_error("Town topic unreachable at frame " +
+                                     std::to_string(frame_count));
+          }
+          PlayAutomationEvent(
+              {0,
+               7,
+               {int(box.x + box.width / 2), int(box.y + box.height / 2)}});
+          PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
+        } else if (frame_count == 25 || frame_count == 31) {
+          PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
+        }
+        if (frame_count == 34 || frame_count == 39) {
+          const auto id =
+              "town-plan:" + std::to_string(ui.gov_city) + ":delegate";
+          if (!ui.government || ui.gov_tab != 5 || ui.council_open ||
+              !ui.town_topics.at("Governor") ||
+              !frontier::UiTargetBounds(id).width) {
+            throw std::runtime_error(
+                "Governor controls hidden: open=" +
+                std::to_string(ui.town_topics.at("Governor")) +
+                " scroll=" + std::to_string(ui.town_scroll));
+          }
+        }
+        if (frame_count == 36 && ui.Blocked()) {
+          throw std::runtime_error("Closing Governor exposed another menu");
+        }
+        if (frame_count >= 34 && frame_count <= 37) {
+          PlayAutomationEvent({0,
+                               frame_count % 2 ? 1u : 2u,
+                               {frame_count < 36 ? KEY_ESCAPE : KEY_N}});
+        }
       }
       if (options.panel_smoke == 9 && frame_count == 25) {
         const int town = save.home_city == 2 ? 3 : 2;
@@ -2115,7 +2261,22 @@ int Play(const Options& options) {
         }
       }
       if (options.strategy_smoke) {
-        StrategySmokeInput(frame_count, ui);
+        StrategySmokeInput(frame_count, ui, camera, live_settings);
+        if (frame_count == 116 || frame_count == 119) {
+          const auto* resident =
+              frontier::GetCitizen(save, save.controlled_npc);
+          if (!resident || save.turn != 1 || save.turn_steps ||
+              (frame_count == 116 ? resident->order.kind != "gather" ||
+                                        resident->order.good != 2
+                                  : resident->order.kind != "idle")) {
+            throw std::runtime_error(
+                "Stop shortcut failed at frame " + std::to_string(frame_count) +
+                " " + (resident ? resident->order.kind : "missing") + " turn " +
+                std::to_string(save.turn) + " blocked " +
+                std::to_string(ui.Blocked()) + " picker " +
+                std::to_string(ui.work_picker) + " " + ui.strategy_status);
+          }
+        }
         if (frame_count == 16 || frame_count == 21) {
           const auto residents = frontier::FindResidents(save, "");
           const int expected = frame_count == 16 ? 1 : 0;
@@ -2160,12 +2321,13 @@ int Play(const Options& options) {
       }
       if (options.panel_preview == "settings-flow" && frame_count >= 30) {
         // Change only the draft; capture and cancel a State binding, then
-        // return to Audio. Never apply window changes or write preferences.
+        // adjust both drag options without writing preferences.
         constexpr std::array keys = {
-            KEY_PAGE_DOWN, KEY_DOWN,   KEY_RIGHT, KEY_PAGE_DOWN, KEY_RIGHT,
-            KEY_PAGE_DOWN, KEY_DOWN,   KEY_RIGHT, KEY_PAGE_DOWN, KEY_ENTER,
-            KEY_TAB,       KEY_TAB,    KEY_ENTER, KEY_ENTER,     KEY_ESCAPE,
-            KEY_ESCAPE,    KEY_PAGE_UP};
+            KEY_PAGE_DOWN, KEY_DOWN,    KEY_RIGHT,   KEY_PAGE_DOWN, KEY_RIGHT,
+            KEY_PAGE_DOWN, KEY_DOWN,    KEY_RIGHT,   KEY_PAGE_DOWN, KEY_ENTER,
+            KEY_TAB,       KEY_TAB,     KEY_ENTER,   KEY_ENTER,     KEY_ESCAPE,
+            KEY_ESCAPE,    KEY_PAGE_UP, KEY_PAGE_UP, KEY_UP,        KEY_RIGHT,
+            KEY_UP,        KEY_RIGHT};
         const int index = (frame_count - 30) / 2;
         if (frame_count == 58 &&
             (!settings_panel.capturing || settings_panel.binding_group != 1)) {
@@ -2703,14 +2865,6 @@ int Play(const Options& options) {
           !ui.map_journal && !quit) {
         ui.map_range = std::clamp(
             ui.map_range * (1 - GetMouseWheelMove() * .12f), 900.f, 18000.f);
-        if (IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)) {
-          auto delta = GetMouseDelta();
-          ui.map_center =
-              ui.map_center -
-              frontier::Vec{delta.x, delta.y} *
-                  (ui.map_range * 2 /
-                   std::min(GetScreenWidth() - 120, GetScreenHeight() - 160));
-        }
       }
       const frontier::Resource* resource = nullptr;
       // A closing click belongs to the old layer, including raw map input.
@@ -2846,7 +3000,7 @@ int Play(const Options& options) {
                       {"Ctrl+Enter", ui.road_edit ? "Build entire road"
                                                   : "Assign resident route"},
                       {"Esc", "Cancel plan"},
-                      {"Middle mouse", "Pan"},
+                      {"Left / middle drag", "Pan"},
                       {"Wheel", "Zoom"}};
         ui.hint = ui.road_edit ? "Construction requires a valid route and "
                                  "the full material cost."
@@ -3054,6 +3208,9 @@ int Play(const Options& options) {
     }
     if (options.panel_preview == "settings-flow" &&
         (settings_panel.controls || settings_panel.selection != 9 ||
+         settings_panel.draft.drag_inertia == live_settings.drag_inertia ||
+         settings_panel.draft.drag_sensitivity ==
+             live_settings.drag_sensitivity ||
          settings_panel.draft.width == live_settings.width ||
          settings_panel.draft.text_scale == live_settings.text_scale ||
          settings_panel.draft.music_volume == live_settings.music_volume)) {
@@ -3112,10 +3269,9 @@ int Play(const Options& options) {
     }
     if (options.strategy_smoke) {
       const auto* resident = frontier::GetCitizen(save, save.controlled_npc);
-      if (!resident || resident->order.kind != "gather" ||
-          resident->order.good != 2 || save.turn != 1 || save.turn_steps != 0 ||
-          !ui.realm_open || ui.vessel_preview != 9 || !ui.port_open ||
-          !ui.command_target.label.empty()) {
+      if (!resident || resident->order.kind != "idle" || save.turn != 1 ||
+          save.turn_steps != 0 || !ui.realm_open || ui.vessel_preview != 9 ||
+          !ui.port_open || !ui.command_target.label.empty()) {
         throw std::runtime_error(
             "Background strategy smoke failed: " + ui.strategy_status +
             ", turn " + std::to_string(save.turn) + ", realm " +

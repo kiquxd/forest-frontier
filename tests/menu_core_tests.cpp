@@ -41,9 +41,13 @@ int main() {
     settings.bindings = bindings;
     settings.text_scale = 1.2f;
     settings.high_contrast = true;
+    settings.drag_sensitivity = 1.35f;
+    settings.drag_inertia = true;
     frontier::WriteSettings(root / "settings.json", settings);
     auto loaded_settings = frontier::LoadSettings(root / "settings.json");
     Check(loaded_settings.high_contrast && loaded_settings.text_scale == 1.2f &&
+              loaded_settings.drag_sensitivity == 1.35f &&
+              loaded_settings.drag_inertia &&
               loaded_settings.bindings[5].primary == 80,
           "Settings and control roundtrip");
     nlohmann::json settings_json;

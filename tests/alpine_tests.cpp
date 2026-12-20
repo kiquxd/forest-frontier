@@ -7,6 +7,7 @@
 
 #include "adventure.hpp"
 #include "alpine.hpp"
+#include "careers.hpp"
 #include "discoveries.hpp"
 #include "maritime.hpp"
 #include "nation.hpp"
@@ -102,7 +103,7 @@ void Hike() {
       "Duplicate reservation");
   auto rescue = s;
   auto& rescuer = *GetCitizen(rescue, id);
-  rescuer.practice["rescue"] = 1;
+  rescuer.practice["rescue"] = 3;
   rescuer.practice["climber"] = 8;
   rescuer.practice["guide"] = 8;
   rescuer.practice["weather"] = 1;
@@ -125,6 +126,9 @@ void Hike() {
             rescue.alpine.teams[0].food == food + 1 - ration &&
             rescue.alpine.teams[1].food == other_food - 1 - ration,
         "Rescue failed to transfer one ration");
+  Check(Proficiency(*GetCitizen(rescue, id), "rescue") == 2 &&
+            !Proficiency(*GetCitizen(rescue, leader), "rescue"),
+        "Only the rescuing specialist earns practice");
   auto invalid = rescue;
   invalid.alpine.teams[1].members.front() = leader;
   bool rejected = false;
@@ -164,6 +168,10 @@ void Hike() {
   Check(campaign.alpine.teams.empty() &&
             Reload(campaign).alpine.samples.at(city)[Mineral(peak)] == 1,
         "Economic turn lost the field sample");
+  Check(PracticePoints(*GetCitizen(campaign, id), "porter") == 2 &&
+            PracticePoints(*GetCitizen(campaign, leader), "guide") > 8 &&
+            !Proficiency(*GetCitizen(campaign, id), "guide"),
+        "A returned sample and new ropes credit only trained participants");
   auto retreat = copy;
   for (int n = 0; n < 40 && retreat.alpine.teams.front().stage == 0; ++n) {
     Step(retreat);
@@ -294,7 +302,7 @@ void DisclosureTerms() {
   s.facilities.push_back({city, "press", s.player, s.next_entity++});
   c.workplace = s.facilities.back().id;
   Check(!ReleaseFinding(s, key, Disclosure::kOpen).ok, "No journalist");
-  c.practice["reporter"] = 0;
+  c.practice["press"] = 3;
   int buyer = -1;
   for (int i = 0; i < int(s.owners.size()); ++i) {
     if (s.owners[i] > 0) {
@@ -302,6 +310,8 @@ void DisclosureTerms() {
     }
   }
   Check(ReleaseFinding(s, key, Disclosure::kHeadline).ok, "Cannot announce");
+  Check(PracticePoints(c, "reporter") == 3 && !c.practice.contains("reporter"),
+        "Press preview must not train a second qualification");
   Check(s.registry.entries.at(key).released < 0, "Printed in planning");
   s = Reload(s);
   Step(s);
@@ -352,6 +362,10 @@ void DisclosureTerms() {
   Step(s);
   auto saved = Reload(s);
   const auto& issues = saved.registry.entries.at(key).editions;
+  const auto& writer = *GetCitizen(saved, saved.controlled_npc);
+  Check(PracticePoints(writer, "press") == 5 &&
+            Proficiency(writer, "reporter") == 2,
+        "Both physical editions count, licensing does not");
   Check(issues.size() == 2 && !issues.front().coordinates &&
             issues.back().coordinates && issues.front().publisher == city,
         "Open publication rewrote old headline");

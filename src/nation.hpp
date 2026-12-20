@@ -143,6 +143,7 @@ ProductionProgress GetProductionProgress(const Save& save,
 // This is separate from paused simulation updates and never uses offline time.
 int TickProduction(Save& save, double elapsed_seconds);
 Action CheckPlantResource(const Save& save, int city, int good);
+Action QuoteGreenhouse(const Save& save, int city);
 Action BuildGreenhouse(Save& save, int city);
 bool WinterGrowth(const Save& save, int city);
 Action PlantResource(Save& save, int city, int good);

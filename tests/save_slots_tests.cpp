@@ -9,6 +9,7 @@
 #include "gameplay.hpp"
 #include "json.hpp"
 #include "localization.hpp"
+#include "resident_orders.hpp"
 #include "save_slots.hpp"
 
 namespace {
@@ -101,6 +102,32 @@ int main() {
                 frontier::Translate("Settings", i) != "Settings" &&
                 frontier::Translate("unlisted", i) == "unlisted",
             "Localized labels and English fallback");
+      for (const auto& work : frontier::WorkOrders()) {
+        frontier::Citizen resident;
+        resident.order.kind = work.kind;
+        resident.order.good = work.good;
+        resident.order.status = frontier::kNoReachableResource;
+        const auto label = frontier::ResidentOrderLabel(resident, i);
+        Check(frontier::Translate(work.name, i) != work.name &&
+                  label.starts_with(frontier::Translate(work.name, i)) &&
+                  label.find(frontier::kNoReachableResource) ==
+                      std::string::npos &&
+                  resident.order.status == frontier::kNoReachableResource,
+              "Work commands and their live statuses need localized labels");
+      }
+      const auto missing = frontier::TranslateFeedback(
+          "Silas: Learn the full Gathering branch first", i);
+      Check(frontier::TranslateFeedback("Controlling Stone", i)
+                    .ends_with(": Stone") &&
+                frontier::TranslateFeedback("Assigned work to 12 residents", i)
+                    .ends_with(": 12") &&
+                missing.starts_with("Silas: ") &&
+                missing.find(frontier::Translate("Gathering", i)) !=
+                    std::string::npos &&
+                missing.find("branch first") == std::string::npos &&
+                frontier::TranslateFeedback("Study started · 2 turns", i)
+                    .ends_with(": 2"),
+            "Dynamic order feedback preserves names, skills and lesson counts");
       std::ifstream manual(FRONTIER_ROOT "/content/manual.md");
       Check(manual.good(), "Readable field manual");
       for (std::string line; std::getline(manual, line);) {

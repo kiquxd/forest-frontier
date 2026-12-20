@@ -10,6 +10,7 @@
 #include "adventure.hpp"
 #include "conditions.hpp"
 #include "exchange.hpp"
+#include "localization.hpp"
 #include "maritime.hpp"
 #include "nation.hpp"
 #include "progress.hpp"
@@ -736,7 +737,7 @@ const std::vector<WorkOrderDef>& WorkOrders() {
       {"Gather wood", "gather", 0},    {"Gather stone", "gather", 1},
       {"Gather berries", "gather", 2}, {"Gather reeds", "gather", 3},
       {"Plant trees", "plant", 0},     {"Plant berries", "plant", 2},
-      {"Plant reeds", "plant", 3},     {"Fish", "gather", 4},
+      {"Plant reeds", "plant", 3},     {"Go fishing", "gather", 4},
       {"Mine iron ore", "gather", 6},  {"Mine copper", "gather", 7},
       {"Mine crystal", "gather", 8}};
   return kOrders;
@@ -900,14 +901,23 @@ Action CancelResidentOrder(Save& save, int npc) {
   MarkTownOrder(save, c->city);
   return {true, "Order cancelled; carried goods stay with the resident"};
 }
-std::string ResidentOrderLabel(const Citizen& c) {
-  return c.order.kind == "idle"     ? c.order.status
-         : c.order.kind == "attack" ? "Attack · " + c.order.status
-         : c.order.kind == "unload" ? "Unload · " + c.order.status
-         : c.order.kind == "route"
-             ? "Route · " + c.order.status
-             : (c.order.kind == "gather" ? "Gather " : "Plant ") +
-                   std::string(GoodName(c.order.good)) + " · " + c.order.status;
+std::string ResidentOrderTitle(const Citizen& c, int language) {
+  for (const auto& work : WorkOrders()) {
+    if (work.kind == c.order.kind && work.good == c.order.good) {
+      return Translate(work.name, language);
+    }
+  }
+  return Translate(c.order.kind == "attack"   ? "Attack"
+                   : c.order.kind == "unload" ? "Unload"
+                   : c.order.kind == "route"  ? "Route"
+                                              : "Idle",
+                   language);
+}
+std::string ResidentOrderLabel(const Citizen& c, int language) {
+  const auto status = TranslateFeedback(c.order.status, language);
+  return c.order.kind == "idle"
+             ? status
+             : ResidentOrderTitle(c, language) + " · " + status;
 }
 Action SetWorkPriority(Save& save, const std::vector<int>& residents,
                        int priority) {

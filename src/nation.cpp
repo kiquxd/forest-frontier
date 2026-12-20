@@ -856,7 +856,7 @@ ProductionStatus CheckProduction(const Save& save, int recipe, int source,
             status.artisan >= 0
                 ? qualification + " · " + ResidentName(save, status.artisan)
                 : qualification +
-                      " on site · choose a workshop, then Report or Study",
+                      " on site · choose a workshop, then Approach or Study",
             staffed);
   }
   for (int good = 0; good < kGoodTypes; ++good) {
@@ -941,10 +941,10 @@ Action CancelProduction(Save& save, uint64_t id) {
   return {true, "Job cancelled; reserved materials and fee returned"};
 }
 bool WinterGrowth(const Save& save, int city) {
-  return save.strategy_mode && (save.turn / 90) % 4 == 3 &&
+  return save.strategy_mode && SeasonIndex(save.turn) == 3 &&
          !save.cabinets.at(city).greenhouse;
 }
-Action BuildGreenhouse(Save& save, int city) {
+Action QuoteGreenhouse(const Save& save, int city) {
   if (!save.strategy_mode || save.turn_steps || !ValidCity(save, city) ||
       !OwnsCity(save, city) || save.cabinets.at(city).greenhouse) {
     return {false, "Choose an owned town without a greenhouse during planning"};
@@ -961,10 +961,18 @@ Action BuildGreenhouse(Save& save, int city) {
           })) {
     return {false, "Bring a level 2 Farmer home first"};
   }
-  auto& stock = save.stocks[city];
+  const auto& stock = save.stocks[city];
   if (stock[0] < 16 || stock[1] < 8 || stock[3] < 6) {
     return {false, "Greenhouse needs 16 wood, 8 stone and 6 reeds"};
   }
+  return {true, "Ready"};
+}
+Action BuildGreenhouse(Save& save, int city) {
+  const auto quote = QuoteGreenhouse(save, city);
+  if (!quote.ok) {
+    return quote;
+  }
+  auto& stock = save.stocks[city];
   stock[0] -= 16;
   stock[1] -= 8;
   stock[3] -= 6;
@@ -3005,15 +3013,13 @@ int TickProduction(Save& save, double elapsed_seconds) {
       ++completed;
     }
     if (auto* worker = GetCitizen(save, it->artisan)) {
-      auto& xp = worker->practice[f->kind];
-      xp = std::min(1000000, xp + 1);
+      CreditPractice(*worker, f->kind);
       CreditDeed(save, worker->npc, "Crafted " + recipe.name,
                  product == "steel" ? 5 : 1);
     } else {
       for (auto& local : save.local_artisans) {
         if (local.npc == it->artisan) {
-          auto& xp = local.practice.at(f->kind);
-          xp = std::min(1000000, xp + 1);
+          CreditPractice(local, f->kind);
           break;
         }
       }

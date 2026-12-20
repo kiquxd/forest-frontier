@@ -18,5 +18,6 @@ inline constexpr std::array<Language, 6> kLanguages{{{"en", "English"},
                                                      {"pt", "Português"}}};
 int LanguageIndex(std::string_view code);
 std::string Translate(const std::string& source, int language);
+std::string TranslateFeedback(const std::string& message, int language);
 }  // namespace frontier
 #endif

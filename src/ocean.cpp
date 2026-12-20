@@ -95,7 +95,7 @@ SeaConditions OceanConditions(Vec pos, uint64_t seed, int64_t turn) {
   const auto front =
       ObjectId(int(std::floor(pos.x / 1500)) - int(turn % 6000) / 4,
                int(std::floor(pos.y / 1500)), seed + turn / 60);
-  const bool winter = (turn / 120) % 4 == 3;
+  const bool winter = SeasonIndex(turn) == 3;
   return {pos.y < -22500 && front % 11 == 0,
           pos.y < -22500 && (front >> 8) % (winter ? 5 : 22) == 0,
           turn % 48 >= 32,

@@ -1263,8 +1263,7 @@ Action HarvestInto(Save& save, Inventory& cargo, bool submerged,
     plot->resource.id = save.next_entity++;
     plot->ready = false;
     plot->due = save.game_time + 180;
-    auto& xp = farmer->practice.at("farming");
-    xp = std::min(1000000, xp + 1);
+    CreditPractice(*farmer, "farming");
   } else if (planted) {
     save.plots.erase(plot);
   }

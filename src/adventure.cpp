@@ -474,8 +474,9 @@ std::string ResearchRequirements(const Save& save, const ProgressNode& n,
       out << tr("Research") << ": " << tr(TechnologyName(save.research_topic))
           << " · " << tr("Work left") << ": " << save.research_left << " · ";
     }
-    out << tr(AttendingScholar(save) ? "Scholar present"
-                                     : "Report and study at a connected school")
+    out << tr(AttendingScholar(save)
+                  ? "Scholar present"
+                  : "Approach a connected school, then study")
         << " · ";
   }
   auto add = [&](const char* name, int have, int need) {

@@ -117,13 +117,10 @@ bool ValidProjectSite(const Save& save, const BuildingProject& project) {
   }
   return true;
 }
-Action QuoteConstruction(const World& world, const Save& save, int city,
-                         const std::string& kind, Vec point) {
+Action QuoteBuilding(const Save& save, int city, const std::string& kind) {
   const auto* plan = BuildingPlan(kind);
   if (!plan || !save.nation || !save.strategy_mode || save.turn_steps ||
-      !OwnsCity(save, city) || !std::isfinite(point.x) ||
-      !std::isfinite(point.y) ||
-      Length(point - Settlements()[city].pos) > CityRadius(save, city)) {
+      !OwnsCity(save, city)) {
     return {false, "Choose a site in your town while planning"};
   }
   if (!HasSkill(save, "construction") ||
@@ -150,6 +147,22 @@ Action QuoteConstruction(const World& world, const Save& save, int city,
       [&](const auto& f) { return f.city == city && f.kind == kind; });
   if (!Beds(kind) && count >= FacilityLimit(save, city, kind)) {
     return {false, "Building limit reached, including work in progress"};
+  }
+  if (save.stocks[city][0] < plan->wood || save.stocks[city][1] < plan->stone ||
+      save.coins < plan->coins) {
+    return {false, "Not enough town materials or state gold"};
+  }
+  return {true, "Ready"};
+}
+Action QuoteConstruction(const World& world, const Save& save, int city,
+                         const std::string& kind, Vec point) {
+  const auto quote = QuoteBuilding(save, city, kind);
+  if (!quote.ok) {
+    return quote;
+  }
+  if (!std::isfinite(point.x) || !std::isfinite(point.y) ||
+      Length(point - Settlements()[city].pos) > CityRadius(save, city)) {
+    return {false, "Choose a site in your town while planning"};
   }
   if (!world.ActiveAt(point) || SurfaceCityAt(save, point) != city) {
     return {false, "Choose active land in this town"};
@@ -206,10 +219,6 @@ Action QuoteConstruction(const World& world, const Save& save, int city,
         }
       }
     }
-  }
-  if (save.stocks[city][0] < plan->wood || save.stocks[city][1] < plan->stone ||
-      save.coins < plan->coins) {
-    return {false, "Not enough town materials or state gold"};
   }
   return {true, "Site clear"};
 }

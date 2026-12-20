@@ -38,8 +38,7 @@ Action Print(Save& s, Finding& f, Disclosure access, bool quote = false) {
     }
     for (auto& c : s.citizens) {
       if (c.city != office.city || c.workplace != office.id ||
-          !(Proficiency(c, "reporter") || Proficiency(c, "press")) ||
-          !Available(s, c) ||
+          !Proficiency(c, "reporter") || !Available(s, c) ||
           Length((c.npc == s.controlled_npc ? s.player : c.position) -
                  office.position) > 112) {
         continue;
@@ -57,6 +56,7 @@ Action Print(Save& s, Finding& f, Disclosure access, bool quote = false) {
       f.access = access;
       const bool open = access == Disclosure::kOpen;
       f.editions.push_back({office.city, c.npc, s.turn + 1, open});
+      CreditPractice(c, "reporter");
       f.log.push_back(Settlements()[office.city].name + " Herald · " +
                       std::to_string(s.turn + 1) +
                       (open ? " · full report" : " · announcement"));

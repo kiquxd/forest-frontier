@@ -1,6 +1,6 @@
 ### First turns
 
-**First 50 turns** offers one route through the opening. Close it to play freely; reopen it in **Goals** before turn 50. With the guide off, click the goal title in Goals to cycle through shorter milestones. These are live checks, not rewards or victory requirements.
+**First 50 turns** offers one route through the opening. Close it to play freely. Use **Knowledge → First 50 turns** or **Alt/Option + Z** to resume the live checklist. After 50 turns the same controls open the first lesson in this book. With the guide off, click the goal title in Goals to cycle through shorter milestones. These are live checks, not rewards or victory requirements.
 
 Hold **Option / Alt** on the map to see shortcuts. Press a displayed key while holding the modifier to jump to a screen. The tutorial reminder disappears once you try it. If gathering stalls, check the selected resident's order. A berry patch can run out before you reach five harvests. Try a different resource or explore more home territory.
 
@@ -14,7 +14,7 @@ When a resident answers a question about food or sailing, **Next** can show an e
 
 Select a resident and give an order on the map. Space opens any outstanding town decisions. Review the food balance before approving a plan, then end the turn. If a workshop stalls, check who is physically there and what the local warehouse holds.
 
-Choose a shared state trait and start with one owned town. **K / Knowledge** opens the dependency tree: learn Gathering for free, gather resources, learn Craftsmanship and Tools. In **Production → Change**, select the workbench, stop the resident's previous order and choose **Report**. End turns until a carpenter is there, then queue an Axe. State knowledge is shared; qualifications, health, cargo and gear belong to each resident.
+Choose a shared state trait and start with one owned town. **K / Knowledge** opens the dependency tree: learn Gathering for free, gather resources, learn Craftsmanship and Tools. In **Production → Change**, select the workbench, stop the resident's previous order and choose **Approach**. End turns until a carpenter is there, then queue an Axe. State knowledge is shared; qualifications, health, cargo and gear belong to each resident.
 
 Select a resident from **People** or the map. **Learn** offers the free Gathering lesson, then **Work** opens a list of repeating jobs. Left-click a target to inspect it and choose a contextual order. Hover or focus disabled orders to see requirements. Right-click for a direct move, sail, landing, harvest or attack order. Selecting another resident preserves both residents' orders. The selected resident also works automatically.
 
@@ -27,7 +27,7 @@ The town header shows the current turn and occupied housing. In **People**, each
 - **Attack:** a trained equipped guard with the complete Militia branch engages the selected visible wolf/hostile guard. Inspect the target to see HP, weapon damage, range, ammunition and whether a wall or building blocks the attack. The dashed ring marks reach, not a guaranteed hit. Bow/crossbow attacks use personal ammunition and physical projectiles. Uncommanded guards prioritize enemies winding up an attack within weapon reach; a hit interrupts the windup. Defeating town guards permits claiming a hostile hall after reaching its entrance.
 - At another owned warehouse, **Set resident's home here** changes the resident's home if housing and five destination berries are available. Belongings stay with that resident. **Eat / Heal** spends carried food/potions; **Stop** cancels an order and keeps cargo.
 
-**End turn / Space** resolves thirty seconds of work, movement, combat, freight, growth and production in bounded main-thread steps. Skirmishes play more slowly during guard strikes, projectile flight and impacts. The session-local turn report counts hits, kills and damage taken by residents. Planning, menus, inactive windows and closed worlds grant no production or simulation progress. Orders can span multiple turns. Unfinished turn steps, clocks, orders, cargo and economy persist. Surviving enemies/projectiles still have transient state; see Current limits.
+**End turn / Space** advances the calendar by 18 days. Twenty turns make a year. Planning, menus, inactive windows and closed worlds grant no progress. Orders can span multiple turns. On the map, use **Stop** or **X** (default) to cancel the selected resident's order and keep carried goods. Unfinished turn steps, clocks, orders, cargo and economy persist. Surviving enemies/projectiles still have transient state; see Current limits.
 
 ### Fleet
 
@@ -74,7 +74,7 @@ On time: +1 rating. Late: −2 rating. Lost cargo: −3 rating. Rating ranges fr
 
 **Fit hold +50%** in a dry dock requires Trading, 12 wood, 2 iron and two shipwright turns. Extra spaces round down. The fit follows the ship into reserve and can increase the crew requirement.
 
-Study **Captain** and **Sailor** at a school after learning Seamanship. Report the captain to the shipyard. Holds of 20 or more also need a different resident qualified as a sailor. Crew are committed until they return. A shipwright can also learn to sail but cannot cover both duties at once.
+Study **Captain** and **Sailor** at a school after learning Seamanship. Send the captain to the shipyard with **Approach**. Holds of 20 or more also need a different resident qualified as a sailor. Crew are committed until they return. A shipwright can also learn to sail but cannot cover both duties at once.
 
 For freight, choose another owned port, cycle the resource and use minus/plus to set the quantity. Stone, iron, copper and steel each use two spaces. **Set sail** reserves the cargo and fish for the round trip. Loading, crossing, unloading and return take turns. If the destination changes hands or fills up, the crew brings the cargo back. The atlas marks piers in gold, ships in turquoise and wrecks with a red cross.
 
@@ -82,7 +82,7 @@ For freight, choose another owned port, cycle the resource and use minus/plus to
 
 **Research voyages.** Research Navigation school and teach the same resident Captain and Navigator. Build a dedicated hull in Production, then commission the warehouse copy at an empty pier. A gold pennant marks a research ship. Ordinary and merchant hulls cannot become research ships. The research fleet takes neither freight nor delegations.
 
-Report the crew to the local yard. The Survey Cutter needs only its captain. The Caravel (Astronomy) adds a Sailor. The other four need both residents and a third specialist:
+Use **Approach** to send the crew to the local yard. Survey ships and northern voyages cover more distance per turn on shorter campaigns. This also applies to inland survey walks. Mountain teams have no fixed return date. The Survey Cutter needs only its captain. The Caravel (Astronomy) adds a Sailor. The other four need both residents and a third specialist:
 
 - Research Brig: Cartography and a Cartographer.
 - Expedition Barque: Food preservation and a Ship's doctor.
@@ -101,7 +101,7 @@ Tanks hold 300 sailing turns of fresh water, or 480 on the Expedition Barque. At
 
 **Ocean log → Expeditions.** Cycle the coast below the ship and the mission on the right. After establishing camp, issue the captain a pickaxe for **Prospect**. This reveals local exports. **Natural history** follows a different inland route. Each field party packs three fish. **First contact** opens talks; a second visit adds local sailing directions to the chart.
 
-**Summit expedition.** Prospecting also marks the highest reachable point on the sampled routes from camp. Learn Geology, send a resident to school and choose Mountaineer. Issue that resident a pickaxe. Report the Mountaineer, a Navigator-qualified Captain and a separate Sailor to the Caravel's shipyard. The climbing kit uses four reeds and two steel. The team takes ten fish in addition to the ship's provisions.
+**Summit expedition.** Prospecting also marks the highest reachable point on the sampled routes from camp. Learn Geology, send a resident to school and choose Mountaineer. Issue that resident a pickaxe. Send the Mountaineer, a Navigator-qualified Captain and a separate Sailor to the Caravel's shipyard. The climbing kit uses four reeds and two steel. The team takes ten fish in addition to the ship's provisions.
 
 The sailor stays aboard. The captain and guide walk from camp. Night slows the climb and weather can halt it. Experienced guides cover more ground and lose fewer turns to storms. Halfway up, the team stops to acclimatize for one turn on peaks of 3,000 m, two from 4,000 m and three from 4,500 m. Rest and bad weather count against the same food reserve: one fish every six turns, including the descent.
 
@@ -204,7 +204,7 @@ Select a resident, report to the school in Production (C), then choose Study bes
 
 ### Seasons & upkeep
 
-**State → Towns → Local conditions** shows the local biome, season, yield modifiers, next upkeep bill and previous day's outcome. Each season lasts 90 turns. Woodland favors timber, marshes and the coast favor reeds, and meadows favor foraging. Winter reduces food capacity. The steppe dries out in summer; ports and diving towns benefit from summer fishing.
+**State → Towns → Local conditions** shows the local biome, season, yield modifiers, next upkeep bill and previous turn's outcome. Each season lasts five turns. Woodland favors timber, marshes and the coast favor reeds, and meadows favor foraging. Winter reduces food capacity. The steppe dries out in summer; ports and diving towns benefit from summer fishing.
 
 Forecasts assume clear conditions. Once a turn commits, each town has a 25% chance of exposure. A fair coin drawn from OS randomness decides whether it passes harmlessly (heads) or disrupts that day (tails). Each of the four disruptions has a 3.125% daily chance per town. Reloading a partially resolved turn preserves the outcome.
 
@@ -246,7 +246,7 @@ Each completed turn consumes one berry or fish per active resident in town. Berr
 
 **Use the starting garden.** Up to six residents start with two ripe cultivated bushes; seven or more start with three. These are separate from two wild bushes. Growing towns must plant more themselves. With six residents, two bushes can run short between deliveries. Keep **Balanced** until deliveries cover demand and the reserve is full. If stocks fall, approve **Food** in Towns and free other workers. **Keep orders** pauses town harvesting.
 
-**Train before picking.** An untrained picker clears a cultivated bush permanently. Learn **Gathering**. Select a resident, open **Production → Training** at a workbench or school, **Report**, then **Study** the Farmer course when they arrive. A first course takes two attended turns, or one with a tutor.
+**Train before picking.** An untrained picker clears a cultivated bush permanently. Learn **Gathering**. Select a resident, open **Production → Training** at a workbench or school, choose **Approach**, then **Study** the Farmer course when they arrive. A first course takes two attended turns, or one with a tutor.
 
 **Keep the harvest coming.** Give the Farmer **Work → Gather berries**. They walk to ripe bushes and deliver to the warehouse. An exact order stops after one delivery. Leave repeating work on while the next crop ripens. Select a different resident for wood or crafting. If the Farmer dies, train a replacement.
 
@@ -254,17 +254,17 @@ Each completed turn consumes one berry or fish per active resident in town. Berr
 
 **Expand.** Order **Plant berries** on clear home land. Each site costs two wood and two berries. Fish cannot replace planting berries. Switch back to **Gather berries** when done. **Growth → Plant** creates a single-use warehouse plot; use **Place on map** or a resident planting order for a physical bush.
 
-**Prepare for winter.** Berry crops need six normal turns or twelve full winter turns. Cold slows growth without killing the plants. In **Growth**, build a **Frost-proof greenhouse** with Construction, a local level 2 Farmer, 16 wood, 8 stone and 6 reeds. It restores normal growth for all current and future berry plots in that town. Crop failures still pause growth and gathering.
+**Prepare for winter.** Berry crops need six normal turns or twelve full winter turns. Cold slows growth without killing the plants. In **Economy → Construction → Town upgrades**, build a **Frost-proof greenhouse** with Construction, a local level 2 Farmer, 16 wood, 8 stone and 6 reeds. The upgrade applies immediately to all current and future berry plots in that town. Crop failures still pause growth and gathering.
 
 ### Workshops
 
-**Report** tries the near side of a workshop first, then other approaches around the same building. A resident must physically arrive before starting work. A route can pause if danger approaches or an obstacle appears.
+**Approach** tries the near side of a workshop first, then other approaches around the same building. A resident must physically arrive before starting work. A route can pause if danger approaches or an obstacle appears.
 
 Hover over the resource strip to see carried materials, the berry/fish split, local and state funds, and the previous turn's net wood, stone and food changes for the reported town. Wide layouts also show small changes inline. The six segments beside **End turn** show up to six turns of food at current demand; the number shows the full reserve.
 
 **Resources (Y)** separates **In stock** (town warehouse), **Forecast** (accessible queued steel and management plots) and **Carried** (selected resident). Forecast excludes freight and resident work and cannot be spent. **Deposit all** at the bottom of any warehouse page transfers all carried materials while in town. In **Production (C)**, green requirements are met; coral ones are missing. Material counts read available / required.
 
-**N / State** and the town context action open Residents, Resources, Production, Projects, Trade, Towns, Growth and History. **U** opens Residents, **Y** Resources, **C** Production and **L** Projects. Each workshop reserves inputs in its own town, processes one job at a time and deposits output there. Losing the qualified worker pauses production. Send inputs and products separately by road. Specialist purchases use a chartered wagon; the seller receives payment on unloading.
+**N / State** and the town context action open Residents, Resources, Production, Construction, Projects, Trade, Towns, Growth and History. **U** opens Residents, **Y** Resources, **C** Production and **L** Projects. Each workshop reserves inputs in its own town, processes one job at a time and deposits output there. Losing the qualified worker pauses production. Send inputs and products separately by road. Specialist purchases use a chartered wagon; the seller receives payment on unloading.
 
 In **Production**, expand a workshop type and select a recipe on the left. Read its effect, duration and missing requirements on the right. **Available only** filters recipes. **Queue** reserves inputs. Use **Work orders** to manage queued jobs. Scroll each pane with the wheel, or use **PgUp/PgDn** for the list and **Shift + PgUp/PgDn** for details.
 
@@ -274,7 +274,9 @@ Each order reserves the named artisan. Other residents at the same bench can gat
 
 **Tundra** towns start with three iron sites, one copper outcrop and one crystal outcrop instead of one iron site. More deposits appear on surrounding tundra land. For surface mining, learn Tools and give the worker a pickaxe. Iron needs Ironworking, copper needs Shipbuilding and crystal needs Crystallurgy. Each outcrop yields one unit once. Deep mines and submarine surveys use separate deposits.
 
-Choose **Change** to select a specific workshop, then open **Training**. **Report** sends the selected resident there. **Study** teaches a profession at the selected site. Starting residents already know carpentry. Senior tutors shorten lessons; advanced study needs a tutor or local school. Four successful jobs improve proficiency by one level, up to three. Train a scholar at a connected school to fund research in Knowledge. Each project takes six work units, one to three per staffed turn.
+Choose **Change** to select a specific workshop, then open **Training**. **Approach** sends the selected resident there. **Study** teaches a profession at the selected site. Starting residents already know carpentry. Senior tutors shorten lessons; advanced study needs a tutor or local school. Four successful jobs improve proficiency by one level, up to three. Train a scholar at a connected school to fund research in Knowledge. Each project takes six work units, one to three per staffed turn.
+
+Open **State → Residents → Professions** to see each qualification, its practice bar and which work counts. At **3/4**, one more qualifying action advances that profession. A correspondent earns practice when an issue goes to press, a mountain guide when the team fixes a new rope, and a porter on returning with samples. Level 3 is **Master**. A higher-level resident can teach a junior at the same workplace. Some levels also unlock recipes or improve output; not every profession gets a speed bonus.
 
 ### Regional goods
 
@@ -319,7 +321,7 @@ Develop towns with activity buildings, housing, territory expansion, walls and g
 
 Hover over an owned building to identify it and see the action, remaining construction turns or workshop queue size. Click a town hall for municipal actions, the crate-marked warehouse for stock, or a workshop for its recipes and queue. A forge opens metalworking and a shipyard opens vessel production. Freight carts and residents still load and unload at the depot beside the hall.
 
-In **Economy → Growth**, choose **Build** after learning Construction. Pick land in the active town. Click to pin the preview, or pan with the arrows and press Enter. Confirm with **Build** (Tab, Enter) or cancel with Esc. Town materials and state gold are charged on confirmation. Scaffolding reserves the footprint immediately; housing and workshops become available after two or three completed turns. A house adds four places. Click a completed house to add a single two-place extension.
+Open **Economy → Construction**. Select a building to see its preview, purpose, cost and requirements. Learn Construction, then choose **Choose site**. Click to pin the preview on clear town land, or pan with the arrows and press Enter. You can also select land first and choose **Build here** → **Preview here**. Confirm with **Build** (Tab, Enter) or cancel with Esc. Town materials and state gold are charged on confirmation. Scaffolding reserves the footprint immediately; housing and workshops become available after two or three completed turns. Find ongoing projects under **Under construction**. A house adds four places. Click a completed house to add a single two-place extension.
 
 Builders appear on scaffolding, workers animate during workshop jobs and fishers cast at their actual gathering spot. To patrol, select an armed, trained Militia guard, pick a clear spot in their home town and choose **Patrol and return**. The guard walks between that post and their starting point during turns until reassigned or stopped.
 
@@ -342,21 +344,21 @@ Home returns to the selected resident. G switches to the local chart for roads, 
 
 Six seeded land climates—woodland, meadow, steppe, marsh, highlands and tundra—share their colors with the atlas. Decorative plants and pebbles are scenery. Gathering takes 20% less time for woodland wood, meadow berries, marsh reeds and highland stone or ore. Wild resources outside the starting area vary by region. Borders, selected paths and exact work sites have map overlays.
 
-The strategy HUD provides roster, context orders, city supplies, turn state and goals. **WASD / arrows** pan the camera; **middle drag** pans; **wheel** zooms around the cursor. **Click** inspects an object; unfocused **Enter** inspects the screen centre. **Tab / Shift+Tab**, arrows and Enter navigate the shared focused controls. **M / Atlas**, **K / Knowledge**, and **Esc / menu** remain available. Local camera panning is bounded around the selected resident; the atlas provides the wide strategic overview.
+The strategy HUD provides roster, context orders, city supplies, turn state and goals. **WASD / arrows** pan the camera. **Left-drag or middle-drag** moves the terrain with the pointer. The **wheel** zooms around the cursor. **Click** inspects an object; unfocused **Enter** inspects the screen centre. **Tab / Shift+Tab**, arrows and Enter navigate the shared focused controls. **M / Atlas**, **K / Knowledge**, and **Esc / menu** remain available. Local camera panning is bounded around the selected resident; the atlas provides the wide strategic overview.
 
 The main menu opens on one of four animated landscapes. **Continue** shows the selected world's turn, towns, skills and a local map. Without a valid selection, **New game** is highlighted.
 
 In **New game**, use Left / Right to compare the founding traits. The banner follows the trait. Enter the world name and an optional seed, then select the wax seal to found your state.
 
-In **Settings**, switch tabs with PgUp / PgDn or the wheel. Use Up / Down to select a row and Left / Right to change it. Drag the zoom and volume sliders for fine adjustments. **Apply** saves the draft. Under **Controls**, use Tab and Enter to choose an action group, then select a primary or alternate key. Esc cancels key capture. Legacy bindings remain available to resolve conflicts.
+In **Settings**, switch tabs with PgUp / PgDn or the wheel. Use Up / Down to select a row and Left / Right to change it. Under **Interface**, set **Drag sensitivity** (25–200%, default 100%) and enable **Map inertia** to coast after releasing the mouse. Both apply to the local view, flat map and globe. Drag the zoom and volume sliders for fine adjustments. **Apply** saves the draft. Under **Controls**, use Tab and Enter to choose an action group, then select a primary or alternate key. Esc cancels key capture. Legacy bindings remain available to resolve conflicts.
 
 **Alt + E** opens a conversation with the selected resident by default. The profile shows the resident's role, origin and home town's opinion of your state. That opinion belongs to the town. Scroll through the transcript with the wheel or PgUp / PgDn.
 
 **Esc** closes the current menu or panel, including Realm/Fleet, Goals, work orders and target cards. In Council it returns to Towns. With no panel open, **Esc** opens the pause menu with the capital, turn, town count, residents and state treasury. Press **Esc** again to resume. Temporary sessions disable saving.
 
-**Top right:** State for towns, residents and goals; Economy for resources, production, growth, trade and projects; Knowledge for the tree and manual; World for the atlas, diplomacy, fleet and climbs; Chronicles for history, discoveries and newspapers. Switch sections with Left / Right, select a row with Up / Down and press Enter. Esc closes the menu.
+**Top right:** State for towns, residents and goals; Economy for resources, production, construction, growth, trade and projects; Knowledge for the tree, manual and tutorial; World for the atlas, diplomacy, fleet and climbs; Chronicles for history, discoveries and newspapers. Switch sections with Left / Right, select a row with Up / Down and press Enter. Esc closes the menu.
 
-The sidebar expands one group at a time. Inside **Towns**, open several topics together to compare the plan, workforce and policy. Click a heading or focus it with Tab and press Enter. Use the wheel or **PgUp / PgDn** to scroll. Switch towns under the skyline or use **Left / Right** to change tabs when no widget has focus. **Batch** cycles transfer quantities. Search and filter projects and orders by status, sort order and town.
+The sidebar expands one group at a time. Inside **Towns**, open several topics together to compare the plan, workforce and policy. Click a heading or focus it with Tab and press Enter. If the first row would fall below the panel, the list scrolls to the heading. Use the wheel or **PgUp / PgDn** to scroll. Switch towns under the skyline or use **Left / Right** to change tabs when no widget has focus. **Batch** cycles transfer quantities. Search and filter projects and orders by status, sort order and town.
 
 Hold **Option (macOS) / Alt (Linux)** while planning on the world map. Key hints pop out of visible HUD controls; destinations without a visible control appear as labeled shortcuts above the bottom bar. For example, **V** moves from the bottom to the Fleet button when Realm opens. Press a key, click a hint or use Tab, arrows and Enter. Release the modifier to dismiss the hints. Each hold opens at most one destination. Hints stay out of text fields, menus, placement and turn resolution. If you have assigned one Alt key to an action, use the other.
 
@@ -366,6 +368,7 @@ Hold **Option (macOS) / Alt (Linux)** while planning on the world map. Key hints
 | L or 1, P | Projects, town hall |
 | K, M | Knowledge, atlas |
 | Alt + G, J, T | Growth, history, trade orders |
+| Alt + Z | Reopen First 50 turns |
 | Alt + R, V, B | Diplomacy, fleet, goals |
 | Alt + F, E | Gathering lesson or work orders, chat with the selected resident |
 

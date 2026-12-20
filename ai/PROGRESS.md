@@ -1,3 +1,27 @@
+# 2026-12-20 — Construction, tutorial and professions
+
+Economy → Construction shares building and greenhouse quotes with gameplay. Map-first placement pins the selected point for confirmation. Knowledge → First 50 turns and Alt/Option+Z reopen the guide, falling back to the manual after the opening.
+
+Residents → Professions and Production → Training show per-skill progress and localized practice sources. The press and reporter IDs share one displayed qualification using the higher saved practice count. Actual editions and alpine work now credit trained participants. Four points advance one level up to Master; effects depend on the profession. Hidden opening, construction, map preview, professions and ledger-flow scenarios exercised these menus.
+
+# 2026-12-20 — Resident order localization
+
+The work picker and Residents panel share translated action names for all 11 repeating orders. Order status, group priorities, route plotting, map targets and common failure messages use the active language at display time. Saved order status and identifiers remain language-independent. The catalog also covers resident biographies, equipment names, training, building placement and parts of town forecasts and supply orders. Some detailed management and report text remains English.
+
+# 2026-12-20 — Mouse camera controls
+
+Left and middle drag both pull the map with the pointer. Local view, flat atlas and globe share a four-pixel click threshold, adjustable sensitivity and optional exponential coasting. Mouse picks resolve on release. Dragging away stops ship follow.
+
+# 2026-12-20 — Campaign calendar and opening guide
+
+Town topics scroll to their heading when expansion would hide the first row. The directives smoke clicks Governor instead of injecting its open state. All 60 paired guide starts expanded without hunger under the five-turn winter; eight made contact in 50 turns.
+
+Twenty explicit turns of 18 days represent a 360-day year. Climate, winter growth and ocean winter use five turns per season. Survey and northern travel use planet-specific distance budgets; climbing and descent use physical steps and supplies. Training uses Approach, then Study. Stop order defaults to X. The first harvest goal checks active local Farmers' practice independently of current orders.
+
+# 2026-12-20 — Main menu illustrations
+
+Redrew the coast with a two-masted sailing ship and a lighthouse on a rocky shelf. Added a lakeside jetty and canoe, a river town with a clock tower and arched bridge, and a brass submersible over a reef. The coast, town and reef scale around the space beside the home panel.
+
 # 2026-12-20 — Traffic and port expansion
 
 Strategy pedestrians fade on overlap and seek nearby standing room at shared stops. Commissioned ships and northern fleets steer around nearby hulls. Guest berths are shown at the pier and counted in Port works. Incoming ships use their persisted course for reservations, including intermediate freight pickups.

@@ -818,17 +818,32 @@ struct Port {
   int soundings{};
   Logbook log;
 };
+// Calendar time is independent of the substeps used to resume a turn.
+inline constexpr int kTurnsPerYear = 20;
+inline constexpr int kDaysPerYear = 360;
+inline constexpr int kDaysPerTurn = kDaysPerYear / kTurnsPerYear;
+inline constexpr std::array kSeasons{"Spring", "Summer", "Autumn", "Winter"};
+constexpr int SeasonIndex(int64_t turn) {
+  return int(turn % kTurnsPerYear) * 4 / kTurnsPerYear;
+}
+constexpr int64_t CalendarYear(int64_t turn) {
+  return turn / kTurnsPerYear + 1;
+}
+constexpr int CalendarDay(int64_t turn) {
+  return int(turn % kTurnsPerYear) * kDaysPerTurn + 1;
+}
 struct PlanetSize {
   int turns;
   float half_circumference;
+  int expedition_pace;
 };
 inline constexpr int kDefaultPlanet = 1;
-inline constexpr std::array<PlanetSize, 6> kPlanets{{{1000, 27000},
-                                                     {10000, 32000},
-                                                     {20000, 36000},
-                                                     {50000, 41000},
-                                                     {100000, 46000},
-                                                     {250000, 52000}}};
+inline constexpr std::array<PlanetSize, 6> kPlanets{{{1000, 27000, 10},
+                                                     {10000, 32000, 8},
+                                                     {20000, 36000, 7},
+                                                     {50000, 41000, 6},
+                                                     {100000, 46000, 5},
+                                                     {250000, 52000, 4}}};
 enum class Disclosure { kSecret, kHeadline, kLicensed, kOpen };
 struct Edition {
   int publisher{};

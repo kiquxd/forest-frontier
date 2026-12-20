@@ -40,7 +40,7 @@ void OpenAtlas(const Save& save, Ui& ui) {
   ui.globe = !save.submerged;
   ui.globe_angles = GlobeAngles(save, ui.map_center);
   ui.globe_zoom = 1;
-  ui.globe_drag = false;
+  CancelMapDrag();
 }
 void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
   float w = GetScreenWidth(), h = GetScreenHeight(),
@@ -78,33 +78,11 @@ void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
       }
     };
     const auto mouse = GetMousePosition();
-    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-      ui.globe_drag =
-          GetMouseY() > 72 && GetMouseY() < h - 80 &&
-          CheckCollisionPointCircle(GetMousePosition(), {w / 2, h / 2}, r);
-      if (ui.globe_drag) {
-        ClearUiFocus();
-        ui.globe_press = mouse;
-        ui.globe_click = true;
-      }
-    }
-    const bool select =
-        ui.globe_drag && ui.globe_click &&
-        IsMouseButtonReleased(MOUSE_BUTTON_LEFT) &&
-        std::hypot(mouse.x - ui.globe_press.x, mouse.y - ui.globe_press.y) <= 4;
-    if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
-      ui.globe_drag = false;
-    }
-    if (ui.globe_drag) {
-      const auto delta = GetMouseDelta();
-      if (std::hypot(mouse.x - ui.globe_press.x, mouse.y - ui.globe_press.y) >
-          4) {
-        ui.globe_click = false;
-      }
-      if (!ui.globe_click) {
-        shift(-delta.x, -delta.y);
-      }
-    }
+    const auto motion =
+        UpdateMapDrag(mouse.y > 72 && mouse.y < h - 80 &&
+                      CheckCollisionPointCircle(mouse, {w / 2, h / 2}, r));
+    const bool select = motion.click;
+    shift(-motion.delta.x, -motion.delta.y);
     if (!UiFocusActive()) {
       const float step = std::min(.05f, GetFrameTime()) * 1.6f / ui.globe_zoom;
       shift((IsKeyDown(KEY_RIGHT) - IsKeyDown(KEY_LEFT)) * step * r,
@@ -202,7 +180,12 @@ void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
                                          : ui.RouteEditing()    ? 112
                                                                 : 0)};
     const bool keyboard_focus = UiFocusActive();
-    map_click = UiActivate(target);
+    const bool activate = UiActivate(target);
+    const auto motion =
+        UpdateMapDrag(CheckCollisionPointRec(map_pointer, target));
+    ui.map_center = ui.map_center - Vec{motion.delta.x, motion.delta.y} *
+                                        (2 * ui.map_range / side);
+    map_click = motion.click || (keyboard_focus && activate);
     if (keyboard_focus && map_click) {
       ui.map_keyboard_cursor = true;
       ClearUiFocus();
@@ -382,10 +365,10 @@ void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
     EndScissorMode();
     Rectangle panel{map.x, map.y + map.height - 112, map.width, 90};
     DrawRectangleRounded(panel, .15f, 8, {18, 34, 25, 250});
-    Wrapped("Route for " + ResidentName(save, ui.resident_route_npc) + " · " +
-                std::to_string(ui.resident_route_points.size()) +
-                "/16 points. Local active land only. Enter: point · Backspace: "
-                "undo.",
+    Wrapped(Tr("Route") + " · " + ResidentName(save, ui.resident_route_npc) +
+                " · " + std::to_string(ui.resident_route_points.size()) +
+                "/16 · " +
+                Tr("Local active land only. Enter: point · Backspace: undo."),
             panel.x + 10, panel.y + 5, panel.width - 20, 16,
             {236, 220, 183, 255}, 2);
     if (button({panel.x + 10, panel.y + 51, 215, 32}, "Assign · Ctrl+Enter") ||
@@ -399,8 +382,8 @@ void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
         ui.resident_route_points.clear();
       }
     }
-    Wrapped(ui.road_status, panel.x + 240, panel.y + 55, panel.width - 250, 15,
-            {229, 184, 114, 255}, 1);
+    Wrapped(Feedback(ui.road_status), panel.x + 240, panel.y + 55,
+            panel.width - 250, 15, {229, 184, 114, 255}, 1);
     return;
   }
   if (ui.road_edit) {
@@ -597,7 +580,7 @@ void Renderer::DrawMapJournal(const World& world, Save& save, Ui& ui) {
          IsKeyPressed(KEY_G))) {
       ui.globe = true;
       ui.globe_angles = GlobeAngles(save, ui.map_center);
-      ui.globe_drag = false;
+      CancelMapDrag();
       ClearUiFocus();
       return;
     }
