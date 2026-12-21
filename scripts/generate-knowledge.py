@@ -19,7 +19,7 @@ GROUPS = [
     ("#a65630", "craft_items crafting tools combat construction engineering mining ironworking steelworking"),
     ("#28648f", "sailing navigation_school shipbuilding submarine diving geology crystallurgy ancient"),
     ("#78516a", "trading town_orders diplomacy commerce_school civic_charter guild_charter diplomatic_corps"),
-    ("#427577", "apprenticeship militia citizen_engineering fortification"),
+    ("#427577", "apprenticeship field_safety citizen_engineering fortification"),
     ("#21567b", "cartography astronomy meteorology preservation marine_medicine oceanography"),
 ]
 
@@ -208,19 +208,23 @@ def roundel(key, backdrop):
                 line([(32,72),(123,72)],ICE,8)
                 line([(75,92),(75,103),(60,115),(106,115)],SILVER,5)
                 star(47,45,15)
-    elif key in ("militia","combat"):
-        for x in (0,160):
-            def at(u,v):
-                return (abs(x-u),v)
-            line([at(47,117),at(104,56)],INK,19)
-            line([at(47,117),at(104,56)],WOOD,11)
-            poly([at(59,89),at(98,42),at(120,35),at(116,56),at(72,101)],ICE)
-            line([at(71,95),at(111,47)],SILVER,5)
-            line([at(49,81),at(81,111)],GOLD,9)
-        if key=="militia":
-            poly([(44,64),(80,51),(116,64),(109,104),(80,132),(51,104)],GOLD)
-            poly([(53,69),(80,61),(107,69),(101,100),(80,121),(59,100)],RUST,None)
-            star(80,88,18)
+    elif key=="field_safety":
+        pine(48,108,66)
+        pine(114,105,82)
+        bar(55,56,50,24,WOOD)
+        bar(65,64,30,12,TEAL)
+        bar(36,71,88,53,ICE)
+        bar(42,112,76,6,SILVER,None)
+        cross(80,94)
+    elif key=="combat":
+        bar(45,40,70,83,WOOD)
+        bar(36,52,88,38,OCHRE)
+        bar(49,81,62,43,RUST)
+        for x in (57,94):
+            bar(x,56,11,52,GOLD,INK,2)
+            bar(x-4,83,19,13,LIGHT,INK,3)
+        bar(38,33,84,20,MINT)
+        disk(112,43,9,TEAL)
     elif key in ("geology","crystallurgy"):
         if key=="geology":
             poly([(20,107),(61,39),(83,75),(104,49),(137,108)],SLATE)

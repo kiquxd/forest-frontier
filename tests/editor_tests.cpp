@@ -164,100 +164,6 @@ void Commissions(frontier::Save save, const std::filesystem::path& directory) {
                 .product == "repair",
         "New commission products pass persisted objective validation");
 }
-void Archers(frontier::Save save, const std::filesystem::path& directory) {
-  auto ids = frontier::FindResidents(save, "");
-  std::erase(ids, save.controlled_npc);
-  const int npc = ids.front();
-  auto* c = frontier::GetCitizen(save, npc);
-  c->position = {100, 100};
-  c->weapons["bow"] = 1;
-  ++save.weapon_copies["bow"];
-  c->clothes["guard"] = 1;
-  ++save.outfit_copies["guard"];
-  c->cargo.ammo = 1;
-  save.technologies.insert("militia");
-  save.facilities.push_back({0, "school", {-260, -100}, save.next_entity++});
-  save.skills.erase("gathering");
-  Check(!frontier::AssignNationCitizen(save, npc, "guard", "bow", "guard").ok &&
-            save.technologies.contains("militia"),
-        "A saved Militia flag cannot bypass missing ancestor skills, and is "
-        "not erased");
-  save.skills.insert("gathering");
-  Check(frontier::AssignNationCitizen(save, npc, "guard", "bow", "guard").ok,
-        "A personally equipped trained defender may use a bow");
-  frontier::World world(save.seed);
-  world.buildings.clear();
-  for (int y = -1; y <= 0; ++y) {
-    for (int x = -1; x <= 0; ++x) {
-      frontier::Chunk chunk;
-      chunk.coord = {x, y};
-      chunk.tiles.resize(frontier::kChunkTiles * frontier::kChunkTiles);
-      world.chunks.emplace(chunk.coord, std::move(chunk));
-    }
-  }
-  auto& chunk = world.chunks.at({0, 0});
-  chunk.enemies = {{900001, {380, 100}, {380, 100}, {380, 100}}};
-  chunk.enemies[0].hp = 100;
-  // Arrow flight may cross water; it still collides with solid world geometry.
-  chunk.tiles[2 * frontier::kChunkTiles + 4].terrain = frontier::Terrain::kDeep;
-  frontier::Gameplay game;
-  for (int i = 0; i < 15; ++i) {
-    game.Tick(world, save, .1f, i * .1);
-  }
-  Check(c->cargo.ammo == 0 && game.projectiles.size() == 1 &&
-            chunk.enemies[0].hp == 100 && c->weapons["bow"] == 1,
-        "Defenders consume personal ammo to launch a real projectile, without "
-        "instant hits or weapon loss");
-  for (int i = 0; i < 30; ++i) {
-    game.Combat(world, save, .02f);
-  }
-  Check(chunk.enemies[0].hp < 100,
-        "Defender arrows use physical projectile collision");
-  for (int i = 0; i < 15; ++i) {
-    game.Tick(world, save, .1f, 2 + i * .1);
-  }
-  Check(game.projectiles.empty() && c->cargo.ammo == 0,
-        "No ammo means no additional autonomous shots");
-  c->cargo.ammo = 1;
-  save.walls.push_back({0, {220, 0}, {220, 180}, 200});
-  for (int i = 0; i < 15; ++i) {
-    game.Tick(world, save, .1f, 4 + i * .1);
-  }
-  Check(c->cargo.ammo == 1 && game.projectiles.empty(),
-        "Solid walls prevent ranged target selection");
-  save.walls.clear();
-  save.submerged = true;
-  save.inventory.submarine = true;
-  save.vehicle = 3;
-  chunk.enemies[0].hp = 1;
-  for (int i = 0; i < 15; ++i) {
-    game.Tick(world, save, .1f, 6 + i * .1);
-  }
-  const int personal = c->cargo.leather, selected = save.inventory.leather;
-  for (int i = 0; i < 30; ++i) {
-    game.Combat(world, save, .02f);
-  }
-  Check(save.defeated.contains(900001) && c->cargo.leather == personal + 2 &&
-            save.inventory.leather == selected,
-        "Surface arrows work while another resident dives and loot stays with "
-        "the actual defender");
-  save.submerged = false;
-  frontier::StoreControlled(save);
-  frontier::WriteSave(directory / "archer.json", save);
-  const auto loaded = frontier::LoadSave(directory / "archer.json");
-  Check(frontier::GetCitizen(loaded, npc)->cargo.ammo == 0 &&
-            frontier::GetCitizen(loaded, npc)->weapon == "bow",
-        "Defender ammunition, assigned bow and defeat tombstones persist");
-  c->cargo.ammo = 1;
-  world.Request({5000, 5000}, 1);
-  for (int i = 0; i < 15; ++i) {
-    game.Tick(world, save, .1f, 8 + i * .1);
-  }
-  Check(c->cargo.ammo == 1 && game.projectiles.empty(),
-        "Off-camera defenders never consume ammo, shoot or request combat "
-        "service terrain");
-}
-}  // namespace
 void BenchmarkProjectiles(frontier::Save save) {
   frontier::World world(save.seed);
   world.buildings.clear();
@@ -286,10 +192,11 @@ void BenchmarkProjectiles(frontier::Save save) {
             << " p95_ms=" << samples[samples.size() * 95 / 100]
             << " max_ms=" << samples.back() << '\n';
 }
+}  // namespace
 int main(int argc, char** argv) {
   const auto directory =
       std::filesystem::temp_directory_path() /
-      ("frontier-editor-defenders-" +
+      ("frontier-editor-" +
        std::to_string(
            std::chrono::steady_clock::now().time_since_epoch().count()));
   try {
@@ -300,9 +207,8 @@ int main(int argc, char** argv) {
     Kits(save, directory);
     Roads(save, directory);
     Commissions(save, directory);
-    Archers(save, directory);
     std::filesystem::remove_all(directory);
-    std::cout << "Kit editor, road replacement, ranged defenders and new "
+    std::cout << "Kit editor, road replacement and new "
                  "projects passed\n";
   } catch (const std::exception& error) {
     std::filesystem::remove_all(directory);

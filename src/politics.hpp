@@ -18,9 +18,5 @@ std::string AdviserOpinion(const Save& save, int city, int role);
 Action SetMandate(Save& save, int city, int allowance, int reserve);
 void RememberDeal(Save& save, CityTask& task, const std::string& outcome);
 void ChangeOwner(Save& save, int city, int owner, const std::string& reason);
-Action CommissionUnit(Save& save, int commander,
-                      const std::vector<int>& members);
-Action MarchUnit(const World& world, Save& save, int commander, Vec goal,
-                 bool commit);
 }  // namespace frontier
 #endif

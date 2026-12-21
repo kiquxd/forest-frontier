@@ -9,10 +9,6 @@
 
 namespace frontier {
 inline constexpr double kMaxCraftCooldown = 7200;
-inline constexpr int kTownGuards = 2;
-uint64_t TownGuardId(int city, int guard, uint64_t seed);
-int RemainingTownGuards(const Save& save, int city);
-Action CaptureTown(Save& save, int city);
 struct FacilityDef {
   std::string id;
   std::string name;
@@ -53,7 +49,6 @@ Action RemoveWall(Save& save, size_t index);
 Action LoseResident(Save& save, int npc, bool captured, int captor = -1);
 Action RansomResident(Save& save, int npc);
 void DestroyPlayerWeapon(Save& save);
-Action SurrenderTown(Save& save, int city, int patron);
 Action BuyIndependence(Save& save, int city, bool restore_previous);
 void TickTowns(Save& save, float dt);
 std::string TownInfrastructure(const Save& save, int city);

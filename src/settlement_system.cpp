@@ -22,7 +22,7 @@ bool ValidCity(int city) {
 }
 bool Peaceful(const Save& save, int city) {
   return ValidCity(city) && city < static_cast<int>(save.relations.size()) &&
-         save.relations[city].treaty != Treaty::kWar &&
+         save.relations[city].treaty != Treaty::kSuspended &&
          (OwnsCity(save, city) || save.relations[city].opinion >= 0);
 }
 bool HasFacility(const Save& save, int city, const std::string& kind) {
@@ -690,36 +690,6 @@ void DestroyPlayerWeapon(Save& save) {
   save.inventory.weapon_id.clear();
   save.inventory.sword = false;
 }
-Action SurrenderTown(Save& save, int city, int patron) {
-  InitializeTowns(save);
-  if (!ValidCity(city) || !ValidCity(patron) || !OwnsCity(save, city) ||
-      OwnsCity(save, patron) || save.relations[patron].treaty != Treaty::kWar) {
-    return {false, "Surrender requires your town and a hostile foreign ruler"};
-  }
-  if (std::any_of(save.tributes.begin(), save.tributes.end(),
-                  [&](const auto& t) { return t.city == city; })) {
-    return {false, "This town already pays tribute"};
-  }
-  if (save.coins < 30 || save.treasury[patron] > 10000000 - 30) {
-    return {false,
-            "Surrender requires 30 coins now, then 10 every 120 game seconds"};
-  }
-  save.coins -= 30;
-  save.treasury[patron] += 30;
-  save.tributes.push_back({city, patron, save.previous_owners[city], 10, 300,
-                           save.game_time + 120});
-  save.relations[patron].treaty = Treaty::kTruce;
-  save.relations[patron].opinion = std::max(0, save.relations[patron].opinion);
-  if (save.home_city >= 0) {
-    save.city_opinions[save.home_city][patron] =
-        save.city_opinions[patron][save.home_city] =
-            save.relations[patron].opinion;
-  }
-  RecordHistory(save, "tribute",
-                "Surrendered under tribute to " + Settlements()[patron].name,
-                city);
-  return {true, "Local rule retained; tribute 10 coins per 120 game seconds"};
-}
 Action BuyIndependence(Save& save, int city, bool restore_previous) {
   auto it = std::find_if(save.tributes.begin(), save.tributes.end(),
                          [&](const auto& t) { return t.city == city; });
@@ -742,49 +712,6 @@ Action BuyIndependence(Save& save, int city, bool restore_previous) {
   return {true, restore_previous ? "Previous allegiance restored; tribute ended"
                                  : "Independent again; tribute ended"};
 }
-uint64_t TownGuardId(int city, int guard, uint64_t seed) {
-  // Preserve the existing generated IDs: defeated guards stay dead in old
-  // saves.
-  return ObjectId(city, guard, seed ^ 0xbcbcULL);
-}
-int RemainingTownGuards(const Save& save, int city) {
-  int remaining = 0;
-  for (int guard = 0; guard < kTownGuards; ++guard) {
-    if (!save.defeated.contains(TownGuardId(city, guard, save.seed))) {
-      ++remaining;
-    }
-  }
-  return remaining;
-}
-Action CaptureTown(Save& save, int city) {
-  if (!save.nation || !ValidCity(city) || !HasControlled(save) ||
-      OwnsCity(save, city) || save.submerged ||
-      !save.relations[city].discovered ||
-      save.relations[city].treaty != Treaty::kWar) {
-    return {false,
-            "Capture requires a hostile foreign town and a free resident"};
-  }
-  if (Length(save.player - (Settlements()[city].pos + Vec{55, 55})) > 90) {
-    return {false, "Reach the hostile town hall entrance to claim the town"};
-  }
-  if (RemainingTownGuards(save, city) != 0) {
-    return {false, "Defeat both town guards before claiming the town hall"};
-  }
-  StoreControlled(save);
-  save.previous_owners[city] = save.owners[city];
-  ChangeOwner(save, city, 0, "Conquest");
-  save.relations[city].treaty = Treaty::kTruce;
-  save.relations[city].opinion = -20;
-  std::erase_if(save.tributes,
-                [&](const auto& tribute) { return tribute.city == city; });
-  SyncCitizens(save);
-  RecordHistory(save, "conquest", "Captured " + Settlements()[city].name, city,
-                save.controlled_npc, save.previous_owners[city]);
-  CreditDeed(save, save.controlled_npc, "Captured " + Settlements()[city].name,
-             5);
-  return {true,
-          "Town captured; warehouses and living residents join your state"};
-}
 void TickTowns(Save& save, float dt) {
   if (!std::isfinite(dt) || dt <= 0) {
     return;
@@ -804,14 +731,15 @@ void TickTowns(Save& save, float dt) {
                     it->city);
       ++it;
     } else {
-      save.relations[it->patron].treaty = Treaty::kWar;
+      save.relations[it->patron].treaty = Treaty::kSuspended;
       save.relations[it->patron].opinion = -50;
       if (save.home_city >= 0) {
         save.city_opinions[save.home_city][it->patron] =
             save.city_opinions[it->patron][save.home_city] = -50;
       }
       RecordHistory(save, "tribute",
-                    "Tribute unpaid; local hostilities resumed", it->city);
+                    "Tribute unpaid; local trade restrictions resumed",
+                    it->city);
       it = save.tributes.erase(it);
     }
   }

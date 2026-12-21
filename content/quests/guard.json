@@ -1,7 +1,7 @@
 {
   "id": "guard",
-  "title": "Outfit the watch",
-  "lore": "Deliver three leather to help our defenders.",
+  "title": "Repair the trail markers",
+  "lore": "Deliver three leather for straps to secure the trail markers.",
   "objective": "deliver",
   "good": 5,
   "target": 3,

@@ -244,7 +244,7 @@ def artwork(kind,color=GOLD,key=''):
             for x in (9,15,21):line(x,26,x+2,5,GOLD);poly([(x-1,7),(x+2,2),(x+5,7)],WHITE)
         else:line(7,26,12,21,GOLD,3);poly([(11,19),(23,4),(28,3),(27,9),(15,23)],color);line(8,16,20,26,GOLD,3)
     elif kind=='bow':line(9,5,9,26,WHITE);line(9,5,21,12,GOLD,2);line(21,12,21,20,GOLD,2);line(21,20,9,26,GOLD,2);line(5,16,27,16,WHITE)
-    elif kind in ('outfit','militia'):
+    elif kind in ('outfit','field_safety'):
         poly([(11,5),(16,9),(21,5),(28,12),(24,17),(21,14),(22,27),(9,27),(10,14),(7,17),(3,12)],color);rect(14,12,3,12,WHITE)
     elif kind=='raft':
         for x in (7,13,19,25):line(x,7,x,26,GOLD,4)
@@ -350,7 +350,7 @@ for path in sorted((ROOT/'content/outfits').glob('*.json')):
 for key in ['gathering','trading','crafting','tools','combat','fishing','sailing','medicine','construction','diplomacy','engineering']:add('skill_'+key,key)
 for path in sorted((ROOT/'content/settlements').glob('*.json')):
     item=json.loads(path.read_text());add('tech_'+item['technology'],item['technology'])
-for key in ['apprenticeship','militia','commerce_school','navigation_school','citizen_engineering','diplomatic_corps','guild_charter']:add('tech_'+key,key)
+for key in ['apprenticeship','field_safety','commerce_school','navigation_school','citizen_engineering','diplomatic_corps','guild_charter']:add('tech_'+key,key)
 add('tech_civic_charter','civic_charter')
 for key,kind in [('cartography','map'),('astronomy','navigation_school'),
                  ('meteorology','sailing'),('preservation','good_4'),

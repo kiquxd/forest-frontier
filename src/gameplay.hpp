@@ -15,8 +15,6 @@ struct Action {
   std::string message;
 };
 const std::vector<Recipe>& Recipes();
-float GuardReach(const WeaponDef& weapon);
-int GuardDamage(const Save& save, const WeaponDef& weapon);
 const char* GoodName(int good);
 int& GoodCount(Inventory& inventory, int good);
 int GoodCount(const Inventory& inventory, int good);
@@ -107,12 +105,6 @@ class Gameplay {
     int owner{-1};
   };
   std::vector<Projectile> projectiles;
-  struct GuardStrike {
-    int npc;
-    Vec direction;
-    float age{};
-  };
-  std::vector<GuardStrike> guard_strikes;
   struct HitEffect {
     Vec position;
     float age{};
@@ -144,7 +136,6 @@ class Gameplay {
   float regeneration_{};
   float civic_clock_{};
   float pressure_clock_{};
-  float defender_clock_{};
 };
 }  // namespace frontier
 

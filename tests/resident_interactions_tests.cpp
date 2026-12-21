@@ -208,42 +208,6 @@ void RecycleHistory(frontier::Save save, const std::filesystem::path& folder) {
           !frontier::MatchesSearch("Steel Sword", "bow"),
       "Warehouse queries match case-insensitive terms without altering goods");
 }
-void Conquest(frontier::Save save, const std::filesystem::path& folder) {
-  int city = save.home_city == 0 ? 1 : 0;
-  save.relations[city].discovered = true;
-  save.relations[city].treaty = frontier::Treaty::kWar;
-  const auto money = frontier::MoneySupply(save);
-  const auto stock = save.stocks[city];
-  Check(!frontier::CaptureTown(save, city).ok,
-        "A distant town cannot be captured through its management panel");
-  save.player = frontier::Settlements()[city].pos + frontier::Vec{55, 55};
-  Check(!frontier::CaptureTown(save, city).ok,
-        "Reaching the hall does not bypass living local guards");
-  for (int guard = 0; guard < frontier::kTownGuards; ++guard) {
-    uint64_t id = frontier::TownGuardId(city, guard, save.seed);
-    Check(id == frontier::ObjectId(city, guard, save.seed ^ 0xbcbcULL),
-          "Town guard IDs retain compatibility with existing defeated saves");
-    save.defeated.insert(id);
-  }
-  save.relations[city].treaty = frontier::Treaty::kPeace;
-  Check(!frontier::CaptureTown(save, city).ok,
-        "Peaceful foreign towns cannot be claimed by force");
-  save.relations[city].treaty = frontier::Treaty::kWar;
-  Check(
-      frontier::CaptureTown(save, city).ok && frontier::OwnsCity(save, city) &&
-          frontier::CityPopulation(save, city) > 0 &&
-          frontier::MoneySupply(save) == money && save.stocks[city] == stock,
-      "Local victory transfers the town and residents without loot or minting");
-  const auto count = save.citizens.size();
-  Check(!frontier::CaptureTown(save, city).ok && save.citizens.size() == count,
-        "Claiming twice cannot duplicate residents or rewards");
-  frontier::WriteSave(folder / "conquest.json", save);
-  auto restored = frontier::LoadSave(folder / "conquest.json");
-  Check(frontier::OwnsCity(restored, city) &&
-            frontier::RemainingTownGuards(restored, city) == 0 &&
-            frontier::MoneySupply(restored) == money,
-        "Captured ownership, defeated guards and the money ledger persist");
-}
 void ResidentRoutes(frontier::Save save, const std::filesystem::path& folder) {
   const auto residents = frontier::FindResidents(save, "");
   int npc = residents.front() == save.controlled_npc ? residents.back()
@@ -368,10 +332,9 @@ int main(int argc, char** argv) {
     ResidentSearch(save);
     SonarPersistence(save, folder);
     RecycleHistory(save, folder);
-    Conquest(save, folder);
     ResidentRoutes(save, folder);
     std::filesystem::remove_all(folder);
-    std::cout << "NPC context, search, sonar, recycling, conquest and resident "
+    std::cout << "NPC context, search, sonar, recycling and resident "
                  "routes passed\n";
   } catch (const std::exception& error) {
     std::filesystem::remove_all(folder);

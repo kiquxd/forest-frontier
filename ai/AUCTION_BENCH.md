@@ -211,6 +211,6 @@ History vs clock at 40k: +193 lots across six worlds, +191 copper, +6 reeds, −
 3. Keep supplier reliability per buyer separate from state diplomacy and credit. Compare capped bonuses, decay and penalties for non-delivery. Show bid rejection reasons.
 4. Drive purchasing from outstanding commitments, stock cover, manufacturing and demand. Compare buyer budgets and empty tenders against the fixed rotation.
 5. Add privilege tenders with limited slots and expiring benefits. Charge actual fees, reserve promised stock and value cash versus discounts, priority or credit. Test overlaps, breach and expiry.
-6. Add competing buyers with partially overlapping needs and bilateral exclusivity only by agreement. Test bidding wars, import substitution and loss of one supplier.
+6. Add competing buyers with partially overlapping needs and bilateral exclusivity only by agreement. Test competitive bidding, import substitution and loss of one supplier.
 
 Repeat matched 30-world runs and six long runs per economic change. Track participation, signed versus fulfilled contracts, rich/poor access, city concentration, payment shortfalls, stocks and outside liquidity, then validate promising changes with physical freight and independent weather draws.

@@ -110,7 +110,7 @@ int main(int argc, char** argv) {
     Check(frontier::QueueProduction(starter, Recipe("campfire"), home).ok &&
               frontier::TickProduction(starter, 60) == 1 &&
               frontier::GetLessonState(starter, 4).ready,
-          "Two accessible starter crafts unlock Weaponsmithing practice");
+          "Two accessible starter crafts unlock equipment crafting practice");
     std::ifstream icon_manifest(std::string(FRONTIER_ROOT) +
                                 "/assets/ui/icons.json");
     auto icon_ids =
@@ -728,11 +728,11 @@ int main(int argc, char** argv) {
     advanced.stocks[home][1] -= 5;
     advanced.shipments.push_back(
         {advanced.next_entity++, home, foreign, 1, 5, advanced.game_time + 30});
-    advanced.relations[foreign].treaty = frontier::Treaty::kWar;
+    advanced.relations[foreign].treaty = frontier::Treaty::kSuspended;
     Advance(advanced, 1000);
     Check(advanced.stocks[foreign][1] == destination_stock &&
               !advanced.shipments.empty(),
-          "Hostile transit prevents scheduled deliveries");
+          "Restricted transit prevents scheduled deliveries");
     advanced.relations[foreign].treaty = frontier::Treaty::kUnion;
     Advance(advanced, 1000);
     Check(advanced.stocks[foreign][1] == destination_stock + 5,

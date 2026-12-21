@@ -53,9 +53,7 @@ bool Danger(const World& world, const Save& save, Vec position) {
   for (const auto& [coord, chunk] : world.chunks) {
     for (const auto& enemy : chunk.enemies) {
       if (world.ActiveAt(enemy.pos) && !save.defeated.contains(enemy.id) &&
-          (!enemy.kind ||
-           save.relations.at(enemy.city).treaty == Treaty::kWar) &&
-          Length(enemy.pos - position) < 200) {
+          !enemy.kind && Length(enemy.pos - position) < 200) {
         return true;
       }
     }
@@ -218,7 +216,7 @@ Vec FreightDepot(int city) {
 }
 bool FreightCityAccess(const Save& save, int city) {
   return city >= 0 && city < static_cast<int>(save.stocks.size()) &&
-         save.relations[city].treaty != Treaty::kWar &&
+         save.relations[city].treaty != Treaty::kSuspended &&
          (OwnsCity(save, city) || save.relations[city].opinion >= 0);
 }
 bool FreightSegmentValid(const Save& save, Vec start,
@@ -973,7 +971,7 @@ void TickFreightCart(World& world, Save& save, FreightCart& cart, float dt) {
     }
   }
   if (!access) {
-    Pause(cart, "Hostile or missing transit route; cargo retained");
+    Pause(cart, "Restricted or missing transit route; cargo retained");
     return;
   }
   if (!world.chunks.contains(ChunkAt(cart.position))) {

@@ -89,8 +89,7 @@ void WorkScheduler::Reconcile(Save& save) {
     state.due = &due;
     state.retry = &retry;
     state.seen = true;
-    const int priority = resident && resident->order.kind != "route" &&
-                                 resident->order.kind != "attack"
+    const int priority = resident && resident->order.kind != "route"
                              ? resident->work_priority
                              : 1;
     if (due < 0 || state.queued != due || state.priority != priority) {
@@ -150,8 +149,7 @@ void WorkScheduler::RequestTerrain(World& world, const Save& save) {
   };
   for (const auto& [key, state] : states_) {
     if (state.resident) {
-      if ((state.resident->order.kind == "route" ||
-           state.resident->order.kind == "attack")) {
+      if (state.resident->order.kind == "route") {
         continue;
       }
       add_city(state.resident->city);
@@ -190,8 +188,7 @@ void WorkScheduler::RequestTerrain(World& world, const Save& save) {
 bool WorkScheduler::TerrainReady(const World& world, const Save& save,
                                  const State& state) const {
   if (state.resident) {
-    if ((state.resident->order.kind == "route" ||
-         state.resident->order.kind == "attack")) {
+    if (state.resident->order.kind == "route") {
       return world.ActiveAt(state.resident->position);
     }
     return Ready(world, CityChunks(save, state.resident->city));
@@ -219,8 +216,7 @@ bool WorkScheduler::Prepare(World& world, Save& save) {
       return true;
     }
     return (row.second.resident &&
-            (row.second.resident->order.kind == "route" ||
-             row.second.resident->order.kind == "attack")) ||
+            row.second.resident->order.kind == "route") ||
            TerrainReady(world, save, row.second);
   });
 }
@@ -250,8 +246,7 @@ void WorkScheduler::Tick(World& world, Save& save, float dt, size_t budget) {
     if (!TerrainReady(world, save, state)) {
       if (state.resident) {
         state.resident->order.status =
-            (state.resident->order.kind == "route" ||
-             state.resident->order.kind == "attack")
+            state.resident->order.kind == "route"
                 ? "Movement paused outside the active area"
                 : "Preparing work site";
         state.resident->order.route.clear();

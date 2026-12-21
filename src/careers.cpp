@@ -28,8 +28,7 @@ bool OnSite(const Save& save, const Citizen& c, const Facility& site,
             bool local_craft = false) {
   const bool selected = c.npc == save.controlled_npc;
   return c.city == site.city && (local_craft || OwnsCity(save, c.city)) &&
-         c.state == "active" && c.health > 0 && c.job != "guard" &&
-         c.order.kind == "idle" &&
+         c.state == "active" && c.health > 0 && c.order.kind == "idle" &&
          !(selected ? save.submerged : c.underwater) &&
          Length((selected ? save.player : c.position) - site.position) <= 112;
 }
@@ -260,7 +259,7 @@ Action ReportToWork(const World& world, Save& save, int npc, uint64_t id) {
   auto* c = GetCitizen(save, npc);
   if (!site || site->mothballed || !c || FieldWorker(save, c->city, npc) ||
       !save.strategy_mode || save.turn_steps || c->city != site->city ||
-      !OwnsCity(save, c->city) || c->state != "active" || c->job == "guard" ||
+      !OwnsCity(save, c->city) || c->state != "active" ||
       Profession(site->kind).empty() || Teaching(save, npc) ||
       (c->lessons && c->workplace != id)) {
     return {false, "Choose an available civilian from this town"};

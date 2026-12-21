@@ -106,22 +106,15 @@ void DrawSite(Vec p, const BuildingProject& site, float phase) {
   Crate(p + Vec{-33, 1});
   DrawBench(p + Vec{17, 7}, phase, false);
 }
-void DrawArmament(const Gameplay& game, const Citizen& resident, Vec position) {
+void DrawArmament(const Citizen& resident, Vec position) {
   const auto& weapon = Weapon(resident.weapon);
-  const auto strike = std::find_if(
-      game.guard_strikes.begin(), game.guard_strikes.end(),
-      [&](const auto& event) { return event.npc == resident.npc; });
-  const bool active = strike != game.guard_strikes.end();
-  const Vec aim =
-      active ? Normalized(Project(strike->direction)) : Vec{.57f, -.82f};
-  const float phase = active ? strike->age / .6f : 0;
+  const Vec aim{.57f, -.82f};
   const bool bow = weapon.kind == "bow";
   const bool spear = weapon.kind == "spear";
-  const float angle = std::atan2(aim.y, aim.x) +
-                      (active && !spear && !bow ? phase * 1.4f - .35f : 0);
+  const float angle = std::atan2(aim.y, aim.x);
   const Vec axis{std::cos(angle), std::sin(angle)}, normal{-axis.y, axis.x};
   const Vec shoulder = position + Vec{0, -18};
-  const Vec hand = shoulder + axis * (active ? 14.f : 10.f);
+  const Vec hand = shoulder + axis * 10.f;
   auto line = [](Vec a, Vec b, float width, Color color) {
     DrawLineEx(ToVector2(a), ToVector2(b), width, color);
   };
@@ -129,13 +122,11 @@ void DrawArmament(const Gameplay& game, const Citizen& resident, Vec position) {
   if (bow) {
     for (int s : {-1, 1}) {
       line(hand + axis * 4, hand + normal * (s * 14), 2.5f, {132, 78, 40, 255});
-      line(hand + normal * (s * 14), hand - axis * (active ? phase * 6 : 6), 1,
-           {255, 226, 161, 255});
+      line(hand + normal * (s * 14), hand - axis * 6, 1, {255, 226, 161, 255});
     }
     return;
   }
-  const Vec tip =
-      hand + axis * ((spear ? 30.f : 17.f) + (active ? 13 * (1 - phase) : 0));
+  const Vec tip = hand + axis * (spear ? 30.f : 17.f);
   const Color metal{219, 233, 229, 255};
   line(hand - axis * (spear ? 16 : 6), tip, 4, {69, 51, 43, 255});
   line(hand, tip, spear ? 2 : 3, spear ? kGold : metal);
@@ -145,11 +136,6 @@ void DrawArmament(const Gameplay& game, const Citizen& resident, Vec position) {
     line(tip - normal * 4, tip + normal * 9, 8, metal);
   } else {
     line(hand - normal * 5, hand + normal * 5, 3, kGold);
-  }
-  if (active && !spear) {
-    const float degrees = angle * 57.29578f;
-    DrawRing(ToVector2(shoulder), 32, 35, degrees - 57, degrees, 12,
-             {255, 216, 130, static_cast<unsigned char>(190 * (1 - phase))});
   }
 }
 void DrawSeaLife(Vec at, uint64_t id, float time, bool coast, bool ice) {
@@ -205,7 +191,7 @@ void DrawSeaLife(Vec at, uint64_t id, float time, bool coast, bool ice) {
   }
 }
 int ApronEnd(const Port& p) {
-  if (HasAnnex(p, kSupplyDepot) || HasAnnex(p, kAdmiralty)) {
+  if (HasAnnex(p, kSupplyDepot) || HasAnnex(p, kPortAuthority)) {
     return 415;
   }
   if (HasAnnex(p, kChartRoom) || HasAnnex(p, kGreatYard)) {
@@ -305,9 +291,9 @@ void DrawPierWorks(const Port& p, float time) {
     return;
   }
   auto draw_annex = [&](Annex annex, float x, float y) {
-    const float height = annex == kAdmiralty   ? 61
-                         : annex == kGreatYard ? 49
-                                               : 31;
+    const float height = annex == kPortAuthority ? 61
+                         : annex == kGreatYard   ? 49
+                                                 : 31;
     const Color roof = annex == kRepairShop    ? Color{158, 69, 44, 255}
                        : annex == kSupplyDepot ? Color{106, 106, 52, 255}
                                                : kTile;
@@ -345,7 +331,7 @@ void DrawPierWorks(const Port& p, float time) {
     if (annex == kRepairShop) {
       line(point(x + 10, y, 40), point(x + 10, y, 68), 9, kBeam);
     }
-    if (annex == kAdmiralty) {
+    if (annex == kPortAuthority) {
       const auto top = point(x, y, height + 55);
       line(point(x, y, height + 18), top, 2, kBeam);
       triangle(top, {top.x + 27, top.y + 6}, {top.x, top.y + 14}, kGold);
@@ -516,7 +502,7 @@ void DrawPierWorks(const Port& p, float time) {
                                  {207, -62, Part::kAnnex, kRepairShop},
                                  {297, -62, Part::kAnnex, kChartRoom},
                                  {387, -62, Part::kAnnex, kSupplyDepot},
-                                 {387, 72, Part::kAnnex, kAdmiralty},
+                                 {387, 72, Part::kAnnex, kPortAuthority},
                                  {257, 72, Part::kAnnex, kGreatYard}}};
   int count = 8;
   for (int i = 0; i < std::min(4, (w.stored + 3) / 4); ++i) {
@@ -1424,6 +1410,17 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
     }
   }
   if (!save.submerged) {
+    // The town watch is scenery, with no simulation or collision entities.
+    for (const auto& town : Settlements()) {
+      for (float offset : {-315.f, 315.f}) {
+        const Vec point = town.pos + Vec{offset, 40};
+        const Vec position = Project(point);
+        if (Visible(position, camera) &&
+            world.chunks.contains(ChunkAt(point))) {
+          items_.push_back({position, 14, WHITE, offset > 0});
+        }
+      }
+    }
     for (const auto& plot : save.plots) {
       if (!plot.resource.id ||
           !world.chunks.contains(ChunkAt(plot.resource.pos))) {
@@ -2258,7 +2255,7 @@ size_t Renderer::DrawWorld(const World& world, const Save& save,
         DrawEllipseLines(bobber.x, bobber.y, 10, 4, {185, 223, 236, 190});
       } else if (resident && !resident->weapon.empty() &&
                  resident->state == "active" && !resident->underwater) {
-        DrawArmament(game, *resident, item.pos);
+        DrawArmament(*resident, item.pos);
       } else if (resident && ((resident->trained && resident->job != "idle") ||
                               (resident->order.kind != "idle" &&
                                (resident->order.status == "Gathering" ||
@@ -2521,7 +2518,7 @@ void Renderer::DrawLabels(const World& world, const Save& save, const Ui& ui,
     DrawRectangleRounded(
         {position.x - width * .5f - 15, position.y - 6, width + 30, 35}, .25f,
         4, {22, 35, 29, 200});
-    Color color = save.relations[city].treaty == Treaty::kWar
+    Color color = save.relations[city].treaty == Treaty::kSuspended
                       ? Color{228, 131, 110, 255}
                       : kInk;
     Text(city_label, position.x - width * .5f, position.y, 22, color);
@@ -3230,36 +3227,6 @@ void Renderer::DrawUi(World& world, Save& save, Ui& ui,
                          .3f, 6, kPanel);
     Text(label, pos.x - width * .5f + 8, pos.y + 3, 14, kGold);
   }
-  if (!ui.Blocked()) {
-    int patron = -1;
-    for (const auto& [coord, chunk] : world.chunks) {
-      for (const auto& enemy : chunk.enemies) {
-        if (enemy.kind && !save.defeated.contains(enemy.id) &&
-            save.relations[enemy.city].treaty == Treaty::kWar &&
-            Length(enemy.pos - save.player) < 360) {
-          patron = enemy.city;
-          break;
-        }
-      }
-      if (patron >= 0) {
-        break;
-      }
-    }
-    if (patron >= 0) {
-      Rectangle surrender{w - 340, h * .5f, 320, 72};
-      DrawRectangleRounded(surrender, .2f, 8, {97, 60, 37, 245});
-      Wrapped("Surrender to " + Settlements()[patron].name +
-                  " · 30 coins + tribute",
-              surrender.x + 10, surrender.y + 8, 300, 17, kInk, 2);
-      if (UiActivate(surrender)) {
-        int local = CityAt(save, save.player);
-        ui.pending_notice =
-            SurrenderTown(save, OwnsCity(save, local) ? local : save.home_city,
-                          patron)
-                .message;
-      }
-    }
-  }
   // Context actions are keycaps on an opaque panel, independent of terrain.
   const float chip_height = 36;
   float usable = w - 64, x = 0, y = 0;
@@ -3474,12 +3441,12 @@ void Renderer::DrawUi(World& world, Save& save, Ui& ui,
     if (ui.civic) {
       auto& city = Settlements()[ui.merchant];
       auto relation = save.relations[ui.merchant];
-      Text(
-          city.name + " · " + RarityName(city.rarity) + " · " +
-              TreatyName(relation.treaty) + " · Trust " +
-              std::to_string(relation.opinion),
-          px + 24, py + 59, 16,
-          relation.treaty == Treaty::kWar ? Color{226, 134, 110, 255} : kMuted);
+      Text(city.name + " · " + RarityName(city.rarity) + " · " +
+               TreatyName(relation.treaty) + " · Trust " +
+               std::to_string(relation.opinion),
+           px + 24, py + 59, 16,
+           relation.treaty == Treaty::kSuspended ? Color{226, 134, 110, 255}
+                                                 : kMuted);
     } else if (ui.progression || ui.wardrobe || ui.journal) {
       Text("Select a row · ENTER: learn / equip / track", px + 24, py + 61, 16,
            kMuted);
@@ -3788,15 +3755,17 @@ void Renderer::DrawDiscovery(const World& world, const Save& save,
   Wrapped(report->specialty + " · " + RarityName(town.rarity) +
               " · Residents: " + std::to_string(report->residents),
           x, box.y + 168, text_width, 18, kMuted, 2);
-  const std::string attitude = report->owned                     ? "Your state"
-                               : relation.treaty == Treaty::kWar ? "Hostile"
-                               : relation.opinion < 0            ? "Unfriendly"
-                               : relation.opinion >= 20          ? "Friendly"
-                                                                 : "Neutral";
-  const Color color = !report->owned && (relation.treaty == Treaty::kWar ||
-                                         relation.opinion < 0)
-                          ? Color{232, 149, 133, 255}
-                          : Color{166, 205, 143, 255};
+  const std::string attitude = report->owned ? "Your state"
+                               : relation.treaty == Treaty::kSuspended
+                                   ? "Restricted"
+                               : relation.opinion < 0   ? "Unfriendly"
+                               : relation.opinion >= 20 ? "Friendly"
+                                                        : "Neutral";
+  const Color color =
+      !report->owned &&
+              (relation.treaty == Treaty::kSuspended || relation.opinion < 0)
+          ? Color{232, 149, 133, 255}
+          : Color{166, 205, 143, 255};
   Wrapped("Relations with your state: " + attitude + " · Trust " +
               std::to_string(relation.opinion) + " · " +
               TreatyName(relation.treaty),

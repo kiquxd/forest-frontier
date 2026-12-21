@@ -184,7 +184,7 @@ void Forecast(frontier::Save save) {
             before == frontier::WriteNation(save),
         "Forecast counts pending management harvest and steel, excludes "
         "physical sites and is read-only");
-  save.relations[city].treaty = frontier::Treaty::kWar;
+  save.relations[city].treaty = frontier::Treaty::kSuspended;
   Check(frontier::ForecastGoods(save, city, 10) == 0,
         "An inaccessible production queue is not a promised supply");
   save.relations[city].treaty = frontier::Treaty::kPeace;

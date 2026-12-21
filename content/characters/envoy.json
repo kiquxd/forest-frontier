@@ -3,7 +3,7 @@
   "name": "Trade",
   "lore": "Our state favors commerce and begins with a larger treasury.",
   "pros": "Sell prices +20%; state starts with 10 extra coins.",
-  "cons": "15% weaker attacks.",
+  "cons": "No travel or gathering bonus.",
   "speed": 1,
   "gather": 1,
   "damage": 0.85,

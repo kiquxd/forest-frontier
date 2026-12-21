@@ -52,14 +52,13 @@ CommandTarget PickCommandTarget(const World& world, const Save& save,
     for (const auto& enemy : chunk.enemies) {
       const float distance = Length(enemy.pos - position);
       if (distance < nearest && !save.defeated.contains(enemy.id) &&
-          world.ActiveAt(enemy.pos) &&
-          (!enemy.kind || save.relations[enemy.city].treaty == Treaty::kWar)) {
+          world.ActiveAt(enemy.pos) && !enemy.kind) {
         nearest = distance;
         result.kind = "enemy";
-        result.city = enemy.kind ? enemy.city : -1;
+        result.city = -1;
         result.position = enemy.pos;
         result.resource = enemy.id;
-        result.label = enemy.kind ? "Hostile guard" : "Wolf";
+        result.label = "Wolf";
         result.hit_points = enemy.hp;
       }
     }

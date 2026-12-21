@@ -262,12 +262,12 @@ void PaidCarrier(frontier::Save s, int other, bool stress) {
     Check(frontier::Harbor(s, city)->phase == "berth",
           "Carrier never returned");
   };
-  s.relations[city].treaty = frontier::Treaty::kWar;
+  s.relations[city].treaty = frontier::Treaty::kSuspended;
   finish();
   Check(s.coins == cash && s.treasury[city] == treasury &&
             s.ports.front().works.stored == staged &&
             s.stocks[other][1] == stone,
-        "War lost staged cargo or escrow");
+        "Suspension lost staged cargo or escrow");
   s = underway;
   finish();
   Check(s.coins == cash - offer.fee &&
@@ -385,7 +385,7 @@ void PaidCarrier(frontier::Save s, int other, bool stress) {
   Check(answer(0, 0).ok && !answer(0, 1).ok && s.freight_board.empty(),
         "Declined notice replayed");
   s = initial;
-  s.relations[city].treaty = frontier::Treaty::kWar;
+  s.relations[city].treaty = frontier::Treaty::kSuspended;
   Check(!answer(0, 1).ok && s.treasury == initial.treasury,
         "Stale offer accepted");
   s = initial;
@@ -1796,13 +1796,12 @@ void Shipping(bool stress = false, uint64_t seed = 503) {
               boat.hull = 100;
               alpine.skills.insert("geology");
               alpine.stocks[home].fill(400);
-              auto guide =
-                  std::find_if(alpine.citizens.begin(), alpine.citizens.end(),
-                               [&](const auto& c) {
-                                 return c.npc != alpine.controlled_npc &&
-                                        c.npc != shipwright.npc &&
-                                        c.state == "active" && c.job != "guard";
-                               });
+              auto guide = std::find_if(
+                  alpine.citizens.begin(), alpine.citizens.end(),
+                  [&](const auto& c) {
+                    return c.npc != alpine.controlled_npc &&
+                           c.npc != shipwright.npc && c.state == "active";
+                  });
               Check(guide != alpine.citizens.end(), "Need a guide");
               guide->city = home;
               guide->position = yard.position;
@@ -1971,13 +1970,13 @@ void Shipping(bool stress = false, uint64_t seed = 503) {
             auto& shore = colony.coasts[region];
             shore.contact = shore.surveyed = true;
             shore.trust = 1;
-            auto& passenger = *std::find_if(
-                colony.citizens.begin(), colony.citizens.end(),
-                [&](const auto& person) {
-                  return person.state == "active" && person.job != "guard" &&
-                         person.npc != shipwright.npc &&
-                         person.npc != colony.controlled_npc;
-                });
+            auto& passenger =
+                *std::find_if(colony.citizens.begin(), colony.citizens.end(),
+                              [&](const auto& person) {
+                                return person.state == "active" &&
+                                       person.npc != shipwright.npc &&
+                                       person.npc != colony.controlled_npc;
+                              });
             passenger.city = home;
             passenger.workplace = yard.id;
             passenger.position = yard.position;
@@ -2176,8 +2175,7 @@ void Shipping(bool stress = false, uint64_t seed = 503) {
             fleet.citizens.begin(), fleet.citizens.end(),
             [&](const auto& person) {
               return person.npc != fleet.controlled_npc &&
-                     person.npc != shipwright.npc && person.state == "active" &&
-                     person.job != "guard";
+                     person.npc != shipwright.npc && person.state == "active";
             });
         Check(specialist != fleet.citizens.end(), "Need specialist fixture");
         specialist->city = home;
@@ -2689,13 +2687,13 @@ void PortOrders() {
         "Only the winning request is prepaid");
   auto saved = frontier::WriteExchange(s.exchange);
   frontier::ReadExchange(saved, s);
-  s.relations[c].treaty = frontier::Treaty::kWar;
+  s.relations[c].treaty = frontier::Treaty::kSuspended;
   Settle(s, 13);
   s.relations[c].treaty = frontier::Treaty::kPeace;
   for (int turn = 14; turn <= 20; ++turn) {
     Settle(s, turn);
   }
-  Check(s.stocks[c][10] == stock, "War suspends paid deliveries");
+  Check(s.stocks[c][10] == stock, "Trade suspension pauses paid deliveries");
   Settle(s, 21);
   Settle(s, 22);
   Check(s.stocks[c][10] == stock + 3 && !frontier::IncomingImport(s, c, 10) &&

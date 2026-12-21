@@ -237,16 +237,7 @@ std::string ShortOrder(const Citizen& resident) {
     }
     return Tr(order.kind == "plant" ? "Plant" : "Gather") + ": " + good;
   }
-  if (order.kind == "attack") {
-    return Tr("Attack");
-  }
-  if (order.kind == "idle" && resident.job == "guard" && resident.trained) {
-    return Tr("On guard");
-  }
   if (order.kind == "route") {
-    if (order.phase == "patrol") {
-      return Tr("On patrol");
-    }
     if (order.phase == "sail") {
       return Tr("Sail") + " · " + Vessel(static_cast<int>(order.target)).name;
     }
@@ -282,8 +273,8 @@ void EndTurn(World& world, Save& save, Ui& ui) {
   }
   const auto* resident = GetCitizen(save, save.controlled_npc);
   ui.report_city = resident ? resident->city : save.home_city;
-  ui.turn_combat = {};
-  ui.battle_report.clear();
+  ui.turn_encounters = {};
+  ui.damage_report.clear();
   if (OwnsCity(save, ui.report_city)) {
     ui.opening_stock = SupplySnapshot(save, ui.report_city);
   } else {
@@ -365,7 +356,7 @@ Vec SpriteUnder(const World& world, const Save& save, Vec ground,
   for (const auto& [coord, chunk] : world.chunks) {
     for (const auto& enemy : chunk.enemies) {
       if (!save.defeated.contains(enemy.id) && world.ActiveAt(enemy.pos) &&
-          (!enemy.kind || save.relations[enemy.city].treaty == Treaty::kWar)) {
+          !enemy.kind) {
         test(enemy.pos, enemy.kind ? 15 : 28, enemy.kind ? 44 : 32);
       }
     }
@@ -531,19 +522,13 @@ void Renderer::UpdateStrategy(World& world, Save& save, Gameplay& game, Ui& ui,
   if (save.turn_steps > 0) {
     const bool won = save.charter_victory;
     const int hits = game.hits, kills = game.kills, taken = game.damage_taken;
-    // Slow the presentation of skirmishes, never the simulation clock.
-    const bool fighting = !game.guard_strikes.empty() ||
-                          !game.projectiles.empty() ||
-                          !game.hit_effects.empty();
-    const bool ready = AdvanceStrategyTurn(world, save, game, fighting ? 1 : 8);
-    ui.turn_combat[0] += game.hits - hits;
-    ui.turn_combat[1] += game.kills - kills;
-    ui.turn_combat[2] += game.damage_taken - taken;
-    if (ui.turn_combat[0] || ui.turn_combat[2]) {
-      ui.battle_report = "Hits " + std::to_string(ui.turn_combat[0]) +
-                         "   ·   Kills " + std::to_string(ui.turn_combat[1]) +
-                         "   ·   Damage taken " +
-                         std::to_string(ui.turn_combat[2]);
+    const bool ready = AdvanceStrategyTurn(world, save, game, 8);
+    ui.turn_encounters[0] += game.hits - hits;
+    ui.turn_encounters[1] += game.kills - kills;
+    ui.turn_encounters[2] += game.damage_taken - taken;
+    if (ui.turn_encounters[0] || ui.turn_encounters[2]) {
+      ui.damage_report =
+          Tr("Damage taken") + " " + std::to_string(ui.turn_encounters[2]);
     }
     ui.strategy_status =
         ready ? "Resolving turn..." : "Preparing work terrain...";
@@ -679,14 +664,13 @@ void Renderer::UpdateStrategy(World& world, Save& save, Gameplay& game, Ui& ui,
         ui.command_target = {};
       }
       return;
-    } else if (mouse_pick && quick) {
+    } else if (mouse_pick && quick && ui.command_target.kind != "enemy") {
       const auto& target = ui.command_target;
       const bool voyage =
           save.vehicle > 0 && OwnsVessel(save, save.vehicle) &&
           (OpenWater(save, save.player) || OpenWater(save, target.position));
       const std::string kind = voyage                      ? "sail"
                                : target.kind == "resource" ? "harvest"
-                               : target.kind == "enemy"    ? "attack"
                                                            : "move";
       const auto result =
           OrderResidentAt(world, save, save.controlled_npc, kind,
@@ -703,8 +687,8 @@ void Renderer::UpdateStrategy(World& world, Save& save, Gameplay& game, Ui& ui,
     RequestEndTurn(world, save, ui);
   }
 }
-void Renderer::DrawStrategyOverlay(const World& world, const Save& save,
-                                   const Ui& ui, const Camera2D& camera) const {
+void Renderer::DrawStrategyOverlay(const World&, const Save& save, const Ui& ui,
+                                   const Camera2D& camera) const {
   if (!save.strategy_mode || ui.Blocked()) {
     return;
   }
@@ -770,33 +754,6 @@ void Renderer::DrawStrategyOverlay(const World& world, const Save& save,
                  {origin.x + 6, top - 8}, kAccent);
     Vec previous = resident->position;
     const auto& order = resident->order;
-    if (resident->trained && resident->job == "guard" &&
-        !resident->weapon.empty() &&
-        (order.kind == "attack" || ui.command_target.kind == "enemy")) {
-      if (ui.command_target.kind == "enemy") {
-        const auto aim = screen(ui.command_target.position);
-        const Color color =
-            world.SightBlocked(resident->position, ui.command_target.position,
-                               save, true)
-                ? Color{255, 119, 76, 230}
-                : kAccent;
-        DrawLineEx(origin, aim, 4, {29, 38, 33, 160});
-        DrawLineEx(origin, aim, 1.7f, color);
-        DrawRing(aim, 21, 24, 0, 360, 48, color);
-      }
-      const float reach = GuardReach(Weapon(resident->weapon));
-      Vec previous_edge = resident->position + Vec{reach, 0};
-      for (int i = 1; i <= 96; ++i) {
-        const float angle = i * 6.2831853f / 96;
-        const Vec edge =
-            resident->position + Vec{std::cos(angle), std::sin(angle)} * reach;
-        if (i % 2 == 0) {
-          DrawLineEx(screen(previous_edge), screen(edge), 2,
-                     {255, 211, 118, 180});
-        }
-        previous_edge = edge;
-      }
-    }
     const auto& route = order.route.empty() ? order.waypoints : order.route;
     size_t first = order.route.empty() ? order.waypoint : 0;
     if (first < route.size() &&
@@ -1941,7 +1898,7 @@ void Renderer::DrawOceanDesk(Save& save, Ui& ui) {
           line(Tr(CoastPolicy(coast)) + " · " +
                    std::to_string(coast.manuscripts),
                400, 177);
-          Wrapped(Tr(coast.manual ? "Delivered to the admiralty"
+          Wrapped(Tr(coast.manual ? "Delivered to the port authority"
                                   : "Trust 2 · Meteorology · Trading · Survey "
                                     "· 4 iron. Bring the book home."),
                   x + 402, y + 213, 324, 17, kPaper, 5);
@@ -3252,7 +3209,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
                   ui.strategy_status =
                       RepairReserve(save, city, ui.berth).message;
                 }
-              } else if (facility == kAdmiralty) {
+              } else if (facility == kPortAuthority) {
                 if (button("Recall expeditions", {26, 343, 288, 32},
                            "recall-all:" + id, planning)) {
                   ui.strategy_status =
@@ -3512,25 +3469,26 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
                         std::to_string(save.treasury[island]),
                     26, 310, 290, 16, kPaper, true);
             } else {
-              const bool war = relation.treaty == Treaty::kWar;
+              const bool suspension = relation.treaty == Treaty::kSuspended;
               const bool allied = relation.treaty == Treaty::kAlliance;
               label(Tr(TreatyName(relation.treaty)) + " · " + Tr("Gold") + " " +
                         std::to_string(save.coins),
                     26, 248, 290, 15, kPaper, true);
               label(Tr("Trust") + " " + std::to_string(relation.opinion) +
-                        (war      ? ""
-                         : allied ? " / 70"
-                                  : " / 30"),
+                        (suspension ? ""
+                         : allied   ? " / 70"
+                                    : " / 30"),
                     26, 272, 290, 15, kPaper, true);
-              if (button(war ? "Truce · 25" : "Gift · 20", {26, 290, 116, 36},
-                         key + (war ? "truce" : "gift"), planning)) {
+              if (button(suspension ? "Accord · 25" : "Gift · 20",
+                         {26, 290, 116, 36},
+                         key + (suspension ? "accord" : "gift"), planning)) {
                 ui.strategy_status =
-                    Diplomacy(save, island, war ? 1 : 0).message;
+                    Diplomacy(save, island, suspension ? 1 : 0).message;
                 return;
               }
               if (button(allied ? "Union · 40" : "Alliance · 10",
                          {146, 290, 168, 36}, key + (allied ? "union" : "ally"),
-                         planning && !war, true)) {
+                         planning && !suspension, true)) {
                 ui.strategy_status =
                     Diplomacy(save, island, allied ? 4 : 3).message;
                 return;
@@ -3905,7 +3863,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
           label("Trust " + std::to_string(relation.opinion) +
                     "   ·   Treasury " + std::to_string(save.coins),
                 24, 203, 290, 16, kPaper);
-          const bool war = relation.treaty == Treaty::kWar;
+          const bool suspension = relation.treaty == Treaty::kSuspended;
           const bool allied = relation.treaty == Treaty::kAlliance;
           if (allied) {
             label(LinkedAlly(save, town)
@@ -3921,10 +3879,10 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
               ui.strategy_status = Diplomacy(save, town, action).message;
             }
           };
-          treaty(
-              war ? "Truce   ·   25 gold" : "Gift   ·   20 gold for 15 trust",
-              war ? 1 : 0, 234);
-          if (!war) {
+          treaty(suspension ? "Accord   ·   25 gold"
+                            : "Gift   ·   20 gold for 15 trust",
+                 suspension ? 1 : 0, 234);
+          if (!suspension) {
             treaty(allied ? "Union   ·   70 trust, 40 gold"
                           : "Alliance   ·   30 trust, 10 gold",
                    allied ? 4 : 3, 277);
@@ -4020,8 +3978,7 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
                      resident->order.kind == "plant") {
             Icon("good_" + std::to_string(resident->order.good),
                  {176, y + 13, 16, 16});
-          } else if (resident->order.kind == "route" ||
-                     resident->order.kind == "attack") {
+          } else if (resident->order.kind == "route") {
             Emblem(Mark::kCompass, badge, 15, status);
           } else {
             DrawPoly(badge, 4, 4, 0, status);
@@ -4221,21 +4178,16 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
       const bool voyage =
           afloat || ((kind == "ground" || kind == "resource") &&
                      OpenWater(save, ui.command_target.position));
-      const bool garrison = kind == "enemy" && ui.command_target.city >= 0;
-      const bool patrol = kind == "ground" && resident &&
-                          resident->job == "guard" && resident->trained;
       const int site_city =
           kind == "ground" && !voyage
               ? SurfaceCityAt(save, ui.command_target.position)
               : -1;
       const bool can_build_here = site_city >= 0 && OwnsCity(save, site_city);
       const float height =
-          (can_build_here ? 36.f : 0.f) +
-          (voyage   ? 160
-           : patrol ? (resident->commander == resident->npc ? 272 : 236)
-           : kind == "enemy"    ? (garrison ? 217 : 181)
-           : kind == "resource" ? 92
-                                : 200);
+          (can_build_here ? 36.f : 0.f) + (voyage               ? 160
+                                           : kind == "enemy"    ? 92
+                                           : kind == "resource" ? 92
+                                                                : 200);
       ui.order_bounds = {right, h - 118 - height, side, height};
       panel(ui.order_bounds);
       float y = ui.order_bounds.y + 8;
@@ -4321,42 +4273,8 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
           ui.vessel_preview = ready ? save.vehicle : 1;
         }
       } else if (ui.command_target.kind == "enemy") {
-        const auto* guard = GetCitizen(save, save.controlled_npc);
-        if (guard && guard->trained && guard->job == "guard" &&
-            !guard->weapon.empty()) {
-          const auto& weapon = Weapon(guard->weapon);
-          const float reach = GuardReach(weapon);
-          const auto target = ui.command_target.position;
-          const float distance = Length(target - guard->position);
-          const bool blocked =
-              world.SightBlocked(guard->position, target, save, true);
-          label(
-              Tr(weapon.name) + "   ·   " + Tr("Damage") + " " +
-                  std::to_string(GuardDamage(save, weapon)) +
-                  (weapon.kind == "bow" ? "   ·   " + Tr("Ammo") + " " +
-                                              std::to_string(guard->cargo.ammo)
-                                        : ""),
-              right + 14, y + 10, side - 28, 14, kPaper);
-          label(Tr("Range") + " " + std::to_string(static_cast<int>(distance)) +
-                    " / " + std::to_string(static_cast<int>(reach)) +
-                    "   ·   " +
-                    Tr(blocked            ? "Blocked"
-                       : distance > reach ? "Approach"
-                                          : "In reach"),
-                right + 14, y + 32, side - 28, 15,
-                blocked || distance > reach ? kAccent : kTeal);
-        } else {
-          label(Tr("Select a trained, armed guard"), right + 14, y + 10,
-                side - 28, 15, kPaper);
-          label(Tr("Requires the Militia branch"), right + 14, y + 32,
-                side - 28, 14, kSoft);
-        }
-        y += 52;
-        if (garrison) {
-          command("Siege volley · 2 ammo", "siege");
-        }
-        command("Hold and strike · 2-4 guards", "volley");
-        command("Attack selected target", "attack");
+        label(Tr("Wild animals can injure residents."), right + 14, y + 10,
+              side - 28, 15, kAccent, false);
       } else if (ui.command_target.kind == "resource") {
         command("Harvest and deliver", "harvest");
       } else if (ui.command_target.kind == "town") {
@@ -4370,16 +4288,12 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
         }
         y += 36;
         const int target_city = ui.command_target.city;
-        if (button(OwnsCity(save, target_city) ? "Set resident's home here"
-                                               : "Claim defeated town",
-                   {right + 12, y, side - 24, 30}, "town-resident-action",
-                   planning && resident)) {
+        if (OwnsCity(save, target_city) &&
+            button("Set resident's home here", {right + 12, y, side - 24, 30},
+                   "town-resident-action", planning && resident)) {
           ui.strategy_quote_key.clear();
           ui.strategy_status =
-              (OwnsCity(save, target_city)
-                   ? ResettleResident(save, save.controlled_npc, target_city)
-                   : CaptureTown(save, target_city))
-                  .message;
+              ResettleResident(save, save.controlled_npc, target_city).message;
         }
         y += 36;
       } else {
@@ -4396,19 +4310,6 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
             dismiss = true;
           }
           y += 36;
-        }
-        if (patrol) {
-          command("Patrol and return", "patrol");
-          if (resident->commander == resident->npc) {
-            if (button("March company", {right + 12, y, side - 24, 30},
-                       "march-company", planning)) {
-              auto result = MarchUnit(world, save, save.controlled_npc,
-                                      ui.command_target.position, true);
-              ui.strategy_status = result.message;
-              dismiss = result.ok;
-            }
-            y += 36;
-          }
         }
         command("Plant tree here", "plant_tree");
         command("Plant berries here", "plant_berries");
@@ -4659,11 +4560,11 @@ void Renderer::DrawStrategyHud(World& world, Save& save, Ui& ui,
                             ? side + 24
                             : std::max(116.f, ui.roster_bounds.width + 20)));
     const float offset = (w - span) / 2;
-    const float extra = ui.battle_report.empty() ? 0 : 23;
+    const float extra = ui.damage_report.empty() ? 0 : 23;
     ui.report_bounds = {offset, h - 162 - extra, span, 44 + extra};
     panel(ui.report_bounds);
     if (extra) {
-      label(ui.battle_report, offset + 9, h - 162, span - 18, 15, kAccent,
+      label(ui.damage_report, offset + 9, h - 162, span - 18, 15, kAccent,
             true);
     }
     LedgerText(

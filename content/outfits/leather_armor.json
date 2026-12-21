@@ -1,9 +1,9 @@
 {
   "id": "leather_armor",
   "name": "Leather armor",
-  "description": "Take 40% less damage; suitable for defenders.",
+  "description": "Take 40% less damage.",
   "technology": "",
-  "job": "guard",
+  "job": "idle",
   "speed": 1,
   "gather": 1,
   "taken": 0.6,

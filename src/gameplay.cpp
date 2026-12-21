@@ -78,7 +78,7 @@ const char* TechnologyName(const std::string& id) {
     return "Ancient machinery";
   }
   if (id == "fortification") {
-    return "Stone fortifications";
+    return "Stone masonry";
   }
   for (auto& node : ResearchNodes()) {
     if (node.id == id) {
@@ -114,8 +114,8 @@ void EnsureCityState(Save& save) {
     size_t id = save.relations.size();
     auto& city = Settlements()[id];
     save.relations.push_back(
-        {city.attitude, city.attitude <= -50 ? Treaty::kWar : Treaty::kPeace,
-         false});
+        {city.attitude,
+         city.attitude <= -50 ? Treaty::kSuspended : Treaty::kPeace, false});
     if (id >= 2) {
       save.stocks[id] = {40, 30, 25, 20, 12, 8};
     }
@@ -137,7 +137,7 @@ const std::vector<Skill>& Skills() {
        "Gather from 5 resource sites",
        {"gathering"}},
       {"tools", "Tools", "Learn Craftsmanship", {"crafting"}},
-      {"combat", "Weaponsmithing", "Craft 2 items", {"crafting"}},
+      {"combat", "Equipment crafting", "Craft 2 items", {"crafting"}},
       {"fishing", "Fishing", "Gather from 10 resource sites", {"gathering"}},
       {"sailing", "Seamanship", "Catch 3 fish", {"fishing"}},
       {"medicine", "Herbalism", "Gather from 10 resource sites", {"gathering"}},
@@ -241,7 +241,7 @@ void InitializeCampaign(Save& save, bool sandbox, int start_city) {
     for (int i = 0; i < n; i++) {
       int opinion = save.city_opinions[save.home_city][i];
       save.relations[i] = {
-          opinion, opinion <= -35 ? Treaty::kWar : Treaty::kPeace, false};
+          opinion, opinion <= -35 ? Treaty::kSuspended : Treaty::kPeace, false};
     }
   }
   save.relations[save.home_city] = {100, Treaty::kPeace, true};
@@ -338,7 +338,8 @@ std::string RecipeSkill(const Recipe& r) {
   return "crafting";
 }
 const char* TreatyName(Treaty treaty) {
-  static const char* kNames[] = {"peace", "war", "truce", "alliance", "union"};
+  static const char* kNames[] = {"peace", "suspension", "accord", "alliance",
+                                 "union"};
   return kNames[static_cast<int>(treaty)];
 }
 const WeaponDef& CurrentWeapon(const Save& save) {
@@ -610,8 +611,8 @@ Action Trade(Save& save, int city, int good, bool buy) {
     return {false, "Merchant unavailable"};
   }
   auto relation = save.relations[city];
-  if (relation.treaty == Treaty::kWar || relation.opinion < -20) {
-    return {false, "Town refuses to trade: negotiate a truce"};
+  if (relation.treaty == Treaty::kSuspended || relation.opinion < -20) {
+    return {false, "Trade unavailable: improve trust or negotiate an accord"};
   }
   if (good >= 6 && buy) {
     auto& type = GetContent().towns[Settlements()[city].type];
@@ -663,8 +664,8 @@ const std::vector<std::string>& CityActions() {
   static const std::vector<std::string> kActions = [] {
     std::vector<std::string> list = {
         "Gift to town · 20 coins · +15 trust",
-        "Negotiate a truce · 25 coins",
-        "Declare war · guards become hostile",
+        "Restore trade · 25 coins",
+        "Check trade status",
         "Propose alliance · trust 30 · 10 coins",
         "Unite · alliance, trust 70 · 40 coins",
         "Learn town technology · trust 20 · 20 coins",
@@ -682,7 +683,7 @@ const std::vector<std::string>& CityActions() {
                      ", stone " + std::to_string(f.stone) + ", coins " +
                      std::to_string(f.coins));
     }
-    list.push_back("Surrender to this ruler · 30 now, tribute 10 / 120s");
+    list.push_back("Check local relations");
     list.push_back("Buy independence · 300 coins");
     list.push_back("Restore previous allegiance · 300 coins");
     list.push_back("Ransom first captive held here · price depends on weapon");
@@ -697,7 +698,7 @@ Action LearnTechnology(Save& save, int city) {
   }
   auto& r = save.relations[city];
   auto& type = GetContent().towns[Settlements()[city].type];
-  if (r.treaty == Treaty::kWar || r.opinion < 20) {
+  if (r.treaty == Treaty::kSuspended || r.opinion < 20) {
     return {false, "Masters require peace and trust 20"};
   }
   if (save.technologies.contains(type.technology)) {
@@ -762,9 +763,7 @@ Action Diplomacy(Save& save, int city, int action) {
   }
   int politics = extra + 1 + static_cast<int>(FacilityTypes().size());
   if (action == politics) {
-    int local = CityAt(save, save.player);
-    return SurrenderTown(save, OwnsCity(save, local) ? local : save.home_city,
-                         city);
+    return {true, TreatyName(save.relations[city].treaty)};
   }
   if (action == politics + 1 || action == politics + 2) {
     return BuyIndependence(save, city, action == politics + 2);
@@ -795,7 +794,7 @@ Action Diplomacy(Save& save, int city, int action) {
                           cabinet ? cabinet->last_event : 0);
         if (cabinet) {
           cabinet->last_event = id;
-          cabinet->treaty_until = save.relations[city].treaty == Treaty::kTruce
+          cabinet->treaty_until = save.relations[city].treaty == Treaty::kAccord
                                       ? save.turn + 12
                                       : 0;
         }
@@ -811,8 +810,8 @@ Action Diplomacy(Save& save, int city, int action) {
     return {false, "This is your town. No treaty needed"};
   }
   if (action >= 10 && action < 10 + static_cast<int>(Skills().size())) {
-    if (r.treaty == Treaty::kWar) {
-      return {false, "Lessons unavailable during war"};
+    if (r.treaty == Treaty::kSuspended) {
+      return {false, "Lessons unavailable during suspension"};
     }
     return TrainSkill(save, action - 10);
   }
@@ -850,23 +849,23 @@ Action Diplomacy(Save& save, int city, int action) {
     return LearnTechnology(save, city);
   }
   if (action == 2) {
-    r.treaty = Treaty::kWar;
-    r.opinion = -80;
-    return {true,
-            "War declared. Defeat the guards and claim the hostile town hall."};
+    return {true, TreatyName(r.treaty)};
   }
   if (action == 1) {
+    if (r.treaty != Treaty::kSuspended) {
+      return {false, "Trade is not suspended"};
+    }
     if (save.coins < 25) {
-      return {false, "A truce costs 25 coins"};
+      return {false, "A trade accord costs 25 coins"};
     }
     save.coins -= 25;
     save.treasury[city] += 25;
-    r.treaty = Treaty::kTruce;
+    r.treaty = Treaty::kAccord;
     r.opinion = std::max(0, r.opinion);
-    return {true, "Truce agreed. Guards stop attacking."};
+    return {true, "Trade restored"};
   }
-  if (r.treaty == Treaty::kWar) {
-    return {false, "Negotiate a truce first"};
+  if (r.treaty == Treaty::kSuspended) {
+    return {false, "Negotiate a trade accord first"};
   }
   if (action == 0) {
     if (save.coins < 20) {
@@ -1273,22 +1272,7 @@ Action HarvestInto(Save& save, Inventory& cargo, bool submerged,
   }
   return {true, "+" + std::to_string(amount) + " " + GoodName(good)};
 }
-float GuardReach(const WeaponDef& weapon) {
-  // The resident sprites are smaller than the old manual fighter. Leave
-  // enough reach for the 36-unit approach offsets even with a dagger.
-  return weapon.kind == "bow" ? weapon.reach
-                              : std::max(40.f, std::round(weapon.reach * .45f));
-}
-int GuardDamage(const Save& save, const WeaponDef& weapon) {
-  return std::max(1, static_cast<int>(std::lround(
-                         weapon.damage * PlayerCharacter(save).damage / 2)));
-}
 void Gameplay::Advance(float dt) {
-  for (auto& strike : guard_strikes) {
-    strike.age += dt;
-  }
-  std::erase_if(guard_strikes,
-                [](const auto& strike) { return strike.age >= .6f; });
   for (auto& effect : hit_effects) {
     effect.age += dt;
   }
@@ -1496,7 +1480,7 @@ Action Gameplay::Attack(World&, Save& save) {
 }
 void Gameplay::Damage(World& world, Save& save, Enemy& enemy, int amount,
                       Vec direction, int owner) {
-  if (save.defeated.contains(enemy.id)) {
+  if (enemy.kind || save.defeated.contains(enemy.id)) {
     return;
   }
   enemy.hp -= amount;
@@ -1515,46 +1499,32 @@ void Gameplay::Damage(World& world, Save& save, Enemy& enemy, int amount,
     notice = "Hit: " + std::to_string(amount);
     return;
   }
-  if (!enemy.kind) {
-    save.wolf_kills++;
-  }
+  save.wolf_kills++;
   save.defeated.insert(enemy.id);
   if (save.strategy_mode) {
     const int npc = owner >= 0 ? owner : save.controlled_npc;
     if (const auto* actor = GetCitizen(save, npc)) {
-      RecordHistory(
-          save, "battle",
-          ResidentName(save, npc) +
-              (enemy.kind ? " defeated a town guard" : " killed a wolf"),
-          actor->city, npc, enemy.kind ? save.owners.at(enemy.city) : -1, 0, 1,
-          enemy.kind ? enemy.city : -1);
-      CreditDeed(save, npc,
-                 enemy.kind ? "Broke a garrison" : "Defended the frontier",
-                 enemy.kind ? 3 : 1);
+      RecordHistory(save, "wildlife",
+                    ResidentName(save, npc) + " killed a wolf", actor->city,
+                    npc);
+      CreditDeed(save, npc, "Wolf encounter", 1);
     }
   }
-  if (!enemy.kind) {
-    save.known_goods[5] = true;
-  }
+  save.known_goods[5] = true;
   if (save.nation && owner >= 0 && owner != save.controlled_npc) {
     auto* actor = GetCitizen(save, owner);
     if (actor && actor->state == "active" && OwnsCity(save, actor->city)) {
-      actor->cargo.leather =
-          std::min(1000000, actor->cargo.leather + (enemy.kind ? 0 : 2));
+      actor->cargo.leather = std::min(1000000, actor->cargo.leather + 2);
     }
   } else {
-    save.inventory.leather =
-        std::min(1000000, save.inventory.leather + (enemy.kind ? 0 : 2));
+    save.inventory.leather = std::min(1000000, save.inventory.leather + 2);
   }
   if (!save.nation) {
-    save.coins = std::min(10000000, save.coins + (enemy.kind ? 8 : 3));
+    save.coins = std::min(10000000, save.coins + 3);
   }
   kills++;
-  notice = save.nation
-               ? (enemy.kind ? "Guard defeated; equipment is not dropped"
-                             : "Wolf defeated: +2 leather")
-           : enemy.kind ? "Guard defeated: +8 coins"
-                        : "Wolf defeated: +2 leather, +3 coins";
+  notice = save.nation ? "Wolf defeated: +2 leather"
+                       : "Wolf defeated: +2 leather, +3 coins";
   // Persistent defeated IDs make loot deterministic and prevent repeated rolls
   // on reload.
   if (!save.nation && Hash(enemy.id ^ save.seed) % 100 < 18) {
@@ -1589,9 +1559,7 @@ void Gameplay::Combat(World& world, Save& save, float dt) {
             continue;
           }
           for (auto& enemy : it->second.enemies) {
-            if (save.defeated.contains(enemy.id) ||
-                (enemy.kind &&
-                 save.relations.at(enemy.city).treaty != Treaty::kWar)) {
+            if (save.defeated.contains(enemy.id) || enemy.kind) {
               continue;
             }
             Vec d = enemy.pos - save.player;
@@ -1644,9 +1612,7 @@ void Gameplay::Combat(World& world, Save& save, float dt) {
             continue;
           }
           for (auto& enemy : it->second.enemies) {
-            if (!save.defeated.contains(enemy.id) &&
-                (!enemy.kind ||
-                 save.relations.at(enemy.city).treaty == Treaty::kWar) &&
+            if (!save.defeated.contains(enemy.id) && !enemy.kind &&
                 Length(enemy.pos - arrow.pos) < 19) {
               Damage(world, save, enemy, arrow.damage, arrow.velocity,
                      arrow.owner);
@@ -1684,7 +1650,6 @@ Action Gameplay::PlaceCampfire(World& world, Save& save) {
   return {true, "Campfire placed — rest nearby to heal"};
 }
 void Gameplay::Tick(World& world, Save& save, float dt, double time) {
-  int defeat_captor = -1;
   EnsureCityState(save);
   InitializeTowns(save);
   TickTowns(save, dt);
@@ -1695,98 +1660,8 @@ void Gameplay::Tick(World& world, Save& save, float dt, double time) {
   SyncNationActors(world, save);
   TickResidents(save, dt);
   bool sanctuary = false;
-  defender_clock_ += dt;
-  if (defender_clock_ >= 1.5f) {
-    defender_clock_ = std::fmod(defender_clock_, 1.5f);
-    for (auto& npc : world.npcs) {
-      if (world.ActiveAt(npc.pos) && Length(npc.pos - save.player) < 1500) {
-        auto defender = GetCitizen(save, npc.id);
-        if (!defender || defender->state != "active" ||
-            defender->job != "guard" || !defender->trained ||
-            defender->weapon.empty() || !OwnsCity(save, defender->city)) {
-          continue;
-        }
-        if ((defender->npc == save.controlled_npc && !save.strategy_mode) ||
-            defender->underwater) {
-          continue;
-        }
-        const auto terrain = TerrainAt(npc.pos, save.seed);
-        if ((terrain == Terrain::kDeep || terrain == Terrain::kShallow) &&
-            !BridgeAt(save, npc.pos)) {
-          continue;
-        }
-        const auto& weapon = Weapon(defender->weapon);
-        const bool ranged = weapon.kind == "bow";
-        const bool commanded = defender->order.kind == "attack";
-        const bool siege = commanded && defender->order.phase == "siege";
-        const int ammo = siege ? 2 : 1;
-        if (siege && (!ranged || defender->order.progress < 3 ||
-                      !ResearchBranchKnown(save, "engineering"))) {
-          continue;
-        }
-        if (((commanded || ranged) && !ResearchBranchKnown(save, "militia")) ||
-            (ranged &&
-             (defender->cargo.ammo < ammo || projectiles.size() >= 128))) {
-          continue;
-        }
-        Enemy* target = nullptr;
-        const float reach = GuardReach(weapon);
-        float nearest = reach;
-        for (auto& [coord, chunk] : world.chunks) {
-          if (!world.ActiveAt({(coord.x + .5f) * kChunkSize,
-                               (coord.y + .5f) * kChunkSize})) {
-            continue;
-          }
-          for (auto& enemy : chunk.enemies) {
-            const float distance = Length(enemy.pos - npc.pos);
-            // Interrupt an imminent strike before hitting a closer idle
-            // enemy. An explicit attack always pins the original target.
-            const bool urgent = enemy.windup > 0;
-            const bool better =
-                !target ||
-                (urgent != (target->windup > 0)
-                     ? urgent
-                     : distance < nearest ||
-                           (distance == nearest && enemy.id < target->id));
-            if (better && (!commanded || enemy.id == defender->order.target) &&
-                (!siege || enemy.kind) &&
-                (!enemy.kind ||
-                 save.relations.at(enemy.city).treaty == Treaty::kWar) &&
-                !save.defeated.contains(enemy.id) && distance <= reach &&
-                world.ActiveAt(enemy.pos) &&
-                !world.SightBlocked(npc.pos, enemy.pos, save, true)) {
-              nearest = distance;
-              target = &enemy;
-            }
-          }
-        }
-        if (target) {
-          const Vec direction = Normalized(target->pos - npc.pos);
-          const int damage = GuardDamage(save, weapon);
-          if (guard_strikes.size() < 128) {
-            guard_strikes.push_back({npc.id, direction});
-          }
-          if (ranged) {
-            defender->cargo.ammo -= ammo;
-            if (save.strategy_mode && defender->npc == save.controlled_npc) {
-              save.inventory.ammo -= ammo;
-            }
-            if (siege) {
-              defender->order.progress = 0;
-            }
-            projectiles.push_back({npc.pos + direction * 22, direction * 650,
-                                   (weapon.reach - 22) / 650,
-                                   damage * (siege ? 3 : 1), defender->npc});
-          } else {
-            Damage(world, save, *target, damage, direction, defender->npc);
-          }
-        }
-      }
-    }
-  }
   for (size_t i = 0; i < Settlements().size(); i++) {
-    if (save.relations[i].treaty != Treaty::kWar &&
-        Length(Settlements()[i].pos - save.player) < 370) {
+    if (Length(Settlements()[i].pos - save.player) < 370) {
       sanctuary = true;
     }
   }
@@ -1801,7 +1676,7 @@ void Gameplay::Tick(World& world, Save& save, float dt, double time) {
       continue;
     }
     for (auto& e : chunk.enemies) {
-      if (save.defeated.contains(e.id)) {
+      if (e.kind || save.defeated.contains(e.id)) {
         continue;
       }
       e.previous = e.pos;
@@ -1810,14 +1685,13 @@ void Gameplay::Tick(World& world, Save& save, float dt, double time) {
       if (Length(e.home - save.player) > 1300) {
         continue;
       }
-      bool hostile = e.kind ? save.relations.at(e.city).treaty == Treaty::kWar
-                            : !sanctuary;
+      bool can_chase = !sanctuary;
       auto terrain = TerrainAt(save.player, save.seed);
       if ((save.nation && !HasControlled(save)) || save.submerged ||
           (!BridgeAt(save, save.player) &&
            (terrain == Terrain::kDeep ||
             (terrain == Terrain::kShallow && Watercraft(save))))) {
-        hostile = false;
+        can_chase = false;
       }
       if (e.windup <= 0) {
         e.target_npc = -1;
@@ -1828,9 +1702,8 @@ void Gameplay::Tick(World& world, Save& save, float dt, double time) {
           if (c && (!save.nation || c->npc != save.controlled_npc) &&
               c->state == "active" && !c->underwater &&
               (!save.strategy_mode || !OpenWater(save, npc.pos)) &&
-              (save.nation || (c->job == "guard" && c->trained)) &&
-              OwnsCity(save, c->city) && d < std::min(180.f, nearest) &&
-              (!e.kind || save.relations[e.city].treaty == Treaty::kWar)) {
+              save.nation && OwnsCity(save, c->city) &&
+              d < std::min(180.f, nearest)) {
             nearest = d;
             e.target_npc = npc.id;
           }
@@ -1845,7 +1718,7 @@ void Gameplay::Tick(World& world, Save& save, float dt, double time) {
                            [&](const auto& n) { return n.id == e.target_npc; });
           if (npc != world.npcs.end()) {
             victim = npc->pos;
-            hostile = !e.kind || save.relations[e.city].treaty == Treaty::kWar;
+            can_chase = true;
           }
         } else {
           e.target_npc = -1;
@@ -1853,7 +1726,7 @@ void Gameplay::Tick(World& world, Save& save, float dt, double time) {
         }
       }
       float distance = Length(e.pos - victim);
-      bool chase = hostile && distance < 360;
+      bool chase = can_chase && distance < 360;
       Vec target = e.home + Vec{std::sin(static_cast<float>(time) * .4f +
                                          static_cast<float>(e.id % 31)) *
                                     45,
@@ -1864,14 +1737,12 @@ void Gameplay::Tick(World& world, Save& save, float dt, double time) {
         target = victim;
       }
       bool avoid_fire = false;
-      if (!e.kind) {
-        for (auto fire : save.campfires) {
-          if (Length(e.pos - fire) < 180) {
-            target = e.pos + Normalized(e.pos - fire) * 100;
-            chase = false;
-            avoid_fire = true;
-            break;
-          }
+      for (auto fire : save.campfires) {
+        if (Length(e.pos - fire) < 180) {
+          target = e.pos + Normalized(e.pos - fire) * 100;
+          chase = false;
+          avoid_fire = true;
+          break;
         }
       }
       if (!chase && !avoid_fire && Length(e.pos - e.home) > 70) {
@@ -1888,46 +1759,34 @@ void Gameplay::Tick(World& world, Save& save, float dt, double time) {
                          save, 10);
           const bool connects = chase && Length(e.pos - victim) < 38 &&
                                 !world.SightBlocked(e.pos, victim, save, true);
+          const int bite =
+              connects && ResearchBranchKnown(save, kFieldSafetyId) ? 11 : 12;
           if (connects && e.target_npc >= 0) {
             auto c = GetCitizen(save, e.target_npc);
             if (c && c->state == "active") {
               float taken = c->outfit.empty() ? 1 : Outfit(c->outfit).taken;
-              const int amount = std::max(
-                  1, static_cast<int>(std::lround((e.kind ? 18 : 12) * taken)));
+              const int amount =
+                  std::max(1, static_cast<int>(std::lround(bite * taken)));
               c->health -= amount;
               damage_taken += amount;
               if (c->health <= 0) {
-                bool captured = e.kind && Hash(save.seed ^ e.id ^
-                                               static_cast<uint64_t>(c->npc)) %
-                                                  100 <
-                                              40;
-                notice = LoseResident(save, c->npc, captured, e.city).message;
+                notice = LoseResident(save, c->npc, false).message;
               }
             }
           }
           if (connects && e.target_npc < 0 && invulnerable <= 0) {
-            int amount =
-                save.inventory.armor ? (e.kind ? 11 : 7) : (e.kind ? 18 : 12);
+            int amount = save.inventory.armor ? 7 : bite;
             if (save.adventure) {
-              amount = std::max(
-                  1, static_cast<int>(std::lround((e.kind ? 18 : 12) *
-                                                  PlayerCharacter(save).taken *
-                                                  PlayerOutfit(save).taken)));
+              amount = std::max(1, static_cast<int>(std::lround(
+                                       bite * PlayerCharacter(save).taken *
+                                       PlayerOutfit(save).taken)));
             }
             save.health -= amount;
-            if (save.nation && save.health <= 0 && e.kind &&
-                Hash(save.seed ^ e.id ^
-                     static_cast<uint64_t>(save.controlled_npc)) %
-                        100 <
-                    40) {
-              defeat_captor = e.city;
-            }
             damage_taken += amount;
             invulnerable = .65f;
             notice = save.strategy_mode
-                         ? (e.kind ? "Guard strike" : "Wolf bite")
-                     : e.kind ? "A guard hit you!"
-                              : "Wolf bite! Sprint with SHIFT to dodge.";
+                         ? "Wolf bite"
+                         : "Wolf bite! Sprint with SHIFT to dodge.";
             save.player =
                 world.Move(save.player, Normalized(save.player - e.pos) * 18,
                            save, 12, Watercraft(save));
@@ -1944,29 +1803,8 @@ void Gameplay::Tick(World& world, Save& save, float dt, double time) {
         if (!save.submerged) {
           e.pos = world.Move(
               e.pos,
-              Normalized(delta) *
-                  std::min(travel,
-                           dt * (chase ? (e.kind ? 135.f : 125.f) : 36.f)),
+              Normalized(delta) * std::min(travel, dt * (chase ? 125.f : 36.f)),
               save, 10);
-        }
-        if (e.kind && chase && travel > 5 && Length(e.pos - e.previous) < .5f &&
-            e.cooldown <= 0) {
-          for (auto& wall : save.walls) {
-            if (WallSolid(wall)) {
-              Vec line = wall.b - wall.a, relative = e.pos - wall.a;
-              float length2 = line.x * line.x + line.y * line.y;
-              float fraction =
-                  std::clamp((relative.x * line.x + relative.y * line.y) /
-                                 std::max(1.f, length2),
-                             0.f, 1.f);
-              if (Length(e.pos - (wall.a + line * fraction)) < 35) {
-                wall.hp = std::max(0, wall.hp - 18);
-                e.cooldown = 1;
-                notice = "Guards are attacking the wall!";
-                break;
-              }
-            }
-          }
         }
       }
       e.walk = std::fmod(e.walk + Length(e.pos - e.previous) / 10, 4.f);
@@ -1974,9 +1812,7 @@ void Gameplay::Tick(World& world, Save& save, float dt, double time) {
   }
   if (save.nation && save.health <= 0) {
     StoreControlled(save);
-    notice = LoseResident(save, save.controlled_npc, defeat_captor >= 0,
-                          defeat_captor)
-                 .message;
+    notice = LoseResident(save, save.controlled_npc, false).message;
     save.controlled_npc = -1;
     save.inventory = {};
     save.health = 100;
@@ -1988,8 +1824,7 @@ void Gameplay::Tick(World& world, Save& save, float dt, double time) {
     int nearest = 0;
     float best = 1e9;
     for (size_t i = 0; i < Settlements().size(); i++) {
-      if (save.relations[i].treaty != Treaty::kWar &&
-          Length(Settlements()[i].pos - save.player) < best) {
+      if (Length(Settlements()[i].pos - save.player) < best) {
         best = Length(Settlements()[i].pos - save.player);
         nearest = static_cast<int>(i);
       }
@@ -2032,8 +1867,7 @@ void Gameplay::Tick(World& world, Save& save, float dt, double time) {
   bool heal = false;
   int rate = 3;
   for (size_t i = 0; i < Settlements().size(); i++) {
-    if (!save.nation && save.relations[i].treaty != Treaty::kWar &&
-        Length(Settlements()[i].pos - save.player) < 160) {
+    if (!save.nation && Length(Settlements()[i].pos - save.player) < 160) {
       heal = true;
     }
   }

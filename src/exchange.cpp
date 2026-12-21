@@ -108,8 +108,7 @@ bool Available(const Save& s, int city, const Citizen& worker) {
   }
   if (worker.city != city || worker.state != "active" || worker.health <= 0 ||
       worker.underwater || worker.order.kind != "idle" || worker.lessons ||
-      worker.job == "guard" || SurfaceCityAt(s, worker.position) != city ||
-      worker.practice.empty() ||
+      SurfaceCityAt(s, worker.position) != city || worker.practice.empty() ||
       (s.research_left && Proficiency(worker, "school")) ||
       s.cabinets[city].rules.rest == worker.npc) {
     return false;
@@ -469,7 +468,7 @@ Action Borrow(Save& s, int c, int rate) {
   if (a.loan.balance || s.turn < a.loan.barred_until || a.reputation <= -3 ||
       FreeCash(x, 0) < kPrincipal + 50 || s.stocks[c][0] < kPledge ||
       s.treasury[c] > 10000000 - kPrincipal ||
-      s.relations[c].treaty == Treaty::kWar) {
+      s.relations[c].treaty == Treaty::kSuspended) {
     return {false,
             "Loan declined: check trust, prior debt, security, peace and "
             "lender funds"};
@@ -602,7 +601,7 @@ int PortPrice(const Save& save, const PortLot& lot) {
 }
 bool ImportOpen(const Save& s, int city, const PortLot& lot) {
   return s.turn % kCycle < kClose && Market(s) != 3 &&
-         s.relations[city].treaty != Treaty::kWar &&
+         s.relations[city].treaty != Treaty::kSuspended &&
          s.exchange.houses[lot.house].customer < 0 &&
          s.treasury[city] >= PortPrice(s, lot) &&
          s.stocks[city][lot.good] <= 1000000 - lot.quantity;
@@ -613,7 +612,7 @@ void SettleImports(Save& s) {
   auto& x = s.exchange;
   for (auto& house : x.houses) {
     if (house.customer < 0 || Market(s) == 3 ||
-        s.relations[house.customer].treaty == Treaty::kWar) {
+        s.relations[house.customer].treaty == Treaty::kSuspended) {
       continue;
     }
     const auto& lot = *ImportLot(house.cargo);
@@ -721,7 +720,7 @@ Action ImportKit(Save& save, int city, int seller) {
   const int price = PurchasePrice(save, city, seller);
   if (a.maintenance_kit >= 0 || !Available(h, city) ||
       save.treasury[city] < price || Market(save) == 3 ||
-      save.relations[city].treaty == Treaty::kWar) {
+      save.relations[city].treaty == Treaty::kSuspended) {
     return {false, "Need an open market, funds, supply and an empty kit slot"};
   }
   --h.kits;
@@ -771,7 +770,7 @@ void SeekKit(Save& save, int city) {
   for (int n = 0; n < 3; ++n) {
     const int seller = (visit / kMaintenancePeriod + n) % 3;
     if (!n && Market(save) != 3 &&
-        save.relations[city].treaty != Treaty::kWar) {
+        save.relations[city].treaty != Treaty::kSuspended) {
       MissedSale(save.exchange, seller, KitPrice(save));
     }
     if (save.exchange.houses[seller].kits && ImportKit(save, city, seller).ok) {
@@ -853,7 +852,7 @@ bool Eligible(const Save& save, int city, int price) {
   const int buyer = Buyer(save);
   return Admitted(save.exchange, city) && save.turn % kCycle < kClose &&
          save.exchange.award.city < 0 &&
-         save.relations[city].treaty != Treaty::kWar &&
+         save.relations[city].treaty != Treaty::kSuspended &&
          save.treasury[city] >= Bond(save.exchange.tender) &&
          save.treasury[city] < 9999900 &&
          save.stocks[city][kGoods[buyer]] >= kLots[buyer] &&
@@ -968,7 +967,7 @@ void Deliver(Save& save) {
   const int quantity = kLots[d.house];
   const int payment = d.price - d.advance;
   const bool supplied = stock >= quantity &&
-                        save.relations[d.city].treaty != Treaty::kWar &&
+                        save.relations[d.city].treaty != Treaty::kSuspended &&
                         !Interrupted(save, d.city, Hazard::kFlood) &&
                         save.treasury[d.city] <= 9999990;
   if (supplied) {
@@ -1276,7 +1275,7 @@ Action BookCharter(Save& s, int city, bool insure) {
   const int dock = NorthDock(s, city);
   if (!dock || a.ship.cargo || s.turn < a.ship.next ||
       s.stocks[city][goods] < lots || s.treasury[city] < fee ||
-      s.relations[city].treaty == Treaty::kWar) {
+      s.relations[city].treaty == Treaty::kSuspended) {
     return {false, "Need a clear northern lane, peace, cargo and charter fee"};
   }
   s.stocks[city][goods] -= lots;
@@ -1328,7 +1327,7 @@ void ProposeSurvey(Save& save, int city) {
   const auto& stock = save.stocks[city];
   if (!OwnsCity(save, city) && !d.steps && save.turn % 12 == 0 &&
       stock[2] + stock[4] >= 24 && stock[0] >= 24 &&
-      save.relations[city].treaty != Treaty::kWar) {
+      save.relations[city].treaty != Treaty::kSuspended) {
     const auto quote = InspectLocalCraft(save, city);
     int good = quote.missing;
     if (good < 0 && !quote.ready && !quote.job &&
@@ -2047,7 +2046,7 @@ std::vector<ExchangeLine> ExchangeReport(const Save& save, int city) {
          (ship.leg < 0 ? "To dock" : "Leg " + to_string(ship.leg) + "/10") +
              (ship.insured ? " · Insured" : " · Uninsured") +
              (ship.damage ? " · Damaged!" : "") +
-             " · War or blocked channels pause movement."});
+             " · Suspension or blocked channels pause movement."});
   } else if (save.turn >= ship.next && Market(save) == 1 &&
              FreeCash(x, buyer) >= 10 && NorthDock(save, city)) {
     lines.push_back(
@@ -2078,8 +2077,9 @@ std::vector<ExchangeLine> ExchangeReport(const Save& save, int city) {
       const auto& lot = *ImportLot(house.cargo);
       lines.push_back(
           {"Paid order · " + to_string(lot.quantity) + " " + GoodName(lot.good),
-           to_string(house.shifts) + " port shifts left · War, embargo or a "
-                                     "full warehouse delay receipt."});
+           to_string(house.shifts) +
+               " port shifts left · Suspension, embargo or a "
+               "full warehouse delay receipt."});
     }
   }
   if (day < kClose && Market(save) != 3) {
@@ -2094,7 +2094,8 @@ std::vector<ExchangeLine> ExchangeReport(const Save& save, int city) {
            to_string(PortPrice(save, lot)) + " town coins on award · " +
                to_string(kClose - day) +
                " turns left\nOne request per town. Highest value per firm wins."
-               "\nDelivery in 8 port shifts. War and embargoes pause delivery.",
+               "\nDelivery in 8 port shifts. Suspension and embargoes pause "
+               "delivery.",
            requested ? "Withdraw" : "Request",
            requested ? "withdraw-import" : "import" + to_string(lot.good)});
     }
@@ -2165,7 +2166,8 @@ std::vector<ExchangeLine> ExchangeReport(const Save& save, int city) {
     lines.push_back(
         {"Payment and risk",
          security +
-             "\nFlood, war or shortage can cost the advance and one more bond "
+             "\nFlood, suspension or shortage can cost the advance and one "
+             "more bond "
              "coin."
              "\nUnused security is refunded." +
              (Privileged(offer) ? "\nDeliver all three lots for 60 turns of "
@@ -2468,7 +2470,7 @@ Action ExchangeOrder(Save& save, int city, const std::string& action) {
     auto& stock = save.stocks[city][kGoods[i]];
     if (h.inventory < kLots[i] || save.treasury[city] < 8 ||
         stock > 1000000 - kLots[i] ||
-        save.relations[city].treaty == Treaty::kWar) {
+        save.relations[city].treaty == Treaty::kSuspended) {
       return {false, "Cannot import this lot"};
     }
     h.cash += 8;

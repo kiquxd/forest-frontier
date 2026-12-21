@@ -9,7 +9,7 @@
 #include "world.hpp"
 
 namespace frontier {
-enum class CouncilRole { kGovernor, kTreasurer, kMarshal, kRuler };
+enum class CouncilRole { kGovernor, kTreasurer, kEnvoy, kRuler };
 struct CouncilOption {
   std::string key;
   std::string terms;

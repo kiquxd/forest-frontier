@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory(prefix='frontier-state-trait-') as temporary:
                     ui.key(process, 'Next')
                     workflow.capture(process, 'state-trait-large-scrolled.png')
                 else:
-                    ui.key(process, 'Right')  # Balance -> Defense.
+                    ui.key(process, 'Right')  # Balance -> Resilience.
                     ui.key(process, 'Return')
                     save = case / 'New-world.json'
                     ui.wait_for(save.exists, 'New world was not created')

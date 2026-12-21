@@ -193,8 +193,9 @@ void RoadCampaign(uint64_t seed, bool connected, int turns) {
             }
           }
           std::cout << "  city=" << city << " cash=" << save.treasury[city]
-                    << " war="
-                    << (save.relations[city].treaty == frontier::Treaty::kWar)
+                    << " suspension="
+                    << (save.relations[city].treaty ==
+                        frontier::Treaty::kSuspended)
                     << " native=" << craft.stock << " imports=" << imports
                     << " craft=" << craft.status << '\n';
         }
@@ -305,12 +306,12 @@ int main(int argc, char** argv) {
     const auto migrant_path = directory / "migrant.json";
     frontier::WriteSave(migrant_path, relocation);
     relocation = frontier::LoadSave(migrant_path);
-    relocation.relations[1].treaty = frontier::Treaty::kWar;
+    relocation.relations[1].treaty = frontier::Treaty::kSuspended;
     Run(world, relocation, 650);
     frontier::ReceiveMigrants(relocation);
     Check(!frontier::GetCitizen(relocation, migrant) &&
               relocation.freight_carts.front().passenger == migrant,
-          "War suspends a saved passenger charter");
+          "Trade suspension pauses a saved passenger charter");
     relocation.relations[1].treaty = frontier::Treaty::kPeace;
     Run(world, relocation, 650);
     relocation.housing[0] = frontier::CityPopulation(relocation, 0);
@@ -394,9 +395,9 @@ int main(int argc, char** argv) {
               transit.front().freight > direct.front().freight,
           "Transit distance changes the landed price");
     auto blocked = competition;
-    blocked.relations[1].treaty = frontier::Treaty::kWar;
+    blocked.relations[1].treaty = frontier::Treaty::kSuspended;
     Check(frontier::RoadMarket(blocked, 0, 3).empty(),
-          "Hostile transit closes market access");
+          "Restricted transit closes market access");
     frontier::MatchRoadMarket(competition);
     Check(competition.freight_carts.size() == 1 &&
               frontier::MoneySupply(competition) == money,
@@ -541,7 +542,7 @@ int main(int argc, char** argv) {
             supply.stocks[0][3] == 98 && supply.stocks[1][3] == 0 &&
             !frontier::InspectLocalCraft(supply, 1).job,
         "Two independent towns reserve one wagon for missing workshop inputs");
-    supply.relations[0].treaty = frontier::Treaty::kWar;
+    supply.relations[0].treaty = frontier::Treaty::kSuspended;
     Run(world, supply, 650);
     Check(supply.freight_carts.front().payment > 0 && supply.stocks[1][3] == 0,
           "Blocked foreign inputs cannot reach the workshop");
@@ -634,7 +635,7 @@ int main(int argc, char** argv) {
     const auto piece_path = directory / "regional.json";
     frontier::WriteSave(piece_path, pieces);
     pieces = frontier::LoadSave(piece_path);
-    pieces.relations[1].treaty = frontier::Treaty::kWar;
+    pieces.relations[1].treaty = frontier::Treaty::kSuspended;
     Run(world, pieces, 650);
     Check(pieces.city_products[0].at(item) == 1 &&
               pieces.freight_carts.front().payment == ask &&
@@ -677,11 +678,11 @@ int main(int argc, char** argv) {
               frontier::MoneySupply(merchant) == money,
           "Merchant loads real stock and holds payment");
     Run(world, merchant, 35);
-    merchant.relations[1].treaty = frontier::Treaty::kWar;
+    merchant.relations[1].treaty = frontier::Treaty::kSuspended;
     Run(world, merchant, 600);
     Check(merchant.stocks[0][0] == 100 &&
               merchant.freight_carts.front().payment == 12,
-          "War blocks goods and payment");
+          "Suspension blocks goods and payment");
     const auto shipment = directory / "charter.json";
     frontier::WriteSave(shipment, merchant);
     merchant = frontier::LoadSave(shipment);
@@ -768,17 +769,17 @@ int main(int argc, char** argv) {
           "Partial delivery and return conserve the exact total quantity");
 
     save = midway;
-    save.relations[1].treaty = frontier::Treaty::kWar;
+    save.relations[1].treaty = frontier::Treaty::kSuspended;
     auto stopped = save.freight_carts[0].position;
     Run(world, save, 50);
     Check(save.freight_carts[0].position.x == stopped.x &&
               save.freight_carts[0].quantity == 10,
-          "Hostile endpoint suspends freight without losing cargo");
-    frontier::WriteSave(directory / "hostile.json", save);
-    auto hostile = frontier::LoadSave(directory / "hostile.json");
-    hostile.relations[1].treaty = frontier::Treaty::kPeace;
-    Run(world, hostile, 600);
-    Check(hostile.stocks[1][0] == 110,
+          "Restricted endpoint suspends freight without losing cargo");
+    frontier::WriteSave(directory / "restricted.json", save);
+    auto restricted = frontier::LoadSave(directory / "restricted.json");
+    restricted.relations[1].treaty = frontier::Treaty::kPeace;
+    Run(world, restricted, 600);
+    Check(restricted.stocks[1][0] == 110,
           "Peace resumes a saved suspended delivery");
 
     save = ready;
@@ -860,12 +861,12 @@ int main(int argc, char** argv) {
     Check(frontier::ShipGoods(save, 0, 1, 0, 10).ok,
           "Existing roads can connect owned endpoints through a peaceful "
           "foreign transit town");
-    save.relations[2].treaty = frontier::Treaty::kWar;
+    save.relations[2].treaty = frontier::Treaty::kSuspended;
     Run(world, save, 30);
     Check(frontier::Length(save.freight_carts[0].position -
                            frontier::FreightDepot(0)) == 0 &&
               save.freight_carts[0].quantity == 10,
-          "A hostile transit town suspends the entire selected route");
+          "A restricted transit town suspends the entire selected route");
     save = ready;
     save.explored.clear();
     Check(frontier::ShipGoods(save, 0, 1, 0, 5).ok && save.stocks[0][0] == 75,

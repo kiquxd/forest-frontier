@@ -299,7 +299,7 @@ std::vector<Settlement> GenerateSettlements(uint64_t seed) {
   add("Moon Academy", {4200, -1200}, "academy", 10);
   add("Copper Beacon", {6000, -2400}, "engineers", 0);
   add("Pearl Haven", {3100, 2900}, "divers", 10);
-  add("Black Palisade", {-2200, 1400}, "raiders", -55);
+  add("Black Ridge", {-2200, 1400}, "raiders", -55);
   add("Archive of Tides", {-3600, 2200}, "ancients", -10);
   const char* names[] = {"White", "Far",   "North", "Stone",
                          "Quiet", "River", "Green", "Old"};
@@ -629,20 +629,6 @@ Chunk GenerateChunk(Coord coord, uint64_t seed) {
       }
     }
   }
-  for (size_t city = 0; city < Settlements().size(); city++) {
-    for (int guard = 0; guard < kTownGuards; guard++) {
-      auto home = Settlements()[city].pos + Vec{guard ? -315.f : 315.f, 40};
-      if (ChunkAt(home) != coord) {
-        continue;
-      }
-      Enemy enemy{TownGuardId(static_cast<int>(city), guard, seed), home, home,
-                  home};
-      enemy.kind = 1;
-      enemy.city = static_cast<int>(city);
-      enemy.hp = 100;
-      out.enemies.push_back(enemy);
-    }
-  }
   out.generation_ms = std::chrono::duration<double, std::milli>(
                           std::chrono::steady_clock::now() - start)
                           .count();
@@ -900,6 +886,11 @@ Save LoadSave(const std::filesystem::path& path) {
       throw std::runtime_error("Invalid resident status");
     }
 
+    // Retired assignments release the resident, never their personal gear.
+    if (resident.job == "guard") {
+      resident.job = "idle";
+      resident.trained = false;
+    }
     if (resident.npc < 0 || resident.npc > 10000 || resident.city < 0 ||
         resident.city >= static_cast<int>(save.relations.size()) ||
         !resident_ids.insert(resident.npc).second ||
@@ -1551,11 +1542,6 @@ void World::Tick(float dt, const Save& save, double time) {
         target = target +
                  Normalized(npc.home - Settlements()[npc.settlement].pos) * 180;
       }
-      if (auto resident = GetCitizen(save, npc.id);
-          resident && resident->trained && resident->job == "guard") {
-        target = target +
-                 Normalized(npc.home - Settlements()[npc.settlement].pos) * 160;
-      }
       Vec diff = target - npc.pos;
       npc.pos =
           Move(npc.pos, Normalized(diff) * std::min(Length(diff), dt * 24),
@@ -1857,7 +1843,7 @@ void World::ResolvePlayerContacts(Save& save) {
   }
   for (auto& [coord, chunk] : chunks) {
     for (auto& enemy : chunk.enemies) {
-      if (save.defeated.contains(enemy.id)) {
+      if (enemy.kind || save.defeated.contains(enemy.id)) {
         continue;
       }
       Vec d = save.player - enemy.pos;

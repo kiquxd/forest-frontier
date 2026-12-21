@@ -338,7 +338,6 @@ nlohmann::json WriteNation(const Save& save) {
          {"navigation_mentor", c.navigation_mentor},
          {"explorer_parent", c.explorer_parent},
          {"discoveries", c.discoveries},
-         {"commander", c.commander},
          {"renown", c.renown},
          {"reputation", c.reputation},
          {"hull", c.hull},
@@ -604,7 +603,6 @@ void ReadNation(const nlohmann::json& j, Save& save) {
         c->navigation_mentor == -1 || (c->navigation_mentor != npc &&
                                        GetCitizen(save, c->navigation_mentor)),
         "Invalid navigation mentor");
-    c->commander = row.value("commander", -1);
     c->renown = row.value("renown", 0);
     c->reputation = row.at("reputation");
     Require((c->origin == -1 || city_ok(c->origin)) && c->lessons >= 0 &&
@@ -612,8 +610,7 @@ void ReadNation(const nlohmann::json& j, Save& save) {
                 c->renown >= 0 && c->renown <= 1000000 &&
                 c->reputation >= -100 && c->reputation <= 100 &&
                 (c->teacher == -1 || (c->lessons && c->teacher != npc &&
-                                      GetCitizen(save, c->teacher))) &&
-                (c->commander == -1 || GetCitizen(save, c->commander)),
+                                      GetCitizen(save, c->teacher))),
             "Invalid career");
     for (const auto& [kind, xp] : c->practice) {
       Require(!Profession(kind).empty() && xp >= 0 && xp <= 1000000,
@@ -724,6 +721,9 @@ void ReadNation(const nlohmann::json& j, Save& save) {
               c->order.progress <= 10 &&
               (c->order.kind == "idle" || c->state == "active"),
           "Invalid resident order");
+      if (patrol || c->order.kind == "attack") {
+        c->order = {};
+      }
       // Cached routes are deliberately absent; current geometry is
       // authoritative.
     }
@@ -1143,7 +1143,10 @@ void ReadNation(const nlohmann::json& j, Save& save) {
   }
   save.dispatches = j.value("dispatches", std::vector<Dispatch>{});
   std::unordered_set<int> senders;
-  for (const auto& d : save.dispatches) {
+  for (auto& d : save.dispatches) {
+    if (d.kind == "truce") {
+      d.kind = "accord";
+    }
     entity(d.id);
     Require(
         city_ok(d.city) && d.city < static_cast<int>(save.cabinets.size()) &&
@@ -1159,7 +1162,7 @@ void ReadNation(const nlohmann::json& j, Save& save) {
               !d.quantity && !d.rounds) ||
              (d.kind == "grant" && d.price > 0 && !d.task && !d.quantity &&
               !d.rounds) ||
-             d.kind == "alliance" || d.kind == "truce" ||
+             d.kind == "alliance" || d.kind == "accord" ||
              (d.kind == "trade" && d.task && d.quantity && d.price)),
         "Invalid dispatch");
   }

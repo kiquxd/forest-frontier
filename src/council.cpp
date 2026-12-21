@@ -13,7 +13,7 @@
 
 namespace frontier {
 namespace {
-constexpr std::array kTreaties{"gift", "truce", "war", "alliance", "union"};
+constexpr std::array kTreaties{"gift", "accord", "", "alliance", "union"};
 bool CanTransfer(const Save& save, int city, bool to_town) {
   return to_town ? save.coins >= 10 && save.treasury[city] <= 9999990
                  : save.treasury[city] >= 50 && save.coins <= 9999990;
@@ -76,7 +76,7 @@ Council Convene(const Save& save, int city, CouncilRole role) {
       for (int role = 0; role < 2; ++role) {
         const auto id = office.advisers[role].npc;
         if (id >= 0) {
-          facts[role ? "marshal" : "treasurer"] =
+          facts[role ? "envoy" : "treasurer"] =
               ResidentName(save, id) + ": " + AdviserOpinion(save, city, role);
         }
       }
@@ -137,10 +137,6 @@ Council Convene(const Save& save, int city, CouncilRole role) {
       }
     }
   } else {
-    facts["state_active_guards"] = std::count_if(
-        save.citizens.begin(), save.citizens.end(), [](const auto& citizen) {
-          return citizen.state == "active" && citizen.job == "guard";
-        });
     const auto natives = MakeNpcs();
     const auto plan = PlanForeignEconomy(save, city, natives);
     facts["people"] = plan.workers;
@@ -157,14 +153,15 @@ Council Convene(const Save& save, int city, CouncilRole role) {
         break;
       }
     }
-    const bool war = relation.treaty == Treaty::kWar;
+    const bool suspension = relation.treaty == Treaty::kSuspended;
     const bool allied = relation.treaty == Treaty::kAlliance;
     if (HasSkill(save, "diplomacy") &&
         MissingSkillPrerequisites(save, "diplomacy").empty()) {
-      if (war && save.coins >= 25) {
-        c.options.push_back({"truce", "Pay 25 coins to end hostilities"});
+      if (suspension && save.coins >= 25) {
+        c.options.push_back(
+            {"accord", "Pay 25 coins to end trade restrictions"});
       }
-      if (!war) {
+      if (!suspension) {
         if (save.coins >= 20 && relation.opinion < 100) {
           c.options.push_back({"gift", "Pay 20 coins for up to 15 trust"});
         }
@@ -176,13 +173,9 @@ Council Convene(const Save& save, int city, CouncilRole role) {
           c.options.push_back(
               {"union", "Pay 40 coins to bring this town into your state"});
         }
-        if (role == CouncilRole::kMarshal) {
-          c.options.push_back(
-              {"war", "Declare war: trust -80, hostile guards, trade blocked"});
-        }
       }
     }
-    if (!war) {
+    if (!suspension) {
       int orders = 0;
       for (const auto& task : save.city_tasks) {
         if (task.city == city && task.kind == "trade" && !task.accepted &&
@@ -221,10 +214,8 @@ std::string CouncilPrompt(const Council& c) {
       role =
           "Treasurer: prioritize state revenue, even at some cost to the town.";
       break;
-    case CouncilRole::kMarshal:
-      role =
-          "Marshal: favor strategic leverage. Weigh military escalation "
-          "against lost trade and alliances.";
+    case CouncilRole::kEnvoy:
+      role = "Envoy: favor reliable trade, mutual trust and lasting alliances.";
       break;
     case CouncilRole::kRuler:
       role =

@@ -47,7 +47,7 @@ enum Annex {
   kChartRoom,
   kSupplyDepot,
   kGreatYard,
-  kAdmiralty,
+  kPortAuthority,
   kAnnexCount
 };
 bool HasAnnex(const Port& port, Annex annex);

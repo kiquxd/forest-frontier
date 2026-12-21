@@ -236,7 +236,7 @@ void CivicRows(World& world, Save& save, Ui& ui, int city,
     const auto since =
         role == 2 ? office.appointed : office.advisers[role].since;
     const std::string title = role == 0   ? "Treasurer"
-                              : role == 1 ? "Marshal"
+                              : role == 1 ? "Envoy"
                                           : "Governor";
     rows.push_back(
         {title + " · " +
@@ -281,7 +281,7 @@ void CouncilRows(Save& save, Ui& ui, int city, std::vector<NationRow>& rows) {
     const bool ruler = c.role == CouncilRole::kRuler;
     std::string title = c.role == CouncilRole::kGovernor    ? "Governor"
                         : c.role == CouncilRole::kTreasurer ? "Treasurer"
-                        : c.role == CouncilRole::kMarshal   ? "Marshal"
+                        : c.role == CouncilRole::kEnvoy     ? "Envoy"
                         : wait                              ? "Ruler declines"
                         : c.request == c.choice             ? "Ruler agrees"
                                                             : "Counteroffer";
@@ -306,7 +306,7 @@ void CouncilRows(Save& save, Ui& ui, int city, std::vector<NationRow>& rows) {
         ui.gov_status.clear();
       };
     } else {
-      decision.first = c.choice == "war" ? "Declare war" : "Approve";
+      decision.first = "Approve";
       decision.primary = [&] {
         ui.gov_status = ApproveAdvice(save, ui.council).message;
         ui.council = {};
@@ -389,9 +389,9 @@ void CouncilRows(Save& save, Ui& ui, int city, std::vector<NationRow>& rows) {
     return;
   } else {
     rows.push_back({"Foreign affairs",
-                    "Ask the marshal about war and peace, or propose a deal "
+                    "Ask the envoy about alliances, or propose a deal "
                     "directly to the ruler.",
-                    "town", "Marshal", [ask] { ask(CouncilRole::kMarshal); },
+                    "town", "Envoy", [ask] { ask(CouncilRole::kEnvoy); },
                     "Negotiate",
                     [&, city] {
                       ui.council = Convene(save, city, CouncilRole::kRuler);
@@ -1227,16 +1227,14 @@ void Renderer::KnowledgeFrame(const Save& save) {
 }
 void Renderer::KnowledgeScene(Rectangle area, const ProgressCard& card) {
   const auto& id = card.id;
-  const auto scene = id == "sailing" || id == "fishing" || id == "catch_fish" ||
-                             id == "shipbuilding" || id == "submarine" ||
-                             id == "diving" || id == "navigation_school"
-                         ? Skyline::kHarbor
-                     : id == "combat" || id == "militia" ||
-                             id == "fortification" || id == "ancient"
-                         ? Skyline::kNightWatch
-                     : card.column < 2 || id == "geology" || id == "mining"
-                         ? Skyline::kMill
-                         : Skyline::kCastle;
+  const auto scene =
+      id == "sailing" || id == "fishing" || id == "catch_fish" ||
+              id == "shipbuilding" || id == "submarine" || id == "diving" ||
+              id == "navigation_school"
+          ? Skyline::kHarbor
+      : id == "fortification" || id == "ancient" ? Skyline::kNightWatch
+      : card.column < 2 || id == "geology" || id == "mining" ? Skyline::kMill
+                                                             : Skyline::kCastle;
   CouncilSkyline(area, false, 0, scene);
 }
 void Renderer::DrawPause(const Save& save, const Ui& ui) {
@@ -1544,7 +1542,7 @@ void Renderer::DrawCouncil(Save& save, Ui& ui, const std::vector<int>& cities) {
                  {left + 83, top + box.height / 2 - 31, span - 133, 32}, 24,
                  kParchment, false);
       LedgerText(owned ? (i ? "State finances" : "Local needs and projects")
-                       : (i ? "Trade and treaties" : "War and peace"),
+                       : (i ? "Trade and treaties" : "Diplomacy"),
                  {left + 83, top + box.height / 2 + 3, span - 133, 25}, 16,
                  kMist, false);
       LedgerText(">", {left + span - 48, top, 36, box.height}, 24, kGold);
@@ -1992,22 +1990,6 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
             rows.push_back(std::move(row));
           }
         }
-      }
-      if (resident->job == "guard") {
-        rows.push_back({"Guard company",
-                        "Select armed guards in this town. The current guard "
-                        "will command the formation.",
-                        "person", "Form unit",
-                        [&, npc] {
-                          if (ui.selected_residents.empty()) {
-                            ui.gov_status = "Select guards first";
-                            return;
-                          }
-                          act(CommissionUnit(save, npc, ui.selected_residents));
-                        },
-                        "Disband",
-                        [&, npc] { act(CommissionUnit(save, npc, {})); }});
-        rows.back().id = "unit:" + std::to_string(npc);
       }
     }
     const auto& commands = WorkOrders();
@@ -3409,7 +3391,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                bool next = rules.rest < 0;
                for (const auto& c : save.citizens) {
                  if (next && c.state == "active" && c.city == city &&
-                     c.job != "guard" && c.order.kind == "idle") {
+                     c.order.kind == "idle") {
                    rules.rest = c.npc;
                    act(SetDirectives(save, city, rules));
                    return;
@@ -3633,7 +3615,7 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
     rows.push_back({OwnsCity(save, city) ? "Town council" : "Foreign affairs",
                     OwnsCity(save, city)
                         ? "Consult the governor or the state treasurer."
-                        : "Hear the marshal or negotiate with the ruler.",
+                        : "Hear the envoy or negotiate with the ruler.",
                     "town", "Council", [&] {
                       ui.council_open = true;
                       ui.gov_page = 0;
@@ -3918,16 +3900,6 @@ void Renderer::DrawNationPanel(World& world, Save& save, Ui& ui) {
                           Settlements()[s.to].name + " · " +
                           Duration(s.due - save.game_time),
                       "good_" + std::to_string(s.good)});
-    }
-    if (!OwnsCity(save, city) && save.relations[city].treaty == Treaty::kWar) {
-      rows.push_back({"Claim hostile town hall",
-                      "Guards remaining: " +
-                          std::to_string(RemainingTownGuards(save, city)) +
-                          ". Defeat both guards and reach the hall entrance. "
-                          "No remote capture or loot.",
-                      "town", "Capture",
-                      [&, city] { act(CaptureTown(save, city)); }});
-      rows.back().id = "capture-town:" + std::to_string(city);
     }
     include_rows(topic("Freight"), freight_start);
     const size_t road_start = rows.size();

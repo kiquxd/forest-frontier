@@ -27,7 +27,8 @@ bool ValidCity(const Save& save, int city) {
   return city >= 0 && city < static_cast<int>(save.stocks.size());
 }
 bool PeacefulCity(const Save& save, int city) {
-  return ValidCity(save, city) && save.relations[city].treaty != Treaty::kWar &&
+  return ValidCity(save, city) &&
+         save.relations[city].treaty != Treaty::kSuspended &&
          (OwnsCity(save, city) || save.relations[city].opinion >= 0);
 }
 int RecipeIndex(const std::string& id) {
@@ -1632,9 +1633,8 @@ std::vector<int> FreeWorkers(const Save& save, int city) {
   }
   for (const auto& c : save.citizens) {
     if (c.city != city || FieldWorker(save, city, c.npc) ||
-        c.state != "active" || c.job == "guard" || c.order.kind != "idle" ||
-        c.lessons || c.underwater || c.health <= 0 ||
-        CityAt(save, c.position) != city) {
+        c.state != "active" || c.order.kind != "idle" || c.lessons ||
+        c.underwater || c.health <= 0 || CityAt(save, c.position) != city) {
       continue;
     }
     if (std::any_of(save.citizens.begin(), save.citizens.end(),
@@ -1814,7 +1814,7 @@ ForeignPlan PlanEconomy(const Save& save, int city,
     plan.priority = "No workforce";
     return plan;
   }
-  const bool war = save.relations[city].treaty == Treaty::kWar;
+  const bool suspension = save.relations[city].treaty == Treaty::kSuspended;
   if (!OwnsCity(save, city)) {
     policy = Recommend(save, city, plan.workers);
   }
@@ -1824,13 +1824,7 @@ ForeignPlan PlanEconomy(const Save& save, int city,
   const auto climate = TownClimate(save, city);
   const bool coastal = climate.fishing;
   plan.unfed = ConsumeMeals(stock, plan.workers);
-  // Households and wartime repairs consume actual materials. Hungry towns
-  // can still forage enough to recover without a player bailout.
-  // Suspend fortification work when civilian supplies run short. Otherwise
-  // the loss of morale can leave a small town unable to recover indefinitely.
-  const bool fortifying =
-      war && stock[0] >= 12 && stock[3] >= 6 && plan.morale >= 30;
-  const int timber = (fortifying ? 3 : 1) + std::max(0, plan.workers - 4) / 3;
+  const int timber = 1 + std::max(0, plan.workers - 4) / 3;
   const bool supplied = stock[0] >= timber && stock[3] >= 1;
   stock[0] = std::max(0, stock[0] - timber);
   stock[3] = std::max(0, stock[3] - 1);
@@ -1848,9 +1842,8 @@ ForeignPlan PlanEconomy(const Save& save, int city,
   }
   // Fed households can still repair a shortage. Stacking the full hunger
   // and climate penalties on a fed crew can permanently zero its reed yield.
-  const int labor =
-      std::max(1, plan.available - (fortifying ? 2 : 0) -
-                      (plan.morale < 30 ? (plan.unfed ? 2 : 1) : 0));
+  const int labor = std::max(
+      1, plan.available - (plan.morale < 30 ? (plan.unfed ? 2 : 1) : 0));
   const int food = coastal ? 4 : 2;
   const int reserve = stock[2] + stock[4];
   const int demand = FoodDemand(plan.workers);
@@ -1929,7 +1922,7 @@ ForeignPlan PlanEconomy(const Save& save, int city,
       office.spending_limit -
       (committed ? office.approved_terms.order.price : plan.order.price);
   const bool authorized = !committed || office.approved_terms.build_sawmill;
-  if (authorized && !broken && office.allow_mill && !war && remaining &&
+  if (authorized && !broken && office.allow_mill && !suspension && remaining &&
       budget >= 20 && stock[0] >= office.rules.targets[0] + 12 &&
       stock[1] >= office.rules.targets[1] + 5 &&
       (policy == CivicPlan::kIndustry || policy == CivicPlan::kBalanced) &&
@@ -1943,7 +1936,7 @@ ForeignPlan PlanEconomy(const Save& save, int city,
     plan.build_sawmill = true;
     plan.priority = "Building sawmill";
   }
-  if (!war && office.allow_exports && budget > 0 && !plan.unfed &&
+  if (!suspension && office.allow_exports && budget > 0 && !plan.unfed &&
       (save.turn + 1) % 4 == 0 && save.treasury[city] <= 9999990) {
     for (int good : {0, 3}) {
       // Regional demand varies by market and season, not by settlement tier.
@@ -1969,7 +1962,7 @@ ForeignPlan PlanEconomy(const Save& save, int city,
       }
     }
   }
-  if (!war && (save.turn + 1) % 4 == 0 && liquid > 40) {
+  if (!suspension && (save.turn + 1) % 4 == 0 && liquid > 40) {
     const int ordinary = 1 + plan.workers / 4 + (plan.proceeds ? 1 : 0);
     const int limit =
         committed ? office.approved_terms.overhead : office.spending_limit;
@@ -1982,7 +1975,7 @@ ForeignPlan PlanEconomy(const Save& save, int city,
   }
   // Only release workers who add no further output. Never draw on a
   // promised sale or the council's material floors for local repairs.
-  if (spare && !plan.unfed && !war && !plan.build_sawmill &&
+  if (spare && !plan.unfed && !suspension && !plan.build_sawmill &&
       plan.order.building.empty()) {
     const int bill =
         save.turn_steps ? office.maintenance : MaintenanceDue(save, city);
@@ -2126,8 +2119,8 @@ LocalCraft InspectLocalCraft(const Save& save, int city) {
   if (quote.job) {
     quote.status = (quote.job->recipe == "steel" ? "Smelting steel · " : "") +
                    GetProductionProgress(save, *quote.job).state;
-  } else if (save.relations[city].treaty == Treaty::kWar) {
-    quote.status = "Suspended during war";
+  } else if (save.relations[city].treaty == Treaty::kSuspended) {
+    quote.status = "Trade suspended";
   } else if (!quote.artisan) {
     quote.status =
         "Needs a qualified " + Profession(recipe->workshop) + " on site";
@@ -2662,7 +2655,6 @@ Action MoveResident(Save& save, int npc, int city) {
   c->teacher = -1;
   c->lessons = 0;
   c->studying.clear();
-  c->commander = -1;
   RecordHistory(save, "migration",
                 ResidentName(save, npc) + " moved from " +
                     Settlements()[previous_city].name,
@@ -2760,10 +2752,6 @@ Action EquipResidents(Save& save, const std::vector<int>& residents, int city,
       return {false,
               "Every distinct active resident must visit this warehouse"};
     }
-    if (c->job == "guard" && !weapon.empty() && Weapon(weapon).kind == "bow" &&
-        !ResearchBranchKnown(staged, "militia")) {
-      return {false, "Ranged defenders require the complete Militia branch"};
-    }
     auto take = [&](auto& personal, const std::string& id,
                     const std::string& prefix) {
       if (id.empty() || personal[id] > 0) {
@@ -2816,7 +2804,6 @@ Action AssignNationCitizen(Save& save, int npc, const std::string& job,
     return {false, "Unknown role"};
   }
   std::string tech = job == "gatherer" || job == "crafter" ? "apprenticeship"
-                     : job == "guard"                      ? "militia"
                      : job == "trader"                     ? "commerce_school"
                      : job == "fisher"                     ? "navigation_school"
                      : job == "scholar" || job == "engineer"
@@ -2836,14 +2823,6 @@ Action AssignNationCitizen(Save& save, int npc, const std::string& job,
   if (job != "idle" && (outfit.empty() || Outfit(outfit).job != job)) {
     return {false, "Matching work clothes required"};
   }
-  if (job == "guard" && weapon.empty()) {
-    return {false,
-            "Defender requires a personal weapon; bows need personal ammo"};
-  }
-  if (job == "guard" && !weapon.empty() && Weapon(weapon).kind == "bow" &&
-      !ResearchBranchKnown(save, "militia")) {
-    return {false, "Ranged defenders require the complete Militia branch"};
-  }
   c->job = job;
   c->trained = job != "idle";
   c->weapon = weapon;
@@ -2861,7 +2840,7 @@ bool WorkshopAccess(const Save& save, const WorkshopJob& job,
   if (!OwnsCity(save, job.source) && job.source == site.city &&
       job.destination == site.city) {
     // The local guild does not need the player's trade permission.
-    return save.relations[site.city].treaty != Treaty::kWar;
+    return save.relations[site.city].treaty != Treaty::kSuspended;
   }
   return ReachableFacility(save, job.source, site.city);
 }

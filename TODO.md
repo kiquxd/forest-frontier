@@ -1,6 +1,6 @@
 # Forest Frontier development checklist
 
-This is the working backlog, not a release schedule. Checkboxes describe unfinished work. The first seven sections are in priority order. Supporting work and technical debt follow them.
+This is the working backlog, not a release schedule. Checkboxes describe unfinished work. The first six sections are in priority order. Supporting work and technical debt follow them.
 
 Keep unfinished parts when splitting a task. Remove completed work only after validation. When behavior changes, update [Current limits](MANUAL.md#current-limits) and [the implementation audit](ai/PLACEHOLDERS.md) in the same change. Git history records completed work.
 
@@ -12,11 +12,10 @@ Keep unfinished parts when splitting a task. Remove completed work only after va
 4. [Diplomacy and political memory](#4-diplomacy-and-political-memory) — supply agreements and relations between independent states.
 5. [World history and state identity](#5-world-history-and-state-identity).
 6. [Legends, dynasties and culture](#6-legends-dynasties-and-culture).
-7. [Military campaigns](#7-military-campaigns) — deferred.
 
 ## 1. Governors and independent rulers
 
-Governors propose named crews and one new project per turn. Plans include stock targets, workshop orders, direct-road purchases and active-area building sites. Five independent permissions last up to 20 turns. The player can edit, discuss, reopen or bulk-approve plans. Reviews compare crew, expenses, sales and net stock movements. Governors, treasurers and marshals hold persistent offices. Independent objectives have a 16-turn review horizon.
+Governors propose named crews and one new project per turn. Plans include stock targets, workshop orders, direct-road purchases and active-area building sites. Five independent permissions last up to 20 turns. The player can edit, discuss, reopen or bulk-approve plans. Reviews compare crew, expenses, sales and net stock movements. Governors, treasurers and envoys hold persistent offices. Independent objectives have a 16-turn review horizon.
 
 - [ ] Extend the municipal crew from aggregate yields to separate physical work sites and coordinated multi-project schedules. Negotiate custom supply terms.
 - [ ] Link each forecast deviation to specific deliveries, missed shifts and competing sales. Distinguish external events from an official's forecast errors.
@@ -42,7 +41,7 @@ All eight regional crafts use staffed local workshops. Independent towns repleni
 - [ ] Link production and resupply requests to cart IDs. Show departure and estimated arrival, including waiting time.
 - [ ] Add safe rerouting, road repair and a recall or settlement policy for blocked chartered wagons. Test ownership changes during a diversion. Ordinary carts already support returns; blocked cargo and escrow are retained.
 - [ ] Support mixed loads, loading queues, traffic capacity, assigned drivers, animal care, wear, interception and losses. Track which shipment satisfied each request.
-- [ ] Add automatic equipment procurement, local collection and replenishment for residents, work kits and guards. Remote transfers must travel before they become available. Preserve atomic group allocation.
+- [ ] Add automatic equipment procurement, local collection and replenishment for residents, work kits. Remote transfers must travel before they become available. Preserve atomic group allocation.
 - [ ] Validate a mine → smelter → workshop → buyer chain. Remove the artisan, close a bridge, save mid-delivery and reopen the route. Each finished piece must arrive once.
 
 ### Trade and town economies
@@ -70,7 +69,7 @@ All eight regional crafts use staffed local workshops. Independent towns repleni
 
 Workshop attendance, lessons, tutors, personal practice and qualification thresholds are active. Research needs a scholar on site. A joining town keeps its artisan, practice and reserved order.
 
-- [ ] Extend personal proficiency to gatherers, builders, dedicated teachers, engineers, healers and guards. Replace immediate military and service training with attended lessons.
+- [ ] Extend personal proficiency to gatherers, builders, dedicated teachers, engineers and healers. Replace immediate service training with attended lessons.
 - [ ] Add a career timeline joining employment, training, moves, injuries, captivity and deeds across changes of government.
 - [ ] Make proficiency affect workshop productivity as well as eligibility. Add shifts, staffing forecasts and replacement planning.
 - [ ] Connect research and state milestones to teaching and workshop achievements rather than generic activity counts.
@@ -79,13 +78,13 @@ Workshop attendance, lessons, tutors, personal practice and qualification thresh
 
 ## 4. Diplomacy and political memory
 
-Rulers initiate trade, relief, alliances and truces. Deliveries and defaults affect trust; repeated defaults can trigger war. A declined request is not a broken commitment.
+Rulers initiate trade, relief, alliances and trade accords. Deliveries and defaults affect trust; repeated defaults can suspend trade. A declined request is not a broken commitment.
 
 - [ ] Keep structured memory for each state pair and each ruler. Link aid, gifts, refusals, deals, broken promises, aggression and peace to the original events. Distinguish personal grudges from state policy after succession.
 - [ ] Extend contract memory to future prices, guarantees and willingness to cooperate. Compare otherwise identical neighbors with different histories.
 - [ ] Extend two-round price counters to quantities, deadlines, concessions and guarantees.
-- [ ] Extend timed truces to renewable agreements, breach terms, sanctions, embargoes, ultimatums and reparations. Show which routes, markets and obligations change.
-- [ ] Let independent states change alliances, coordinate trade, establish joint policy and request mutual defense. Model foreign tribute, subjugation, surrender and political integration after a union.
+- [ ] Extend timed trade accords to renewable agreements, breach terms, sanctions, embargoes, ultimatums and reparations. Show which routes, markets and obligations change.
+- [ ] Let independent states change alliances, coordinate trade, establish joint policy and arrange mutual aid. Model political integration after a union.
 - [ ] Turn cross-border visits and refusals into actual journeys and diplomatic incidents. Extend freight access rules to these journeys.
 - [ ] Give rivals campaign objectives and reactions to progress toward Charter and League. Test competing victories and continued play.
 
@@ -94,32 +93,19 @@ Rulers initiate trade, relief, alliances and truces. Deliveries and defaults aff
 The chronicle retains recorded events and ownership snapshots. Search combines town, state, person and text filters. Discovery gates public town news.
 
 - [ ] Generalize the commonwealth and town crowns to states with movable capitals, former names and multiple independent territories.
-- [ ] Derive ownership intervals from sovereignty events and audit both sides of transfers, treaties and battles.
+- [ ] Derive ownership intervals from sovereignty events and audit both sides of transfers and treaties.
 - [ ] Audit missing chronicle entries for population changes, education, construction, production milestones, shortages, deliveries and treasury transfers. Record each significant outcome once when it takes effect.
 - [ ] Extend the two-state, two-town, one-person event format to participant lists, typed results and multiple causes. Preserve links between jobs, cargo and payments after queues are pruned.
-- [ ] Index archive searches and add date ranges. Extend discovery checks to delayed news, private negotiations and military intelligence in history and model prompts.
-- [ ] Extend the long chronicle test from an ownership transfer to a playable siege followed by liberation.
+- [ ] Index archive searches and add date ranges. Extend discovery checks to delayed news, private negotiations and commercial secrets in history and model prompts.
 
 ## 6. Legends, dynasties and culture
 
-- [ ] Extend seeded founders, houses and traditions with former states, dynasties, explorers, inventors, commanders, wars and treaties. Reconcile them with the starting map and relationships.
-- [ ] Extend personal renown from crafting, discoveries, deliveries and combat to verified historical firsts and collective deeds.
+- [ ] Extend seeded founders, houses and traditions with former states, dynasties, explorers, inventors and treaties. Reconcile them with the starting map and relationships.
+- [ ] Extend personal renown from crafting, discoveries and deliveries to verified historical firsts and collective deeds.
 - [ ] Track family connections, succession, schools of thought and reputation across generations. Distinguish historical facts, local traditions and conflicting accounts.
 - [ ] Extend factual resident profiles and filtered life stories to multiple perspectives grounded in linked events, without exposing hidden information.
 - [ ] Extend town-hall dedications to ships, other buildings, towns and monuments. Link each dedication to the person and their deeds.
-- [ ] Develop regional identities, beliefs, customs and cultural exchange. Show how conquest, migration, trade and shared history affect them.
-
-## 7. Military campaigns
-
-Deferred. Local guard companies, formation destinations, rations, personal ammunition, capture, ransom and persistent deaths already work.
-
-- [ ] Connect marching companies to fire teams, group patrols and coordinated orders. Maintain formation during travel, not just at destination.
-- [ ] Add sustained supply lines, replacements, readiness and transport. Account for civilian labor lost to mobilization.
-- [ ] Let foreign rulers mobilize, invade, send allies, retreat and attempt recapture. Test a severed supply route.
-- [ ] Extend local guard and hall capture into prolonged sieges, rebuilding, occupation, garrisons, resistance, liberation and territorial victory conditions.
-- [ ] Add persistent injuries, prisoner transport, exchange and recovery beyond local encounters.
-- [ ] Add naval battles, embarkation, convoy protection, interception and amphibious landings after independent vessels and cargo holds.
-- [ ] Verify that mobilization and alliance intervention never create free troops, money, ammunition or cargo. Record both sides of combat.
+- [ ] Develop regional identities, beliefs, customs and cultural exchange. Show how migration, trade and shared history affect them.
 
 ## Supporting systems and longer-term gaps
 
@@ -150,8 +136,7 @@ Deferred. Local guard companies, formation destinations, rations, personal ammun
 
 ### Encounters, survival and recovery
 
-- [ ] Improve melee hit timing and weapon-specific moves. Evaluate blocking, parrying, stamina, combinations and status effects within the order-driven combat system.
-- [ ] Coordinate wolves and hostile groups beyond individual chase, attack and return behavior. Support encounters aboard ships and underwater.
+- [ ] Coordinate wolf packs beyond individual chase, attack and return behavior.
 - [ ] Extend city food and personal healing with individual hunger, thirst, sleep, temperature, camp use and prolonged starvation consequences.
 - [ ] Add staffed medical services, treatment queues, illness, persistent wounds and recovery time. Define rescue expeditions and the defeat or succession flow when no controllable resident remains.
 
@@ -178,7 +163,7 @@ Deferred. Local guard companies, formation destinations, rations, personal ammun
 - [ ] Stress-test off-camera work and freight beyond the service cache and event budget. Verify fair progress, no duplicate work and no time advance while required terrain is unavailable.
 - [ ] Improve crowded movement, local separation, narrow gates and vessel contacts. Keep collision checks consistent with movement previews and actual route execution.
 - [ ] Check waterfront sites and routes against regenerated lake shores in existing worlds. Lake centers remain fixed; atlas relief does not block ordinary travel.
-- [ ] Scale regional geography beyond the fixed starting towns. Replace illustrative town paths and regional tree clusters with surveyed geometry. Show historical and current borders, supply routes, production forecasts, threatened roads and military movements subject to discovery and visibility.
+- [ ] Scale regional geography beyond the fixed starting towns. Replace illustrative town paths and regional tree clusters with surveyed geometry. Show historical and current borders, supply routes, production forecasts, road access and freight movements subject to discovery and visibility.
 
 ### Local model and NPC conversations
 
@@ -199,7 +184,7 @@ Deferred. Local guard companies, formation destinations, rations, personal ammun
 
 ### Persistence, balance and distribution
 
-- [ ] Persist surviving enemies, active attacks, projectiles and relevant animal or NPC state across reload and chunk eviction. Compare interrupted battles with uninterrupted runs.
+- [ ] Persist surviving enemies, active attacks, projectiles and relevant animal or NPC state across reload and chunk eviction. Compare interrupted encounters with uninterrupted runs.
 - [ ] Protect durable person and content references from roster or content reordering. Validate new historical links, ownership records and pending transactions on save and load.
 - [ ] Extend the seeded 100-turn reload comparison beyond final nation state, event count, stocks, budgets and morale to blocked shipments, research, workforce bottlenecks and both victory routes. Report the first divergent turn.
 - [ ] Validate foreground input and audio on Apple Silicon when explicitly arranged. Measure sustained model use alongside play on macOS and Linux. Keep automated game checks hidden and isolated from real saves and desktop input.

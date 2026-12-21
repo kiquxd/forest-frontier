@@ -37,7 +37,6 @@ int PadButton(InputAction action) {
     case InputAction::kHall:
     case InputAction::kQuestAction:
       return GAMEPAD_BUTTON_RIGHT_FACE_UP;
-    case InputAction::kAttack:
     case InputAction::kTeacher:
       return GAMEPAD_BUTTON_RIGHT_FACE_LEFT;
     case InputAction::kGather:

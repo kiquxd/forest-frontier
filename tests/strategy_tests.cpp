@@ -72,7 +72,7 @@ void CouncilDecisions(frontier::Save save) {
   const auto supply = frontier::MoneySupply(save);
   const int coins = save.coins;
   auto c = Convene(save, town, CouncilRole::kGovernor);
-  Check(!ReadAdvice(c, advice("war")) && !ReadAdvice(c, "{}"),
+  Check(!ReadAdvice(c, advice("suspension")) && !ReadAdvice(c, "{}"),
         "Reject unlisted and malformed proposals");
   Check(ReadAdvice(c, advice("fund")) && save.coins == coins,
         "Advice does not spend money");
@@ -110,12 +110,13 @@ void CouncilDecisions(frontier::Save save) {
             save.city_tasks.front().escrow == 12 &&
             frontier::MoneySupply(save) == before,
         "Trade reserves actual escrow");
-  c = Convene(save, other, CouncilRole::kMarshal);
-  Check(ReadAdvice(c, advice("war")), "Marshal may suggest breaking alliance");
+  c = Convene(save, other, CouncilRole::kEnvoy);
+  Check(!ReadAdvice(c, advice("suspension")) && ReadAdvice(c, advice("gift")),
+        "Envoy can propose gifts but not suspend trade");
   save.skills.erase("gathering");
   Check(!ApproveAdvice(save, c).ok &&
             save.relations[other].treaty == frontier::Treaty::kAlliance,
-        "Lost ancestor blocks war");
+        "Lost ancestor blocks a diplomatic gift");
 }
 void Terrain(frontier::World& world) {
   world.buildings.clear();
@@ -168,7 +169,7 @@ void Chronicle(frontier::World& world, frontier::Save save,
     frontier::RecordHistory(save, "record", "Public record");
   }
   const int former = save.owners[town];
-  frontier::ChangeOwner(save, town, 0, "Conquest");
+  frontier::ChangeOwner(save, town, 0, "Union");
   frontier::SyncCitizens(save);
   auto uninterrupted = save;
   auto run = [&](frontier::Save& campaign, bool reload) {
@@ -276,17 +277,35 @@ void Letters(frontier::Save save, const std::filesystem::path& directory) {
   save.stocks[home][2] = 100;
   Check(!frontier::AnswerDispatch(save, aid, "accept").ok,
         "Recovered town cannot dispatch stale aid");
-  auto war = save;
-  war.relations[town].treaty = frontier::Treaty::kWar;
-  Check(!frontier::AnswerDispatch(war, trade, "accept").ok &&
-            frontier::MoneySupply(war) == money,
-        "War blocks a pending agreement");
+  auto suspension = save;
+  suspension.relations[town].treaty = frontier::Treaty::kSuspended;
+  Check(!frontier::AnswerDispatch(suspension, trade, "accept").ok &&
+            frontier::MoneySupply(suspension) == money,
+        "Suspension blocks a pending agreement");
   Check(frontier::AnswerDispatch(save, trade, "accept").ok &&
             !frontier::AnswerDispatch(save, trade, "accept").ok &&
             frontier::CancelCityTask(save, task).ok &&
             save.cabinets[town].broken == 1 &&
             frontier::MoneySupply(save) == money,
         "Saved terms reserve once and default refunds once");
+  auto& terms = save.relations[town];
+  terms.opinion = 0;
+  save.city_morale[town] = 75;
+  save.cabinets[town].broken = 3;
+  const int owner = save.owners[town];
+  frontier::FinishPolitics(save);
+  Check(terms.treaty == frontier::Treaty::kSuspended &&
+            save.owners[town] == owner && frontier::MoneySupply(save) == money,
+        "Repeated defaults suspend trade without transferring territory or "
+        "money");
+  save.skills.insert({"gathering", "trading", "diplomacy"});
+  const int treasury = save.treasury[town];
+  Check(frontier::Diplomacy(save, town, 1).ok &&
+            terms.treaty == frontier::Treaty::kAccord &&
+            !frontier::Diplomacy(save, town, 1).ok &&
+            save.treasury[town] == treasury + 25 &&
+            frontier::MoneySupply(save) == money,
+        "A trade accord charges exactly once");
 }
 void ForeignEconomy(frontier::Save save) {
   const int town = 1;
@@ -333,14 +352,14 @@ void ForeignEconomy(frontier::Save save) {
   save.stocks[town][3] = 40;
   save.turn = 3;
   const int coins = save.treasury[town];
-  save.relations[town].treaty = frontier::Treaty::kWar;
-  const auto war = frontier::PlanForeignEconomy(save, town, natives);
-  Check(war.export_good == -1 && war.stock[0] == 69,
-        "Distressed towns suspend fortification to recover");
+  save.relations[town].treaty = frontier::Treaty::kSuspended;
+  const auto suspension = frontier::PlanForeignEconomy(save, town, natives);
+  Check(suspension.export_good == -1 && suspension.stock[0] == 69,
+        "Distressed towns retain household supplies");
   save.city_morale[town] = 70;
   const auto supplied = frontier::PlanForeignEconomy(save, town, natives);
-  Check(supplied.export_good == -1 && supplied.stock[0] == 67,
-        "War uses timber and blocks exports");
+  Check(supplied.export_good == -1 && supplied.stock[0] == 69,
+        "Trade suspension blocks exports without consuming extra timber");
   save.relations[town].treaty = frontier::Treaty::kPeace;
   const auto market = frontier::PlanForeignEconomy(save, town, natives);
   frontier::FinishForeignEconomies(save);
@@ -1326,8 +1345,9 @@ void Balance(frontier::DayRoll roll, int turns = 1000, bool holdout = false) {
                     << " wood=" << stock[0] << " reeds=" << stock[3]
                     << " food=" << stock[2] + stock[4]
                     << " mill=" << save.cabinets[city].sawmill
-                    << " coins=" << save.treasury[city] << " war="
-                    << (save.relations[city].treaty == frontier::Treaty::kWar)
+                    << " coins=" << save.treasury[city] << " suspension="
+                    << (save.relations[city].treaty ==
+                        frontier::Treaty::kSuspended)
                     << " dry=" << dry[city] << " worst=" << worst[city] << " "
                     << plan.priority << '\n';
         }
@@ -1650,68 +1670,6 @@ void Economy(frontier::Save save) {
   Check(goals.size() == 5 && !save.charter_victory,
         "Charter victory has explicit, unmet goals in a starting town");
 }
-void GuardTactics(frontier::World& world, frontier::Save save) {
-  auto* guard = frontier::GetCitizen(save, save.controlled_npc);
-  guard->trained = true;
-  guard->job = "guard";
-  guard->weapon = "wood_sword";
-  guard->weapons[guard->weapon] = 1;
-  ++save.weapon_copies[guard->weapon];
-  frontier::RefreshControlled(save);
-  auto& enemies = world.chunks.at({0, 0}).enemies;
-  frontier::Gameplay game;
-  frontier::ApproveTowns(save, true);
-  frontier::BeginStrategyTurn(save);
-  auto interval = [&]() { AdvanceReady(world, save, game, 14); };
-  interval();
-  auto spawn = [&](uint64_t id, float distance) {
-    const frontier::Vec p = save.player + frontier::Vec{distance, 0};
-    enemies.push_back({id, p, p, p});
-  };
-  spawn(16001, 120);
-  frontier::AdvanceStrategyTurn(world, save, game, 1);
-  Check(enemies[0].hp == 60, "An idle sword guard cannot hit across a street");
-  enemies.clear();
-  interval();
-  spawn(16002, 24);
-  spawn(16003, 39);
-  enemies[1].windup = .4f;
-  frontier::AdvanceStrategyTurn(world, save, game, 1);
-  Check(enemies[0].hp == 60 && enemies[1].hp < 60 && enemies[1].windup == 0,
-        "An imminent attack takes priority over a closer idle wolf");
-  enemies.clear();
-  spawn(16004, 100);
-  game.projectiles.push_back(
-      {save.player, {650, 0}, .15f, 7, save.controlled_npc});
-  game.Combat(world, save, .1f);
-  Check(enemies[0].hp == 60,
-        "Arrow has not reached the target on its first step");
-  game.Combat(world, save, .1f);
-  Check(enemies[0].hp == 53 && game.projectiles.empty(),
-        "Arrow collides during the last fractional step exactly once");
-  enemies.clear();
-  Finish(world, save, game);
-  for (const auto& node : frontier::ResearchNodes()) {
-    save.technologies.insert(node.id);
-  }
-  spawn(16005, 39);
-  spawn(16006, 24);
-  save.visible_surface.insert(frontier::MapCell(enemies[0].pos));
-  Check(frontier::OrderResidentAt(world, save, save.controlled_npc, "attack",
-                                  enemies[0].pos, enemies[0].id)
-            .ok,
-        "A melee guard accepts an explicit target");
-  frontier::Gameplay duel;
-  frontier::ApproveTowns(save, true);
-  frontier::BeginStrategyTurn(save);
-  AdvanceReady(world, save, duel, 14);
-  enemies[0].pos = save.player + frontier::Vec{39, 0};
-  enemies[1].pos = save.player + frontier::Vec{24, 0};
-  enemies[1].windup = .4f;
-  frontier::AdvanceStrategyTurn(world, save, duel, 1);
-  Check(enemies[0].hp < 60 && enemies[1].hp == 60,
-        "A commanded guard stays on target even during another enemy's windup");
-}
 void Voyage(frontier::World& world, frontier::Save save,
             const std::filesystem::path& directory) {
   const frontier::Vec beach{1100, -360}, lake{1100, -690};
@@ -1771,146 +1729,6 @@ void Voyage(frontier::World& world, frontier::Save save,
   frontier::BeginStrategyTurn(save, nullptr, ClearDay);
   Finish(world, save, resumed);
   Check(frontier::Length(save.player - beach) < .1f, "Vessel returns to shore");
-}
-void CombatOrders(frontier::World& world, frontier::Save save,
-                  const std::filesystem::path& directory) {
-  for (const auto& node : frontier::ResearchNodes()) {
-    save.technologies.insert(node.id);
-  }
-  const auto weapon =
-      std::find_if(frontier::GetContent().weapons.begin(),
-                   frontier::GetContent().weapons.end(),
-                   [](const auto& entry) { return entry.kind == "bow"; });
-  Check(weapon != frontier::GetContent().weapons.end(),
-        "Content supplies a ranged weapon");
-  auto* resident = frontier::GetCitizen(save, save.controlled_npc);
-  resident->trained = true;
-  resident->job = "guard";
-  resident->weapon = weapon->id;
-  resident->weapons[weapon->id] = 1;
-  ++save.weapon_copies[weapon->id];
-  resident->cargo.ammo = 4;
-  frontier::RefreshControlled(save);
-  {
-    auto patrol = save;
-    const int id = patrol.controlled_npc;
-    Check(frontier::OrderResidentAt(world, patrol, id, "patrol", {240, 90}).ok,
-          "A Militia guard can patrol between two town posts");
-    frontier::Gameplay drill;
-    frontier::ApproveTowns(patrol, true);
-    frontier::BeginStrategyTurn(patrol);
-    AdvanceReady(world, patrol, drill, 10);
-    Check(patrol.player.x > 100 && patrol.player.x < 240,
-          "Patrol physically moves toward its first post");
-    frontier::WriteSave(directory / "patrol.json", patrol);
-    patrol = frontier::LoadSave(directory / "patrol.json");
-    frontier::Gameplay resumed;
-    bool returning = false, looped = false;
-    while (patrol.turn_steps > 0) {
-      Check(frontier::AdvanceStrategyTurn(world, patrol, resumed, 4),
-            "Patrol terrain stays ready");
-      const auto& order = frontier::GetCitizen(patrol, id)->order;
-      returning |= order.waypoint == 1;
-      looped |= returning && order.waypoint == 0 && order.phase == "patrol";
-    }
-    Check(looped, "Patrol resumes and repeats after returning home");
-  }
-  const uint64_t enemy_id = 892349;
-  const frontier::Vec position{210, 90};
-  world.chunks.at({0, 0}).enemies.push_back(
-      {enemy_id, position, position, position});
-  save.visible_surface.insert(frontier::MapCell(position));
-  {
-    auto team = save;
-    auto& enemy = world.chunks.at({0, 0}).enemies.back();
-    enemy.kind = 1;
-    enemy.city = 1;
-    team.relations[1].treaty = frontier::Treaty::kWar;
-    for (const auto& skill : frontier::Skills()) {
-      team.skills.insert(skill.id);
-    }
-    const int leader = team.controlled_npc;
-    auto siege = [&] {
-      return frontier::OrderResidentAt(world, team, leader, "siege", position,
-                                       enemy_id)
-          .ok;
-    };
-    Check(!siege() && frontier::GetCitizen(team, leader)->order.kind == "idle",
-          "No partial siege without another archer");
-    auto support = std::find_if(
-        team.citizens.begin(), team.citizens.end(), [&](const auto& c) {
-          return c.npc != leader && c.city == resident->city &&
-                 c.state == "active";
-        });
-    Check(support != team.citizens.end(), "Fixture has a second defender");
-    support->position = {90, 105};
-    support->job = "guard";
-    support->trained = true;
-    support->weapon = weapon->id;
-    support->weapons[weapon->id] = 1;
-    ++team.weapon_copies[weapon->id];
-    support->cargo.ammo = 2;
-    auto march = team;
-    enemy.pos = {710, 710};
-    Check(frontier::CommissionUnit(march, leader, {leader, support->npc}).ok,
-          "Form a persistent company");
-    auto& stock = march.stocks[resident->city];
-    stock[2] = stock[4] = 0;
-    Check(!frontier::MarchUnit(world, march, leader, {160, 140}, true).ok &&
-              frontier::GetCitizen(march, leader)->order.kind == "idle",
-          "No unfunded partial march");
-    stock[2] = 2;
-    const auto departure =
-        frontier::MarchUnit(world, march, leader, {160, 140}, true);
-    Check(departure.ok, departure.message.c_str());
-    Check(stock[2] == 0 &&
-              frontier::GetCitizen(march, support->npc)->order.kind == "route",
-          "Company spends two rations to move together");
-    enemy.pos = position;
-    Check(frontier::QuoteResidentAt(world, team, leader, "volley", position,
-                                    enemy_id)
-                  .ok &&
-              siege() && support->order.phase == "siege",
-          "Both archers accept the garrison target");
-    frontier::Gameplay fight;
-    frontier::ApproveTowns(team, true);
-    frontier::BeginStrategyTurn(team);
-    AdvanceReady(world, team, fight, 20);
-    Check(team.inventory.ammo == 4, "No early siege shot");
-    frontier::AdvanceStrategyTurn(world, team, fight, 35);
-    Check(team.inventory.ammo == 2 && support->cargo.ammo == 0,
-          "Each archer spends two personal arrows");
-    enemy = {enemy_id, position, position, position};
-  }
-  Check(frontier::OrderResidentAt(world, save, resident->npc, "attack",
-                                  position, enemy_id)
-            .ok,
-        "A trained owned guard accepts a visible hostile target");
-  auto invalid = save;
-  invalid.skills.erase("gathering");
-  Check(!frontier::QuoteResidentAt(world, invalid, invalid.controlled_npc,
-                                   "attack", position, enemy_id)
-             .ok,
-        "Attack cannot bypass full Militia ancestor requirements");
-  frontier::Gameplay game;
-  frontier::ApproveTowns(save, true);
-  frontier::BeginStrategyTurn(save);
-  AdvanceReady(world, save, game, 20);
-  Check(save.inventory.ammo < 4 &&
-            save.inventory.ammo ==
-                frontier::GetCitizen(save, save.controlled_npc)->cargo.ammo,
-        "Selected ranged defender spends the same personal ammo as its "
-        "selected view");
-  Check(!game.projectiles.empty() ||
-            world.chunks.at({0, 0}).enemies.front().hp < 60,
-        "Commanded ranged combat uses physical projectiles");
-  frontier::WriteSave(directory / "attack.json", save);
-  auto loaded = frontier::LoadSave(directory / "attack.json");
-  Check(frontier::GetCitizen(loaded, loaded.controlled_npc)->order.kind ==
-                "attack" &&
-            loaded.turn_steps == save.turn_steps &&
-            loaded.inventory.ammo == save.inventory.ammo,
-        "An attack order and spent ammo persist during turn resolution");
 }
 void SettlementAndVictory(frontier::Save save) {
   const auto coins = frontier::MoneySupply(save);
@@ -1975,11 +1793,11 @@ void League(frontier::Save save) {
   Check(save.relations[allies[0]].opinion == 69,
         "Missing root disables road influence");
   save.skills.insert("gathering");
-  save.relations[allies[1]].treaty = frontier::Treaty::kWar;
+  save.relations[allies[1]].treaty = frontier::Treaty::kSuspended;
   frontier::ResolveStrategyUpkeep(save);
   Check(frontier::LeaguePartners(save) == 1 &&
             save.relations[allies[2]].opinion == 69 && !save.charter_victory,
-        "Hostile transit cuts off downstream influence");
+        "Restricted transit cuts off downstream influence");
   save.relations[allies[1]].treaty = frontier::Treaty::kAlliance;
   frontier::ResolveStrategyUpkeep(save);
   Check(save.charter_victory && frontier::LeaguePartners(save) == 3 &&
@@ -2955,7 +2773,7 @@ void OpeningJourneys(const std::filesystem::path& directory) {
               ++bushes;
               seen += explored;
               picked += s.harvested.contains(r.id);
-              // Probe an identical position with only the fog of war removed.
+              // Probe an identical position with full visibility.
               if (explored && !s.harvested.contains(r.id) &&
                   !QuoteResidentAt(world, s, id, "harvest", r.pos, r.id).ok) {
                 auto mapped = s;
@@ -3108,9 +2926,7 @@ int main(int argc, char** argv) {
     Terrain(world);
     Voyage(world, save, directory);
     Terrain(world);
-    CombatOrders(world, save, directory);
     Terrain(world);
-    GuardTactics(world, save);
     SettlementAndVictory(save);
     League(save);
     Biomes();

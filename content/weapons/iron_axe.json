@@ -1,6 +1,6 @@
 {
   "id": "iron_axe",
-  "name": "Battle axe",
+  "name": "Heavy axe",
   "damage": 46,
   "reach": 110,
   "duration": 0.85,

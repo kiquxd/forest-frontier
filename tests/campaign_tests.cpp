@@ -159,19 +159,13 @@ int main() {
     Check(frontier::TrainSkill(save, 8).ok && frontier::TrainSkill(save, 9).ok,
           "Construction and diplomacy lessons");
     Check(!frontier::Diplomacy(save, save.home_city, 2).ok,
-          "Cannot declare war on own city");
+          "No diplomatic actions against own town");
     Check(frontier::Diplomacy(save, save.home_city, 8).ok &&
               frontier::TrainSkill(save, 10).ok,
           "City activity unlocks engineering");
     int foreign = (save.home_city + 1) % static_cast<int>(save.owners.size());
     save.coins = 500;
     save.relations[foreign] = {40, frontier::Treaty::kPeace, true};
-    Check(frontier::Diplomacy(save, foreign, 2).ok &&
-              save.city_opinions[save.home_city][foreign] == -80,
-          "War changes intercity relationship");
-    Check(frontier::Diplomacy(save, foreign, 1).ok &&
-              save.city_opinions[foreign][save.home_city] == 0,
-          "Truce changes mutual relationship");
     save.relations[foreign].opinion = 75;
     Check(frontier::Diplomacy(save, foreign, 3).ok &&
               frontier::Diplomacy(save, foreign, 4).ok &&
@@ -255,7 +249,7 @@ int main() {
     world.Tick(20, reception, 0);
     Check(frontier::Length(world.npcs[visitor].pos -
                            frontier::Settlements()[host].pos) > 200,
-          "Hostile foreign visitor stays outside central square");
+          "Restricted foreign visitor stays outside central square");
     world.BeginConversation(ruler, reception);
     world.Tick(1, reception, 1);
     Check(frontier::Length(world.npcs[ruler].pos - ruler_position) == 0,

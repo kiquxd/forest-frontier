@@ -49,7 +49,7 @@ void SailCharter(Save& s, int city) {
   }
   auto& a = s.exchange.accounts[city];
   auto& ship = a.ship;
-  if (!ship.cargo || s.relations[city].treaty == Treaty::kWar) {
+  if (!ship.cargo || s.relations[city].treaty == Treaty::kSuspended) {
     return;
   }
   if (ship.leg < 0) {

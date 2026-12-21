@@ -168,8 +168,8 @@ struct Ui {
   int report_city{-1};
   int last_stock_city{-1};
   std::array<int, 3> stock_change{};
-  std::array<int, 3> turn_combat{};
-  std::string battle_report;
+  std::array<int, 3> turn_encounters{};
+  std::string damage_report;
   std::array<int, 3> opening_stock{};
   std::string strategy_hint;
   int wood{};

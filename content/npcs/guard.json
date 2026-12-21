@@ -1,6 +1,6 @@
 {
   "id": "guard",
-  "role": "Guard",
+  "role": "Road keeper",
   "weight": 30,
   "rarity": 0,
   "color": [
@@ -13,5 +13,5 @@
     "Rose",
     "Duncan"
   ],
-  "personality": "I watch the gates and help keep the roads safe."
+  "personality": "I maintain the signposts and help travelers find their way."
 }

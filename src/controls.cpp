@@ -14,7 +14,6 @@ const std::vector<ActionDefinition>& InputActions() {
       {InputAction::kTalk, "talk", "Talk", {69, 0}},
       {InputAction::kHall, "hall", "Town hall", {80, 0}},
       {InputAction::kGather, "gather", "Gather (hold)", {70, 0}},
-      {InputAction::kAttack, "attack", "Attack", {32, 0}},
       {InputAction::kCraft, "craft", "Crafting", {67, 0}},
       {InputAction::kTrade, "trade", "Trading", {84, 0}},
       {InputAction::kWeapons, "weapons", "Weapons", {73, 0}},

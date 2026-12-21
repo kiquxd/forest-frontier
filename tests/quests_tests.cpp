@@ -153,10 +153,10 @@ int main() {
           "Multi-town leadership enforces trust and settlement requirements");
     save.outfit_copies["hunter"] = 1;
     Check(frontier::Research(save, 1).ok &&
-              frontier::AssignCitizen(save, second, "guard", "wood_sword",
-                                      "hunter")
-                  .ok,
-          "Militia research trains an equipped defender");
+              !frontier::AssignCitizen(save, second, "guard", "wood_sword",
+                                       "hunter")
+                   .ok,
+          "Field safety does not create an assignable town guard");
     save.submerged = false;
     save.player = {120, 140};
     {
@@ -190,28 +190,6 @@ int main() {
       Check(chunk.enemies[0].hp == 30,
             "Warden attack bonus applies to real hits");
       save.character_id = "traveler";
-      world.chunks.clear();
-      auto center = frontier::ChunkAt(world.npcs[second].pos);
-      for (int y = -1; y <= 1; y++) {
-        for (int x = -1; x <= 1; x++) {
-          frontier::Chunk c;
-          c.coord = {center.x + x, center.y + y};
-          c.tiles.resize(256,
-                         frontier::Tile{0, false, frontier::Terrain::kForest});
-          world.chunks.emplace(c.coord, std::move(c));
-        }
-      }
-      save.player =
-          frontier::Settlements()[save.home_city].pos + frontier::Vec{110, 110};
-      auto enemy_pos = world.npcs[second].pos + frontier::Vec{50, 0};
-      auto& defense = world.chunks.at(frontier::ChunkAt(enemy_pos));
-      defense.enemies.push_back({99998, enemy_pos, enemy_pos, enemy_pos});
-      game.Tick(world, save, 1.6f, 0);
-      Check(
-          defense.enemies[0].hp < 60 &&
-              save.weapon_copies["wood_sword"] == copies,
-          "Equipped residents protect against nearby wolves without consuming "
-          "weapons");
     }
     if (hunter >= 0) {
       auto& h = npcs[hunter];

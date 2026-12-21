@@ -65,7 +65,7 @@ Heraldry Arms(const std::string& id) {
     return {Skyline::kHarbor, "trading", {42, 79, 115, 255}};
   }
   if (id == "warden") {
-    return {Skyline::kNightWatch, "militia", {112, 49, 61, 255}};
+    return {Skyline::kNightWatch, "gathering", {112, 49, 61, 255}};
   }
   if (id == "scout") {
     return {Skyline::kMill, "navigation_school", {42, 90, 64, 255}};

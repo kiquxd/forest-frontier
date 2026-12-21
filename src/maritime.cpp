@@ -34,7 +34,7 @@ PierPlan AnnexPlan(Annex annex) {
        {"Chart room", 14, 8, 2, 2},
        {"Supply depot", 18, 8, 3, 2},
        {"Great shipyard", 42, 22, 12, 4},
-       {"Admiralty", 26, 28, 8, 4}}};
+       {"Port authority", 26, 28, 8, 4}}};
   return kPlans.at(annex);
 }
 std::string AnnexEffect(Annex annex) {
@@ -152,9 +152,9 @@ const Citizen* AtYard(const Save& s, int city, const std::string& trade,
   for (const auto& c : s.citizens) {
     if (c.city != city || c.state != "active" || c.health <= 0 ||
         c.npc == except || c.npc == reserved ||
-        (navigator && !Proficiency(c, "navigator")) || c.job == "guard" ||
-        c.lessons || c.order.kind != "idle" || c.underwater ||
-        !Proficiency(c, trade) || FieldWorker(s, city, c.npc) ||
+        (navigator && !Proficiency(c, "navigator")) || c.lessons ||
+        c.order.kind != "idle" || c.underwater || !Proficiency(c, trade) ||
+        FieldWorker(s, city, c.npc) ||
         std::any_of(s.production.begin(), s.production.end(),
                     [&](const auto& job) { return job.artisan == c.npc; }) ||
         std::any_of(s.citizens.begin(), s.citizens.end(),
@@ -375,7 +375,7 @@ void Practice(Save& s, int npc, const std::string& skill) {
 bool ContractOpen(const Save& s, const Port& p) {
   return s.owners[p.city] == p.contract.owner &&
          OwnsCity(s, p.contract.client) && OwnsCity(s, p.destination) &&
-         s.relations[p.city].treaty != Treaty::kWar;
+         s.relations[p.city].treaty != Treaty::kSuspended;
 }
 void SettleCarrier(Save& s, Port& p, bool delivered) {
   int amount = std::exchange(p.contract.escrow, 0);
@@ -1149,7 +1149,7 @@ bool OpenMarket(const Save& s, int city) {
   const auto* pier = Harbor(s, city);
   return pier && !pier->construction && !OwnsCity(s, city) &&
          s.relations[city].discovered &&
-         s.relations[city].treaty != Treaty::kWar;
+         s.relations[city].treaty != Treaty::kSuspended;
 }
 bool TradeAccess(const Save& s, const FreightNotice& t) {
   return OpenMarket(s, t.source) && OpenMarket(s, t.buyer) &&
@@ -1848,8 +1848,8 @@ void Resolve(Save& s, Port& p) {
       const int region = -p.destination - 7;
       s.coasts.at(region).manual = true;
       RecordHistory(s, "trade",
-                    CoastManual(region) + " delivered to the admiralty", p.city,
-                    p.captain);
+                    CoastManual(region) + " delivered to the port authority",
+                    p.city, p.captain);
     }
   }
   if (p.log.mission == Mission::kTrade || p.log.mission == Mission::kColony) {
@@ -2211,14 +2211,14 @@ Action RotateReserve(Save& s, int city, int berth) {
 }
 Action RecallFleet(Save& s, int city, int berth) {
   const auto* p = Harbor(s, city, berth);
-  if (!Planning(s, city) || !p || !HasAnnex(*p, kAdmiralty)) {
-    return {false, "Need an admiralty"};
+  if (!Planning(s, city) || !p || !HasAnnex(*p, kPortAuthority)) {
+    return {false, "Need a port authority"};
   }
   int recalled = 0;
   for (auto& boat : s.ports) {
     if (OwnsCity(s, boat.city) && boat.IsSurvey() && boat.phase == "outbound" &&
         boat.leg > 0) {
-      TurnSurveyHome(s, boat, "Admiralty recall");
+      TurnSurveyHome(s, boat, "Port authority recall");
       ++recalled;
     }
   }
@@ -2962,7 +2962,7 @@ FreightPlan PlanCarrier(const Save& s, const CarrierOffer& o) {
   if (!Planning(s, o.client) || !source || !end ||
       !OwnsCity(s, o.destination) || !carrier || OwnsCity(s, o.carrier) ||
       !s.relations[o.carrier].discovered ||
-      s.relations[o.carrier].treaty == Treaty::kWar ||
+      s.relations[o.carrier].treaty == Treaty::kSuspended ||
       !HasSkill(s, "trading") ||
       !MissingSkillPrerequisites(s, "trading").empty()) {
     return reject("Need Trading and a known peaceful foreign port");

@@ -89,16 +89,14 @@ int main() {
           "Trust unlocks ship technology and copper");
     Check(!frontier::Trade(save, 0, 7, true).ok,
           "Other towns cannot supply exclusive material");
-    Check(frontier::Diplomacy(save, 0, 2).ok &&
-              save.relations[0].treaty == frontier::Treaty::kWar &&
-              !frontier::Trade(save, 0, 0, true).ok,
-          "War closes market");
+    save.relations[0].treaty = frontier::Treaty::kSuspended;
+    Check(!frontier::Trade(save, 0, 0, true).ok, "Suspension closes market");
     Check(!frontier::LearnTechnology(save, 0).ok,
-          "War blocks technology sharing");
+          "Suspension blocks technology sharing");
     Check(frontier::Diplomacy(save, 0, 1).ok &&
-              save.relations[0].treaty == frontier::Treaty::kTruce &&
+              save.relations[0].treaty == frontier::Treaty::kAccord &&
               frontier::Trade(save, 0, 0, true).ok,
-          "Truce reopens market");
+          "Accord reopens market");
     for (int i = 0; i < 2; i++) {
       Check(frontier::Diplomacy(save, 0, 0).ok, "Gift builds trust");
     }
@@ -222,20 +220,13 @@ int main() {
     for (int i = 0; i < 8; i++) {
       game.Tick(world, save, .1f, i * .1);
     }
-    Check(save.health == 100, "Allied guards cannot attack player");
-    frontier::Diplomacy(save, 0, 2);
+    Check(save.health == 100, "Town decorations are harmless");
+    save.relations[0].treaty = frontier::Treaty::kSuspended;
     for (int i = 0; i < 8; i++) {
       game.Tick(world, save, .1f, 1 + i * .1);
     }
-    Check(save.health == 82,
-          "War makes guards hostile with telegraphed attacks");
-    frontier::Diplomacy(save, 0, 1);
-    game.Advance(2);
-    int health = save.health;
-    for (int i = 0; i < 12; i++) {
-      game.Tick(world, save, .1f, 2 + i * .1);
-    }
-    Check(save.health == health, "Truce stops guard combat");
+    Check(save.health == 100 && enemies[0].hp == 100,
+          "Town decorations remain harmless when trade is suspended");
     save.relations[0].treaty = frontier::Treaty::kUnion;
     save.submerged = true;
     save.player = {1100, -1100};

@@ -3,7 +3,7 @@
   "name": "Hunter leathers",
   "description": "Take 15% less damage; move 5% faster.",
   "technology": "",
-  "job": "guard",
+  "job": "idle",
   "speed": 1.05,
   "gather": 1,
   "taken": 0.85,

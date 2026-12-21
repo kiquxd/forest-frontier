@@ -190,7 +190,7 @@ struct Inventory {
   std::unordered_set<std::string> weapons{};
   std::string weapon_id{};
 };
-enum class Treaty { kPeace, kWar, kTruce, kAlliance, kUnion };
+enum class Treaty { kPeace, kSuspended, kAccord, kAlliance, kUnion };
 struct Relations {
   int opinion{20};
   Treaty treaty{Treaty::kPeace};
@@ -269,7 +269,6 @@ struct Citizen {
   int navigation_mentor{-1};
   int explorer_parent{-1};
   int discoveries{};
-  int commander{-1};
   int renown{};
   int reputation{};
   int origin{-1};

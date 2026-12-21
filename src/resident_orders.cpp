@@ -59,9 +59,7 @@ bool Safe(const World& world, const Save& save, Vec position) {
   for (const auto& [coord, chunk] : world.chunks) {
     for (const auto& enemy : chunk.enemies) {
       if (world.ActiveAt(enemy.pos) && !save.defeated.contains(enemy.id) &&
-          (!enemy.kind ||
-           save.relations.at(enemy.city).treaty == Treaty::kWar) &&
-          Length(enemy.pos - position) < kWorkDangerRadius) {
+          !enemy.kind && Length(enemy.pos - position) < kWorkDangerRadius) {
         return false;
       }
     }
@@ -77,10 +75,8 @@ bool Land(const Save& save, Vec point) {
 // resident's vessel and underwater layer. Work remains home-town;
 // explicit strategic movement may scout active-area land outside that town.
 bool FreeMovement(const Save& save, const Citizen& resident) {
-  return save.strategy_mode &&
-         ((resident.order.kind == "route" && resident.order.phase != "patrol" &&
-           resident.order.waypoints.size() <= 1) ||
-          resident.order.kind == "attack");
+  return save.strategy_mode && resident.order.kind == "route" &&
+         resident.order.waypoints.size() <= 1;
 }
 bool PlanWalk(const World& world, const Save& save, Citizen& c,
               Vec destination) {
@@ -164,7 +160,7 @@ bool Plan(const World& world, const Save& save, Citizen& c, Vec destination,
     if ((!FreeMovement(save, c) && !InTown(save, c.city, point)) ||
         !Land(save, point) ||
         (FreeMovement(save, c) && !world.ActiveAt(point)) ||
-        (c.order.kind != "attack" && !Safe(world, save, point))) {
+        !Safe(world, save, point)) {
       return false;
     }
   }
@@ -261,8 +257,7 @@ bool Approach(const World& world, const Save& save, Citizen& c, Vec target,
       continue;
     }
     if ((FreeMovement(save, c) || InTown(save, c.city, point)) &&
-        Land(save, point) &&
-        (c.order.kind == "attack" || Safe(world, save, point)) &&
+        Land(save, point) && Safe(world, save, point) &&
         world.Clear(point, save, 12, false, true) &&
         Plan(world, save, c, point, retry)) {
       return true;
@@ -365,7 +360,7 @@ bool Walk(World& world, const Save& save, Citizen& c, float dt,
     return false;
   }
   Vec goal = c.order.route.front();
-  if ((c.order.kind != "attack" && !Safe(world, save, goal)) ||
+  if (!Safe(world, save, goal) ||
       (!FreeMovement(save, c) && !InTown(save, c.city, goal)) ||
       (FreeMovement(save, c) && !world.ActiveAt(goal)) || !Land(save, goal)) {
     Wait(c, "Unsafe route; waiting");
@@ -907,10 +902,9 @@ std::string ResidentOrderTitle(const Citizen& c, int language) {
       return Translate(work.name, language);
     }
   }
-  return Translate(c.order.kind == "attack"   ? "Attack"
-                   : c.order.kind == "unload" ? "Unload"
-                   : c.order.kind == "route"  ? "Route"
-                                              : "Idle",
+  return Translate(c.order.kind == "unload"  ? "Unload"
+                   : c.order.kind == "route" ? "Route"
+                                             : "Idle",
                    language);
 }
 std::string ResidentOrderLabel(const Citizen& c, int language) {
@@ -1020,8 +1014,7 @@ void TickResidentOrder(World& world, Save& save, Citizen& c, float dt) {
     Wait(c, "Land before starting this order");
     return;
   }
-  if ((order.kind != "attack" && !Safe(world, save, c.position)) ||
-      save.relations[c.city].treaty == Treaty::kWar) {
+  if (!Safe(world, save, c.position)) {
     Wait(c, "Danger nearby; work paused");
     return;
   }
@@ -1030,13 +1023,6 @@ void TickResidentOrder(World& world, Save& save, Citizen& c, float dt) {
     return;
   }
   if (order.kind == "route") {
-    const bool patrol = order.phase == "patrol";
-    if (patrol && (!c.trained || c.job != "guard" || c.weapon.empty() ||
-                   !ResearchBranchKnown(save, "militia"))) {
-      order = {};
-      order.status = "Patrol ended: guard requirements changed";
-      return;
-    }
     if (order.waypoint >= order.waypoints.size()) {
       order = {};
       return;
@@ -1047,21 +1033,18 @@ void TickResidentOrder(World& world, Save& save, Citizen& c, float dt) {
       return;
     }
     order.destination = target;
-    order.status = patrol ? "Patrolling" : "Following planned route";
+    order.status = "Following planned route";
     // Let walkers swap places. Only look for standing room on the final
     // approach, after passers-by have had a chance to move on. Keep site
     // as the original point so a crowded stop cannot drift on later ticks.
-    if (!patrol && order.waypoint + 1 == order.waypoints.size() &&
+    if (order.waypoint + 1 == order.waypoints.size() &&
         Length(target - order.site) < .1f && Length(target - c.position) < 48) {
       SpreadArrival(world, save, c);
     }
     if (Walk(world, save, c, dt)) {
       ++order.waypoint;
       order.route.clear();
-      if (patrol) {
-        order.waypoint %= order.waypoints.size();
-        order.destination = order.waypoints[order.waypoint];
-      } else if (order.waypoint == order.waypoints.size()) {
+      if (order.waypoint == order.waypoints.size()) {
         const Vec stop = order.site;
         order = {};
         order.site = stop;
@@ -1069,68 +1052,6 @@ void TickResidentOrder(World& world, Save& save, Citizen& c, float dt) {
         order.destination = order.waypoints[order.waypoint];
       }
     }
-    return;
-  }
-  if (order.kind == "attack") {
-    if (!world.ActiveAt(c.position)) {
-      Wait(c, "Combat paused outside the active area");
-      return;
-    }
-    Enemy* target = nullptr;
-    for (auto& [coord, chunk] : world.chunks) {
-      for (auto& enemy : chunk.enemies) {
-        if (enemy.id == order.target && !save.defeated.contains(enemy.id) &&
-            (!enemy.kind ||
-             save.relations[enemy.city].treaty == Treaty::kWar)) {
-          target = &enemy;
-        }
-      }
-    }
-    if (!target) {
-      order = {};
-      order.status = "Target defeated or unavailable";
-      return;
-    }
-    if (!c.trained || c.job != "guard" || c.weapon.empty() ||
-        !ResearchBranchKnown(save, "militia") || !world.ActiveAt(target->pos)) {
-      Wait(c, "Combat requirements unavailable");
-      return;
-    }
-    const auto& weapon = Weapon(c.weapon);
-    const float reach = GuardReach(weapon);
-    const bool siege = order.phase == "siege";
-    if (siege && (!target->kind || weapon.kind != "bow" ||
-                  !ResearchBranchKnown(save, "engineering"))) {
-      Wait(c, "Siege needs an archer, Engineering and a hostile garrison");
-      return;
-    }
-    if (weapon.kind == "bow" && c.cargo.ammo < (siege ? 2 : 1)) {
-      Wait(c, "Out of ammunition; resupply this resident");
-      return;
-    }
-    if (Length(c.position - target->pos) <= reach &&
-        !world.SightBlocked(c.position, target->pos, save, true)) {
-      if (siege) {
-        order.progress = std::min(3.f, order.progress + dt);
-      }
-      order.status =
-          siege ? "Preparing siege volley" : "Engaging selected target";
-      order.route.clear();
-      return;
-    }
-    if (order.phase == "volley" || siege) {
-      order.progress = 0;
-      Wait(c, "Holding position · target out of reach or obstructed");
-      return;
-    }
-    if (order.route.empty() || Length(order.destination - target->pos) > 70) {
-      if (!Approach(world, save, c, target->pos)) {
-        Wait(c, "No local approach to the target");
-        return;
-      }
-    }
-    order.status = "Approaching selected target";
-    Walk(world, save, c, dt);
     return;
   }
   if (order.kind == "unload") {
@@ -1191,10 +1112,7 @@ Action BuildPointOrder(const World& world, const Save& save, int npc,
   }
   const bool voyage =
       save.strategy_mode && (command == "sail" || command == "survey");
-  const bool group = command == "volley" || command == "siege";
-  const bool movement =
-      voyage || (save.strategy_mode &&
-                 (command == "move" || command == "attack" || group));
+  const bool movement = voyage || (save.strategy_mode && command == "move");
   if (!save.nation || save.turn_steps > 0 || !resident ||
       resident->state != "active" || !OwnsCity(save, resident->city) ||
       resident->underwater || !std::isfinite(position.x) ||
@@ -1234,18 +1152,9 @@ Action BuildPointOrder(const World& world, const Save& save, int npc,
     order.destination = position;
   } else if (save.strategy_mode && OpenWater(save, resident->position)) {
     return {false, "Land the vessel first"};
-  } else if (command == "move" || command == "patrol") {
-    if (command == "patrol" &&
-        (!save.strategy_mode || !resident->trained ||
-         resident->job != "guard" || resident->weapon.empty() ||
-         !ResearchBranchKnown(save, "militia") ||
-         Length(position - resident->position) < 40)) {
-      return {false,
-              "Patrol needs an armed Militia guard and two town posts at least "
-              "40 apart"};
-    }
+  } else if (command == "move") {
     order.kind = "route";
-    order.phase = command == "patrol" ? "patrol" : "travel";
+    order.phase = "travel";
     if (!Land(save, position) || !world.ActiveAt(position) ||
         !world.ActiveAt(resident->position) ||
         !world.Clear(position, save, 12, false, true) ||
@@ -1253,55 +1162,6 @@ Action BuildPointOrder(const World& world, const Save& save, int npc,
       return {false, "Movement needs a clear, safe local land route"};
     }
     order.waypoints = {position};
-    if (command == "patrol") {
-      order.waypoints.push_back(resident->position);
-    }
-  } else if (command == "attack" || group) {
-    order.kind = "attack";
-    if (!candidate.trained || candidate.job != "guard" ||
-        candidate.weapon.empty() || !ResearchBranchKnown(save, "militia")) {
-      return {false,
-              "Train and equip a guard with the complete Militia branch"};
-    }
-    if (Weapon(candidate.weapon).kind == "bow" && candidate.cargo.ammo < 1) {
-      return {false, "This guard needs personal ammunition before attacking"};
-    }
-    const Enemy* enemy = nullptr;
-    for (const auto& [coord, chunk] : world.chunks) {
-      for (const auto& entry : chunk.enemies) {
-        if (entry.id == target && !save.defeated.contains(target) &&
-            world.ActiveAt(entry.pos) &&
-            (!entry.kind ||
-             save.relations[entry.city].treaty == Treaty::kWar)) {
-          enemy = &entry;
-        }
-      }
-    }
-    if (!enemy || Length(enemy->pos - position) > 1) {
-      return {false,
-              "Choose a visible hostile guard or wolf in the active area"};
-    }
-    if (group) {
-      if (!save.strategy_mode || resident->order.kind != "idle" ||
-          !world.ActiveAt(resident->position)) {
-        return {false, "Select an idle guard in the active area"};
-      }
-      const auto& weapon = Weapon(candidate.weapon);
-      if (Length(resident->position - enemy->pos) > GuardReach(weapon) ||
-          world.SightBlocked(resident->position, enemy->pos, save, true)) {
-        return {false, "Move into range with a clear line of fire first"};
-      }
-      if (command == "siege" &&
-          (!enemy->kind || !ResearchBranchKnown(save, "engineering") ||
-           weapon.kind != "bow" || candidate.cargo.ammo < 2)) {
-        return {false,
-                "Siege needs Engineering and archers with 2 ammo each against "
-                "a hostile garrison"};
-      }
-    }
-    order.target = target;
-    order.destination = enemy->pos;
-    order.phase = group ? command : "travel";
   } else if (command == "harvest") {
     order.kind = "gather";
     order.exact = true;
@@ -1359,56 +1219,6 @@ Action BuildPointOrder(const World& world, const Save& save, int npc,
   order.status = "Order ready for next turn";
   return {true, order.status};
 }
-// A fire team shares a target, never a route or an inventory. Build every
-// order before committing any of them, including the selected leader's.
-using Team = std::vector<std::pair<int, Citizen::Order>>;
-Action PlanTeam(const World& world, const Save& save, int leader,
-                const std::string& command, Vec position, uint64_t target,
-                Team& team) {
-  Citizen first;
-  const auto status = BuildPointOrder(world, save, leader, command, position,
-                                      target, false, first);
-  if (!status.ok) {
-    return status;
-  }
-  team.emplace_back(leader, std::move(first.order));
-  std::vector<std::pair<float, int>> nearby;
-  for (const auto& guard : save.citizens) {
-    const float distance = Length(guard.position - first.position);
-    if (guard.npc != leader && guard.job == "guard" &&
-        guard.order.kind == "idle" && guard.city == first.city &&
-        distance <= 240) {
-      nearby.emplace_back(distance, guard.npc);
-    }
-  }
-  std::sort(nearby.begin(), nearby.end());
-  for (const auto& entry : nearby) {
-    Citizen member;
-    if (BuildPointOrder(world, save, entry.second, command, position, target,
-                        false, member)
-            .ok) {
-      team.emplace_back(entry.second, std::move(member.order));
-      if (team.size() == 4) {
-        break;
-      }
-    }
-  }
-  if (team.size() < 2) {
-    return {false,
-            "Need another idle guard from this town within 240 and in weapon "
-            "range"};
-  }
-  std::string names;
-  for (const auto& member : team) {
-    if (!names.empty()) {
-      names += ", ";
-    }
-    names += ResidentName(save, member.first);
-  }
-  return {true, (command == "siege" ? "Siege · 2 ammo per shot · "
-                                    : "Hold and fire · ") +
-                    names};
-}
 }  // namespace
 Action SelectVessel(Save& save, int number) {
   if (!save.strategy_mode || save.turn_steps || !HasControlled(save) ||
@@ -1431,10 +1241,6 @@ Action SelectVessel(Save& save, int number) {
 Action QuoteResidentAt(const World& world, const Save& save, int npc,
                        const std::string& command, Vec position,
                        uint64_t target, bool planted) {
-  if (command == "volley" || command == "siege") {
-    Team team;
-    return PlanTeam(world, save, npc, command, position, target, team);
-  }
   Citizen candidate;
   return BuildPointOrder(world, save, npc, command, position, target, planted,
                          candidate);
@@ -1443,21 +1249,6 @@ Action OrderResidentAt(const World& world, Save& save, int npc,
                        const std::string& command, Vec position,
                        uint64_t target, bool planted) {
   StoreControlled(save);
-  if (command == "volley" || command == "siege") {
-    Team team;
-    const auto quote =
-        PlanTeam(world, save, npc, command, position, target, team);
-    if (!quote.ok) {
-      return quote;
-    }
-    for (auto& [id, order] : team) {
-      GetCitizen(save, id)->order = std::move(order);
-      MarkTownOrder(save, GetCitizen(save, id)->city);
-    }
-    RecordHistory(save, "resident_command", quote.message,
-                  GetCitizen(save, npc)->city, npc);
-    return quote;
-  }
   Citizen candidate;
   const auto quote = BuildPointOrder(world, save, npc, command, position,
                                      target, planted, candidate);

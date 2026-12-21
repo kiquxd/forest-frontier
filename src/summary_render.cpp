@@ -139,7 +139,7 @@ void Renderer::Icon(const std::string& id, Rectangle box, Color tint) const {
 }
 void Renderer::DrawSeal(const ProgressCard& card, Vector2 center, float radius,
                         Color tint) const {
-  Badge(card.id, center, radius, tint, card.icon);
+  Badge(ProgressSealId(card.id), center, radius, tint, card.icon);
 }
 void Renderer::Badge(const std::string& id, Vector2 center, float radius,
                      Color tint, const std::string& fallback) const {

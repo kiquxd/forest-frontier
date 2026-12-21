@@ -318,8 +318,8 @@ Action AcceptQuest(Save& save, const Npc& npc) {
   if (save.quests.contains(npc.id)) {
     return {false, "Quest already accepted or completed"};
   }
-  if (save.relations[npc.settlement].treaty == Treaty::kWar) {
-    return {false, "Negotiate a truce before accepting tasks"};
+  if (save.relations[npc.settlement].treaty == Treaty::kSuspended) {
+    return {false, "Restore trade before accepting tasks"};
   }
   save.quests[npc.id] = {
       quest->id, false,
@@ -338,8 +338,8 @@ Action FinishQuest(Save& save, const Npc& npc) {
   }
   auto& progress = found->second;
   auto& quest = Quest(progress.id);
-  if (save.relations[npc.settlement].treaty == Treaty::kWar) {
-    return {false, "This town is at war with you"};
+  if (save.relations[npc.settlement].treaty == Treaty::kSuspended) {
+    return {false, "This town has suspended trade"};
   }
   if (GetQuestProgress(save, progress) < quest.target) {
     return {false, "Quest requirements are not met"};
@@ -394,9 +394,9 @@ const std::vector<ProgressNode>& ResearchNodes() {
   static const std::vector<ProgressNode> kNodes = {
       {"apprenticeship", "Apprenticeship", "Train gatherers and craftspeople",
        15, 4, 3, 1, 0, 1, 0, 1, "crafting"},
-      {"militia", "Militia training",
-       "Train equipped defenders; strategic war remains a placeholder", 20, 4,
-       4, 1, 1, 1, 0, 1, "combat"},
+      {kFieldSafetyId, "Field safety",
+       "Reduce base wolf bite damage from 12 to 11", 20, 4, 4, 1, 1, 1, 0, 1,
+       "combat"},
       {"commerce_school", "Commerce school",
        "Unlock trader training; autonomous work remains deferred", 20, 4, 4, 1,
        0, 1, 10, 1, "trading"},
@@ -588,7 +588,7 @@ Action Research(Save& save, int index) {
 }
 const std::vector<std::string>& ResidentJobs() {
   static const std::vector<std::string> kJobs = {
-      "idle",   "gatherer", "crafter",  "guard",     "trader",
+      "idle",   "gatherer", "crafter",  "trader",
       "fisher", "scholar",  "engineer", "ambassador"};
   return kJobs;
 }
@@ -624,7 +624,6 @@ Action AssignCitizen(Save& save, int id, const std::string& job,
     return {false, "Gear is in use. Unequip it or craft another copy"};
   }
   std::string tech = job == "gatherer" || job == "crafter" ? "apprenticeship"
-                     : job == "guard"                      ? "militia"
                      : job == "trader"                     ? "commerce_school"
                      : job == "fisher"                     ? "navigation_school"
                      : job == "scholar" || job == "engineer"
@@ -639,15 +638,6 @@ Action AssignCitizen(Save& save, int id, const std::string& job,
   }
   if (job != "idle" && (outfit_id.empty() || Outfit(outfit_id).job != job)) {
     return {false, "This job needs matching work clothes"};
-  }
-  if (job == "guard" && weapon_id.empty()) {
-    return {false, "Defenders need a weapon"};
-  }
-  if (job == "guard" && !weapon_id.empty() && Weapon(weapon_id).kind == "bow" &&
-      !ResearchBranchKnown(save, "militia")) {
-    return {
-        false,
-        "Learn the complete Militia branch before ranged defender training"};
   }
   resident->job = job;
   resident->weapon = weapon_id;
@@ -670,7 +660,7 @@ void TickResidents(Save& save, float dt) {
   int batch = save.technologies.contains("guild_charter") ? 2 : 1;
   for (auto& n : save.citizens) {
     if (n.state == "active" && OwnsCity(save, n.city) && n.trained &&
-        save.relations[n.city].treaty != Treaty::kWar) {
+        save.relations[n.city].treaty != Treaty::kSuspended) {
       int good = n.job == "gatherer"   ? 0
                  : n.job == "crafter"  ? 1
                  : n.job == "fisher"   ? 4
@@ -691,7 +681,7 @@ void TickResidents(Save& save, float dt) {
         for (int city = 0; city < static_cast<int>(save.relations.size());
              city++) {
           if (!OwnsCity(save, city) && save.relations[city].discovered &&
-              save.relations[city].treaty != Treaty::kWar &&
+              save.relations[city].treaty != Treaty::kSuspended &&
               save.relations[city].opinion < 50 &&
               (partner < 0 || save.relations[city].opinion <
                                   save.relations[partner].opinion)) {

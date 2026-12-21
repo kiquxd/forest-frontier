@@ -495,8 +495,7 @@ void Renderer::DrawAtlasBuildings(const World& world, const Save& save,
           !visible(project(person.position)) || SeaDuty(save, person.npc)) {
         continue;
       }
-      symbols.push_back({project(person.position),
-                         person.job == "guard" ? 14 : 13, .65f * scale,
+      symbols.push_back({project(person.position), 13, .65f * scale,
                          ResidentName(save, person.npc)});
     }
   }

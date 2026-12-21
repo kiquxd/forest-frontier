@@ -1,7 +1,7 @@
 {
   "id": "raiders",
   "specialty": {"name": "Stormhide banner", "workshop": "tailor", "cost": {"5": 3, "3": 4, "6": 1}, "effect": "Iron rings keep the stitched hide taut in a gale."},
-  "name": "Raider Fortress",
+  "name": "Highland Market",
   "weight": 12,
   "rarity": 1,
   "attitude": -55,

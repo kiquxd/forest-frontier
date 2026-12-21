@@ -146,8 +146,8 @@ void Collect(const frontier::Save& s, std::vector<Town>& towns,
     if (office.allow_exports && office.protected_good != good &&
         s.stocks[i][good] >=
             std::max(office.rules.targets[good], buffer) + 3 * lot &&
-        s.relations[i].treaty != frontier::Treaty::kWar && s.treasury[i] >= 3 &&
-        s.treasury[i] < 9999900 &&
+        s.relations[i].treaty != frontier::Treaty::kSuspended &&
+        s.treasury[i] >= 3 && s.treasury[i] < 9999900 &&
         house.cash >= 3 * (ask + (market == 1 ? 2 : 0) + window.bonus)) {
       t.offer = ask;
     }

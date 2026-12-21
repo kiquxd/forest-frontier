@@ -8,6 +8,7 @@
 #include <string>
 #include <utility>
 
+#include "adventure.hpp"
 #include "gameplay.hpp"
 #include "json.hpp"
 #include "obsolete_save.hpp"
@@ -177,6 +178,24 @@ int main() {
     Check(save.health == 88, "Wolf bite");
     game.Tick(world, save, .1f, .1);
     Check(save.health == 88, "Bite cooldown / invulnerability");
+    auto trained = save;
+    trained.technologies.insert(frontier::kFieldSafetyId);
+    trained.skills.insert({"crafting", "combat"});
+    trained.skills.erase("gathering");
+    for (bool complete : {false, true}) {
+      if (complete) {
+        trained.skills.insert("gathering");
+      }
+      trained.player = {1100, 400};
+      trained.health = 100;
+      enemy = {999, {1124, 400}, {1124, 400}, {1124, 400}};
+      game.Advance(2);
+      for (int i = 0; i < 6; ++i) {
+        game.Tick(world, trained, .1f, .1);
+      }
+      Check(trained.health == (complete ? 89 : 88),
+            "Field safety reduces bites only with the full skill branch");
+    }
     enemy.cooldown = 0;
     enemy.windup = 0;
     save.health = 1;

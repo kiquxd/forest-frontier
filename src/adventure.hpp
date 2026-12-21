@@ -7,6 +7,8 @@
 #include "gameplay.hpp"
 
 namespace frontier {
+// Schema 20 stores this key in learned technologies and pending research.
+inline constexpr char kFieldSafetyId[] = "militia";
 void InitializeAdventure(Save& save);
 void SyncCitizens(Save& save);
 const CharacterDef& PlayerCharacter(const Save& save);

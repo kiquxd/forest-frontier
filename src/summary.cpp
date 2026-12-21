@@ -9,6 +9,7 @@
 #include <tuple>
 #include <vector>
 
+#include "adventure.hpp"
 #include "nation.hpp"
 #include "vessels.hpp"
 
@@ -158,6 +159,9 @@ std::vector<SummaryEntry> InventorySummary(const Save& save) {
   return rows;
 }
 
+std::string ProgressSealId(const std::string& id) {
+  return id == kFieldSafetyId ? "field_safety" : id;
+}
 std::vector<ProgressCard> ProgressCards(const Save& save) {
   std::vector<ProgressCard> cards;
   auto activity = [&](std::string id, std::string name, int amount, int row) {
@@ -239,7 +243,7 @@ std::vector<ProgressCard> ProgressCards(const Save& save) {
       parents.push_back(n.second_prerequisite);
     }
     bool ready = ResearchReady(save, n);
-    cards.push_back({n.id, n.name, "tech_" + n.id,
+    cards.push_back({n.id, n.name, "tech_" + ProgressSealId(n.id),
                      ResearchRequirements(save, n) +
                          ". Research from this tree when ready.",
                      parents, kResearchColumns.at(i), kResearchRows.at(i),
@@ -261,7 +265,7 @@ std::vector<ProgressCard> ProgressCards(const Save& save) {
       if (GetContent().towns[Settlements()[city].type].technology ==
               town.technology &&
           save.relations[city].discovered &&
-          save.relations[city].treaty != Treaty::kWar &&
+          save.relations[city].treaty != Treaty::kSuspended &&
           save.relations[city].opinion >= 20) {
         teacher = true;
       }

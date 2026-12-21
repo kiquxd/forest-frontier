@@ -4,19 +4,9 @@ Current audit for the turn-based strategy redesign. These are actual remaining l
 
 Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [manual limits](../MANUAL.md#current-limits).
 
-## Strategic warfare
+## Resident training
 
-- Persistent companies issue local formation moves. There are no distant campaigns, sustained supply lines or prolonged sieges.
-- Town capture requires defeating both persistent local guards and reaching the hostile hall entrance. Occupation resistance, garrisons, recapture AI and a strategic conquest campaign are absent.
-- Rulers may declare war over defaults but do not mobilize, invade or send allied troops.
-- There is no naval combat or transport of armies by ship.
-
-## Defenders and resident training
-
-- Military and service roles still use immediate assignment. Workshop qualifications and school studies take turns; beginner study allows self-instruction.
-- Guards check for attacks every 1.5 seconds. Two-post patrols remain individual; fire teams are separate from marching companies.
-- Casualties and captivity come from local encounters only. There is no campaign casualty simulation, prisoner transport/exchange or persistent injury model.
-- Trained owned defenders can fire physical bow/crossbow projectiles using personal ammo, nearest visible hostile targeting and the complete Militia branch. They shoot only in the active area, stop when out of ammo or projectile slots, and do not restock automatically. Squad commands and strategic ranged formations remain absent.
+- Service roles still use immediate assignment. Workshop qualifications and school studies take turns; beginner study allows self-instruction.
 
 ## Population and settlement management
 
@@ -55,18 +45,16 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [manual
 
 ## Diplomacy and relations between settlements
 
-- Trade, alliance and truce offers use fixed decision rules. Other states do not negotiate alliances with each other.
-- Price counters and twelve-turn truces work. Quantities, deadlines, surrender and alliance terms are fixed; sanctions and guarantees are absent.
-- Tribute covers local player-controlled towns; there is no autonomous foreign subjugation or state-level political integration.
-- Alliances do not establish shared defense, coordinated trade or joint policy. Unions transfer ownership without political integration.
-- Visitors are generated residents with an origin town, not travelers arriving along routes. Hostility changes local positioning rather than simulating refusal or diplomatic incidents.
+- Trade, alliance and trade accord offers use fixed decision rules. Other states do not negotiate alliances with each other.
+- Price counters and twelve-turn trade accords work. Quantities, deadlines and alliance terms are fixed; sanctions and guarantees are absent.
+- Alliances do not establish coordinated trade or joint policy. Unions transfer ownership without political integration.
+- Visitors are generated residents with an origin town, not travelers arriving along routes. Low trust changes local positioning rather than simulating refusal or diplomatic incidents.
 
 ## City construction, walls and interiors
 
 - Houses lack households and walkable interiors. Building animations are decorative; crafting separately checks real staff, construction does not.
 - Walls and the optional eastern gate follow a predefined ring; free placement, layout editing and gate relocation remain absent. Gates use shared collision and sight rules. Dismantling a wall or gate with at least 200 HP returns four wood and one stone. Houses and workshops cannot be dismantled for salvage.
 - New houses and facilities support manual placement within circular town limits. Town founding, relocation, cancellation after payment and upgrades beyond one house extension are unavailable.
-- Wall damage supports local encounters, without a complete siege/destruction and rebuilding simulation.
 
 ## NPC behavior and services
 
@@ -96,13 +84,9 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [manual
 - Warehouse transfers provide name search, atomic group gear/tool/vessel ownership allocation, consumable top-ups, four authored work kits and up to 16 editable saved custom kits. Kit drafts support names, weapon/clothes, up to 32 item types, individual consumable targets (1-1000) and deletion; automatic logistics/restocking remain absent. Warehouse products can ship physically between owned cities by road cart.
 - State traits provide fixed modifiers, without evolving specialization or trait-specific progression.
 
-## Player combat and enemy behavior
+## Wildlife
 
-- Melee damage uses range/cone checks at a fixed attack phase, not collision with the animated blade throughout its trajectory.
-- Enemies chase/attack/return locally, without wolf pack tactics or broader encounter coordination.
-- Weapon variety mostly changes numbers and a few attack categories, without a complete distinct move set per weapon.
-- There is no blocking, parrying, combo or stamina system, or complete injury/status-effect model.
-- Combat aboard vessels and underwater is unavailable.
+- Wolves react individually near residents. Pack behavior and lasting injuries are not modeled.
 
 ## Survival, healing and respawning
 
@@ -146,7 +130,7 @@ Keep this inventory synchronized with [TODO.md](../TODO.md) and the full [manual
 
 - The globe projects surface terrain onto a sphere. Planet size changes the equatorial distance and campaign milestone, not the starting towns, victory thresholds or economic pace. Local movement and construction use flat charts.
 - Close zoom flattens into a town plan. Buildings, piers, walls and built roads follow world coordinates; paths around the square and regional tree clusters are illustrative. Historical borders and strategic route overlays are missing.
-- Political/economic layers show discovered towns and remembered deposits. The main view shows owned circular borders and selected orders; complete regional borders, production forecasts and army-scale strategic overlays are absent.
+- Political/economic layers show discovered towns and remembered deposits. The main view shows owned circular borders and selected orders; complete regional borders, production forecasts and supply overlays are absent.
 - Road planning supports mouse or keyboard plotting and editing existing intermediate points (move/insert/remove), with at most 64 points and 128 roads. Rebuilding requires an owned source, full exploration and the full new construction cost without refund; active freight and occupied supporting bridges block replacement. Endpoints stay fixed; controller plotting remains absent.
 
 ## Graphics, animation and audio

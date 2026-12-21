@@ -15,7 +15,6 @@ enum class InputAction {
   kTalk,
   kHall,
   kGather,
-  kAttack,
   kCraft,
   kTrade,
   kWeapons,

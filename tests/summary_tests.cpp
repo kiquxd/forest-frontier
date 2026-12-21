@@ -86,7 +86,8 @@ int main() {
     std::set<std::string> state_ids;
     std::set<std::pair<int, int>> state_cells;
     for (const auto& node : frontier::ProgressCards(state)) {
-      state_ids.insert(node.id);
+      Check(state_ids.insert(frontier::ProgressSealId(node.id)).second,
+            "Two state nodes share a seal");
       Check(state_cells.emplace(node.column, node.row).second,
             "State knowledge nodes must not overlap");
     }
@@ -202,9 +203,10 @@ int main() {
     frontier::Save probe = save;
     Check(frontier::LearnTechnology(probe, save.home_city).ok,
           "Town-node readiness matches authoritative teaching");
-    save.relations[save.home_city].treaty = frontier::Treaty::kWar;
+    save.relations[save.home_city].treaty = frontier::Treaty::kSuspended;
     cards = frontier::ProgressCards(save);
-    Check(!node(town_tech).ready, "War blocks town teaching in the tree");
+    Check(!node(town_tech).ready,
+          "Suspension blocks town teaching in the tree");
     Check(save.coins == 123 && save.weapon_copies.at("wood_sword") == 3 &&
               save.outfit_copies.at("forager") == 2,
           "Summary and research readiness cannot spend resources");

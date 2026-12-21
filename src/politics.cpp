@@ -131,10 +131,10 @@ bool Active(const Save& save, const Dispatch& d) {
   if (OwnsCity(save, d.city)) {
     return false;
   }
-  if (d.kind == "truce") {
-    return relation.treaty == Treaty::kWar;
+  if (d.kind == "accord") {
+    return relation.treaty == Treaty::kSuspended;
   }
-  if (relation.treaty == Treaty::kWar || relation.opinion < 0) {
+  if (relation.treaty == Treaty::kSuspended || relation.opinion < 0) {
     return false;
   }
   if (d.kind == "road") {
@@ -244,8 +244,8 @@ void Govern(Save& save, int city) {
     }
     if (officer.npc >= 0) {
       RecordHistory(save, "office",
-                    role ? "Marshal left office" : "Treasurer left office",
-                    city, officer.npc);
+                    role ? "Envoy left office" : "Treasurer left office", city,
+                    officer.npc);
       officer.npc = -1;
     }
     for (const auto& candidate : save.citizens) {
@@ -287,34 +287,32 @@ void ForeignPolicy(Save& save, int city) {
       }
     }
   }
-  if (r.treaty == Treaty::kTruce && c.treaty_until &&
+  if (r.treaty == Treaty::kAccord && c.treaty_until &&
       save.turn >= c.treaty_until) {
     r.treaty = Treaty::kPeace;
     c.treaty_until = 0;
-    c.last_event = RecordHistory(save, "treaty",
-                                 "Truce expired; peaceful relations resumed",
-                                 city, c.governor, 0, c.last_event);
+    c.last_event = RecordHistory(save, "treaty", "Trade accord expired", city,
+                                 c.governor, 0, c.last_event);
   }
   if (!r.discovered) {
     return;
   }
-  if (r.treaty == Treaty::kWar) {
-    if (Food(save, city) < 12 || !RemainingTownGuards(save, city) ||
-        (c.maintenance > c.paid) || save.city_morale[city] < 35) {
-      Contact(save, city, "truce");
+  if (r.treaty == Treaty::kSuspended) {
+    if (Food(save, city) < 12 || (c.maintenance > c.paid) ||
+        save.city_morale[city] < 35) {
+      Contact(save, city, "accord");
     }
     return;
   }
-  if (c.broken >= 3 && c.broken > c.fulfilled && r.treaty != Treaty::kTruce &&
-      r.opinion < 5 && save.city_morale[city] >= 60 &&
-      RemainingTownGuards(save, city)) {
-    r.treaty = Treaty::kWar;
+  if (c.broken >= 3 && c.broken > c.fulfilled && r.treaty != Treaty::kAccord &&
+      r.opinion < 5 && save.city_morale[city] >= 60) {
+    r.treaty = Treaty::kSuspended;
     r.opinion = -60;
     save.city_opinions[city][save.home_city] =
         save.city_opinions[save.home_city][city] = r.opinion;
-    c.last_event = RecordHistory(save, "war",
-                                 "War declared after repeated broken contracts",
-                                 city, c.governor, 0, c.last_event);
+    c.last_event = RecordHistory(
+        save, "suspension", "Trade suspended after repeated broken contracts",
+        city, c.governor, 0, c.last_event);
     return;
   }
   if (r.opinion < 0) {
@@ -352,11 +350,6 @@ void ForeignPolicy(Save& save, int city) {
   if (best) {
     Contact(save, city, "trade", best);
   }
-}
-bool ReadyGuard(const Save& save, const Citizen& c) {
-  return OwnsCity(save, c.city) && c.state == "active" && c.trained &&
-         c.job == "guard" && !c.weapon.empty() && !c.underwater &&
-         c.health > 0 && ResearchBranchKnown(save, "militia");
 }
 }  // namespace
 
@@ -499,7 +492,7 @@ Action StaffOffice(Save& save, int city, int role, int npc) {
        npc == cabinet.governor || npc == cabinet.advisers[1 - role].npc)) {
     return {false, "Choose another active local resident"};
   }
-  const std::string title = role ? "Marshal" : "Treasurer";
+  const std::string title = role ? "Envoy" : "Treasurer";
   const auto text = title + (npc < 0 ? " dismissed" : " appointed");
   RecordHistory(save, "office", text, city, npc < 0 ? seat.npc : npc);
   seat = {npc, save.turn, npc < 0};
@@ -526,7 +519,7 @@ std::string AdviserOpinion(const Save& save, int city, int role) {
   if (role) {
     if (short_food) {
       return motive +
-             "Protect rations · favor food over sales. The garrison needs a "
+             "Protect rations · favor food over sales. The town needs a "
              "reserve.";
     }
     return motive +
@@ -652,7 +645,8 @@ std::string DispatchTerms(const Save& save, const Dispatch& d) {
   if (d.kind == "supplies") {
     return ResidentName(save, office.governor) + " offers 8 food for " +
            std::to_string(d.price) + " coins. Payment held until arrival at " +
-           Settlements()[save.home_city].name + ". War can block the road.";
+           Settlements()[save.home_city].name +
+           ". Suspension can block the road.";
   }
   if (d.kind == "aid") {
     return ResidentName(save, office.governor) + " estimates " +
@@ -670,8 +664,8 @@ std::string DispatchTerms(const Save& save, const Dispatch& d) {
     return "Reliable deliveries earned an alliance offer. Pay 10 state coins "
            "for closer ties.";
   }
-  if (d.kind == "truce") {
-    return "The garrison seeks peace. Pay 25 state coins for a 12-turn truce.";
+  if (d.kind == "accord") {
+    return "Restore trade for 25 state coins with a 12-turn accord.";
   }
   const auto* task = OpenOrder(save, d);
   if (!task) {
@@ -751,7 +745,7 @@ Action AnswerDispatch(Save& save, uint64_t id, const std::string& answer) {
       }
     } else {
       result = Diplomacy(save, city, it->kind == "alliance" ? 3 : 1);
-      if (result.ok && it->kind == "truce") {
+      if (result.ok && it->kind == "accord") {
         c.treaty_until = save.turn + 12;
       }
     }
@@ -768,16 +762,6 @@ Action AnswerDispatch(Save& save, uint64_t id, const std::string& answer) {
 void FinishPolitics(Save& save) {
   InitializeRealms(save);
   ReceiveMigrants(save);
-  for (auto& c : save.citizens) {
-    if (c.commander < 0) {
-      continue;
-    }
-    const auto* leader = GetCitizen(save, c.commander);
-    if (!leader || leader->commander != leader->npc || leader->city != c.city ||
-        !ReadyGuard(save, *leader) || !ReadyGuard(save, c)) {
-      c.commander = -1;
-    }
-  }
   std::erase_if(save.freight_carts, [](const auto& cart) {
     return cart.charter && cart.route.empty();
   });
@@ -797,96 +781,5 @@ void FinishPolitics(Save& save) {
     }
   }
   MatchRoadMarket(save);
-}
-Action CommissionUnit(Save& save, int commander,
-                      const std::vector<int>& members) {
-  const auto* leader = GetCitizen(save, commander);
-  if (save.turn_steps || !leader || !ReadyGuard(save, *leader)) {
-    return {false, "Select an armed Militia guard"};
-  }
-  if (members.size() > 8 ||
-      (members.size() == 8 &&
-       std::find(members.begin(), members.end(), commander) == members.end())) {
-    return {false, "Up to eight guards including the commander"};
-  }
-  for (int id : members) {
-    const auto* c = GetCitizen(save, id);
-    if (!c || c->city != leader->city || !ReadyGuard(save, *c) ||
-        (c->commander >= 0 && c->commander != commander)) {
-      return {false, "Use unassigned armed guards from the same town"};
-    }
-  }
-  if (leader->commander >= 0 && leader->commander != commander) {
-    return {false, "Already in another unit"};
-  }
-  for (auto& c : save.citizens) {
-    if (c.commander == commander) {
-      c.commander = -1;
-    }
-  }
-  if (!members.empty()) {
-    GetCitizen(save, commander)->commander = commander;
-    for (int id : members) {
-      GetCitizen(save, id)->commander = commander;
-    }
-  }
-  RecordHistory(save, "muster",
-                members.empty() ? "Unit disbanded" : "Guard unit formed",
-                leader->city, commander);
-  return {true, members.empty() ? "Unit disbanded" : "Unit ready"};
-}
-Action MarchUnit(const World& world, Save& save, int commander, Vec goal,
-                 bool commit) {
-  const auto* leader = GetCitizen(save, commander);
-  if (!leader || leader->commander != commander || save.turn_steps ||
-      !ReadyGuard(save, *leader)) {
-    return {false, "Form a unit first"};
-  }
-  std::vector<std::pair<int, Vec>> moves;
-  for (const auto& c : save.citizens) {
-    if (c.commander != commander || c.state != "active") {
-      continue;
-    }
-    if (!ReadyGuard(save, c) || c.city != leader->city ||
-        CityAt(save, c.position) != leader->city ||
-        (Weapon(c.weapon).kind == "bow" && c.cargo.ammo < 1)) {
-      return {false, "Unit needs local trained guards and ammunition"};
-    }
-    const int n = static_cast<int>(moves.size());
-    const Vec target = goal + Vec{36.f * (n % 3), 36.f * (n / 3)};
-    const auto quote = QuoteResidentAt(world, save, c.npc, "move", target);
-    if (!quote.ok) {
-      return quote;
-    }
-    moves.emplace_back(c.npc, target);
-  }
-  const int food = static_cast<int>(moves.size());
-  if (food < 2 || Food(save, leader->city) < food) {
-    return {false, "Need two guards and one ration per guard"};
-  }
-  if (commit) {
-    Save staged = save;
-    for (const auto& [id, point] : moves) {
-      const auto order = OrderResidentAt(world, staged, id, "move", point);
-      if (!order.ok) {
-        return order;
-      }
-    }
-    auto& stock = staged.stocks[leader->city];
-    const int berries = std::min(food, stock[2]);
-    stock[2] -= berries;
-    stock[4] -= food - berries;
-    RecordHistory(staged, "march",
-                  "Column departed with " + std::to_string(food) + " rations",
-                  leader->city, commander, -1, 0, food);
-    for (const auto& [id, point] : moves) {
-      GetCitizen(save, id)->order = std::move(GetCitizen(staged, id)->order);
-    }
-    save.stocks[leader->city] = stock;
-    MarkTownOrder(save, leader->city);
-    save.history = std::move(staged.history);
-    save.history_archive = std::move(staged.history_archive);
-  }
-  return {true, "March in formation · " + std::to_string(food) + " food"};
 }
 }  // namespace frontier

@@ -1,8 +1,8 @@
 {
   "id": "warden",
-  "name": "Defense",
-  "lore": "Our people favor strong defenses and hard-hitting attacks over speed.",
-  "pros": "Attack +20%; incoming damage -10%.",
+  "name": "Resilience",
+  "lore": "Our people take their time and weather the dangers of the wild.",
+  "pros": "10% less incoming damage.",
   "cons": "10% slower; gather time +15%.",
   "speed": 0.9,
   "gather": 1.15,

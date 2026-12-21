@@ -102,7 +102,6 @@ struct Options {
   bool fullscreen = false;
   bool hidden = false;
   bool strategy_smoke = false;
-  bool battle_smoke = false;
   int panel_smoke = 0;
   std::string panel_preview;
   int state_tab_smoke = -1;
@@ -260,9 +259,6 @@ Options Parse(int argc, char** argv) {
               ? 15
           : panel == "language" || panel == "settings-flow" ? 14
                                                             : 4;
-    } else if (arg == "--battle-smoke") {
-      options.hidden = true;
-      options.battle_smoke = true;
     } else if (arg == "--uncapped") {
       options.uncapped = true;
     } else if (arg == "--fullscreen") {
@@ -333,7 +329,6 @@ Options Parse(int argc, char** argv) {
              "foreign] "
              "(hidden "
              "panel)\n"
-             "  [--battle-smoke] (hidden guard and wolf encounter)\n"
              "  [--benchmark SECONDS] (temporary strategy render sample)\n";
       std::exit(0);
     } else {
@@ -347,8 +342,7 @@ Options Parse(int argc, char** argv) {
     throw std::runtime_error(
         "Invalid window size, port, frames or benchmark duration");
   }
-  const int scenarios = options.strategy_smoke + options.battle_smoke +
-                        (options.panel_smoke != 0) +
+  const int scenarios = options.strategy_smoke + (options.panel_smoke != 0) +
                         !options.town_smoke.empty();
   if (scenarios) {
     options.frames =
@@ -364,7 +358,6 @@ Options Parse(int argc, char** argv) {
         : options.panel_smoke == 11 && options.panel_preview != "turning" ? 64
         : options.panel_smoke == 3                                        ? 74
         : options.panel_smoke                                             ? 40
-        : options.battle_smoke                                            ? 360
                                                                           : 174;
     options.seed = options.town_smoke == "mine" || options.panel_smoke == 15
                        ? 503
@@ -784,7 +777,6 @@ void TownSmokeInput(int frame, frontier::World& world, frontier::Save& save,
   }
 }
 // This encounter exists only in a fresh, hidden, non-saving test world.
-constexpr uint64_t kSmokeWolf = 0xfeed0001;
 void CaptureFrame(const std::filesystem::path& path) {
   if (path.empty()) {
     return;
@@ -803,45 +795,6 @@ void CaptureFrame(const std::filesystem::path& path) {
   if (!exported) {
     throw std::runtime_error("Cannot export screenshot");
   }
-}
-void PrepareSkirmish(frontier::World& world, frontier::Save& save,
-                     frontier::Ui& ui) {
-  auto* guard = frontier::GetCitizen(save, save.controlled_npc);
-  if (!guard) {
-    throw std::runtime_error("Missing test guard");
-  }
-  for (const auto& skill : frontier::Skills()) {
-    save.skills.insert(skill.id);
-  }
-  for (const auto& node : frontier::ResearchNodes()) {
-    save.technologies.insert(node.id);
-  }
-  guard->trained = true;
-  guard->job = "guard";
-  guard->weapon = "bow";
-  ++guard->weapons["bow"];
-  ++save.weapon_copies["bow"];
-  guard->cargo.ammo = 20;
-  frontier::RefreshControlled(save);
-  for (int i = 0; i < 32; ++i) {
-    const float angle = i * .19634954f;
-    const auto position =
-        save.player + frontier::Vec{std::cos(angle), std::sin(angle)} * 160;
-    if (!world.ActiveAt(position) ||
-        !save.visible_surface.contains(frontier::MapCell(position)) ||
-        !world.Clear(position, save, 32) ||
-        world.SightBlocked(save.player, position, save, true)) {
-      continue;
-    }
-    auto& enemies = world.chunks.at(frontier::ChunkAt(position)).enemies;
-    enemies.push_back({kSmokeWolf, position, position, position});
-    ui.command_target = frontier::PickCommandTarget(world, save, position);
-    if (ui.command_target.resource == kSmokeWolf) {
-      return;
-    }
-    enemies.pop_back();
-  }
-  throw std::runtime_error("No clear test lane for the guard");
 }
 void ConfigureWindow(bool hidden) {
   unsigned flags = FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_ALWAYS_RUN;
@@ -893,7 +846,7 @@ void PrepareHarbor(frontier::Save& save, const std::string& panel) {
     captain->practice["captain"] = 100;
     int assigned = 0;
     for (auto& c : save.citizens) {
-      if (c.city != home || c.npc == captain->npc || c.job == "guard") {
+      if (c.city != home || c.npc == captain->npc) {
         continue;
       }
       c.position = captain->position;
@@ -914,8 +867,7 @@ void PrepareHarbor(frontier::Save& save, const std::string& panel) {
     save.technologies.insert("astronomy");
     save.technologies.insert("meteorology");
     for (auto& resident : save.citizens) {
-      if (resident.city == home && resident.npc != captain->npc &&
-          resident.job != "guard") {
+      if (resident.city == home && resident.npc != captain->npc) {
         resident.position = captain->position;
         resident.workplace = captain->workplace;
         resident.practice["sailor"] = 2;
@@ -981,7 +933,7 @@ void PrepareHarbor(frontier::Save& save, const std::string& panel) {
           ship.hull = 100;
           for (auto& c : save.citizens) {
             if (c.city == home && c.npc != save.controlled_npc &&
-                c.job != "guard" && !c.practice.contains("sailor")) {
+                !c.practice.contains("sailor")) {
               c.position = captain->position;
               c.workplace = captain->workplace;
               c.cargo.pickaxe = true;
@@ -1016,7 +968,7 @@ void PrepareHarbor(frontier::Save& save, const std::string& panel) {
           coast.trust = coast.stage = 1;
           for (auto& c : save.citizens) {
             if (c.city == home && c.npc != save.controlled_npc &&
-                c.job != "guard" && !c.practice.contains("sailor")) {
+                !c.practice.contains("sailor")) {
               c.position = save.survey_camps[1];
               c.workplace = 0;
               c.cargo.axe = true;
@@ -2234,32 +2186,6 @@ int Play(const Options& options) {
           throw std::runtime_error("Council fixture unavailable");
         }
       }
-      if (options.battle_smoke) {
-        if (frame_count == 25) {
-          PrepareSkirmish(world, save, ui);
-        }
-        if (frame_count == 30) {
-          CaptureFrame(options.screenshot);
-          const auto box = ui.order_bounds;
-          PlayAutomationEvent({0,
-                               7,
-                               {static_cast<int>(box.x + box.width / 2),
-                                static_cast<int>(box.y + box.height - 32)}});
-          PlayAutomationEvent({0, 6, {MOUSE_BUTTON_LEFT}});
-        } else if (frame_count == 31) {
-          PlayAutomationEvent({0, 5, {MOUSE_BUTTON_LEFT}});
-        } else if (frame_count == 34) {
-          const auto* guard = frontier::GetCitizen(save, save.controlled_npc);
-          if (!guard || guard->order.kind != "attack" ||
-              guard->order.target != kSmokeWolf) {
-            throw std::runtime_error(
-                "Attack button failed to issue the target order");
-          }
-          PlayAutomationEvent({0, 2, {KEY_SPACE}});
-        } else if (frame_count == 35) {
-          PlayAutomationEvent({0, 1, {KEY_SPACE}});
-        }
-      }
       if (options.strategy_smoke) {
         StrategySmokeInput(frame_count, ui, camera, live_settings);
         if (frame_count == 116 || frame_count == 119) {
@@ -2290,7 +2216,6 @@ int Play(const Options& options) {
       // Personal orders now leave a town decision outstanding. Exercise
       // the actual Approve control before returning to the planning map.
       const int review_frame = options.strategy_smoke         ? 45
-                               : options.battle_smoke         ? 37
                                : options.town_smoke == "site" ? 68
                                                               : -1;
       if (review_frame >= 0) {
@@ -3086,9 +3011,6 @@ int Play(const Options& options) {
         last_flush = now;
       }
       frame_count++;
-      if (options.battle_smoke && save.turn == 1 && save.turn_steps == 0) {
-        quit = true;
-      }
       if ((options.frames > 0 && frame_count >= options.frames) ||
           (options.benchmark_seconds > 0 && now >= options.benchmark_seconds)) {
         quit = true;
@@ -3258,15 +3180,7 @@ int Play(const Options& options) {
           "Workshop and construction did not advance one turn: " +
           ui.strategy_status);
     }
-    if (!options.battle_smoke) {
-      CaptureFrame(options.screenshot);
-    }
-    if (options.battle_smoke &&
-        (!save.defeated.contains(kSmokeWolf) || save.turn != 1 ||
-         save.inventory.ammo >= 20 || ui.turn_combat[1] < 1)) {
-      throw std::runtime_error("Guard encounter did not resolve: " +
-                               ui.strategy_status);
-    }
+    CaptureFrame(options.screenshot);
     if (options.strategy_smoke) {
       const auto* resident = frontier::GetCitizen(save, save.controlled_npc);
       if (!resident || resident->order.kind != "idle" || save.turn != 1 ||

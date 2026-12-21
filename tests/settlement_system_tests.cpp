@@ -129,40 +129,9 @@ int main() {
       Check(!world.Clear(water, no_road, 12, false),
             "Deep water remains blocked without the bridge");
     }
-    save.relations[partner].treaty = frontier::Treaty::kWar;
+    save.relations[partner].treaty = frontier::Treaty::kSuspended;
     Check(!frontier::FacilityAccess(save, home, "alchemy"),
-          "War blocks remote facilities");
-    Check(frontier::SurrenderTown(save, home, partner).ok &&
-              frontier::OwnsCity(save, home),
-          "Surrender retains local ownership");
-    Check(save.city_opinions[home][partner] == save.relations[partner].opinion,
-          "Surrender updates inter-town relations");
-    auto coins = save.coins;
-    frontier::TickTowns(save, 120);
-    Check(save.coins == coins - 10 && save.tributes.size() == 1,
-          "Tribute paid in game time");
-    Check(frontier::BuyIndependence(save, home, false).ok &&
-              save.tributes.empty(),
-          "Buy independence");
-    save.relations[partner].treaty = frontier::Treaty::kWar;
-    Check(frontier::SurrenderTown(save, home, partner).ok,
-          "Surrender again after new hostilities");
-    save.coins = 0;
-    frontier::TickTowns(save, 120);
-    Check(save.tributes.empty() &&
-              save.relations[partner].treaty == frontier::Treaty::kWar,
-          "Missing tribute resumes hostilities once");
-    int patron = (partner + 1) % static_cast<int>(save.owners.size());
-    if (patron == home) {
-      patron = (patron + 1) % static_cast<int>(save.owners.size());
-    }
-    save.coins = 10000;
-    save.owners[partner] = 0;
-    save.relations[patron].treaty = frontier::Treaty::kWar;
-    Check(frontier::SurrenderTown(save, partner, patron).ok &&
-              frontier::BuyIndependence(save, partner, true).ok &&
-              save.owners[partner] == partner + 1,
-          "A formerly joined town can return to its original ruler");
+          "Suspension blocks remote facilities");
     save.coins = 10000;
     int npc = save.citizens.front().npc;
     auto* resident = frontier::GetCitizen(save, npc);
@@ -192,46 +161,13 @@ int main() {
               !save.inventory.weapons.contains("wood_sword"),
           "Player death removes equipped weapon without a drop");
     int captured_npc = save.citizens[1].npc;
-    auto* defender = frontier::GetCitizen(save, captured_npc);
-    defender->job = "guard";
-    defender->trained = true;
-    defender->health = 1;
-    defender->weapon = "wood_sword";
+    auto* absent = frontier::GetCitizen(save, captured_npc);
+    absent->health = 1;
+    absent->weapon = "wood_sword";
     save.inventory.weapons.insert("wood_sword");
     save.weapon_copies["wood_sword"] = 1;
-    {
-      frontier::World world(save.seed);
-      world.buildings.clear();
-      world.npcs.clear();
-      frontier::Npc n;
-      n.id = captured_npc;
-      n.pos = n.previous = {100, 100};
-      world.npcs.push_back(n);
-      frontier::Chunk chunk;
-      chunk.coord = {0, 0};
-      chunk.tiles.resize(256, {0, false, frontier::Terrain::kForest});
-      frontier::Enemy guard;
-      guard.id = 1;
-      while (frontier::Hash(save.seed ^ guard.id ^
-                            static_cast<uint64_t>(captured_npc)) %
-                 100 >=
-             40) {
-        ++guard.id;
-      }
-      guard.kind = 1;
-      guard.city = partner;
-      guard.pos = guard.home = guard.previous = {101, 100};
-      guard.attack_target = n.pos;
-      guard.target_npc = captured_npc;
-      guard.windup = .01f;
-      chunk.enemies.push_back(guard);
-      world.chunks.emplace(chunk.coord, std::move(chunk));
-      save.player = {600, 600};
-      frontier::Gameplay game;
-      game.Tick(world, save, .1f, 0);
-      Check(defender->state == "captive" && defender->weapon == "wood_sword",
-            "Local hostile guard can capture a defeated defender");
-    }
+    Check(frontier::LoseResident(save, captured_npc, true, partner).ok,
+          "Reserve equipment for an absent resident");
     save.player = frontier::Settlements()[home].pos;
     std::filesystem::create_directories(folder);
     auto path = folder / "world.json";

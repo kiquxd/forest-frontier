@@ -136,7 +136,7 @@ Herbalist|Травник|Herboriste|Herbolario|Erborista|Herborista
 Wanderer|Странник|Voyageur|Viajero|Viandante|Viajante
 Carpenter|Плотник|Charpentier|Carpintero|Falegname|Carpinteiro
 Archivist|Архивариус|Archiviste|Archivero|Archivista|Arquivista
-Admiral|Адмирал|Amiral|Almirante|Ammiraglio|Almirante
+Harbormaster|Начальник порта|Maître de port|Capitán de puerto|Capitano del porto|Capitão do porto
 Alchemist|Алхимик|Alchimiste|Alquimista|Alchimista|Alquimista
 Navigator|Штурман|Navigateur|Navegante|Navigatore|Navegador
 Elder|Старейшина|Ancien|Anciano|Anziano|Ancião
@@ -227,20 +227,30 @@ Survey sector|Исследовать сектор|Explorer le secteur|Explorar s
 Land and meet the ruler|Высадка и встреча с правителем|Débarquer et négocier|Desembarcar y negociar|Sbarca e negozia|Desembarcar e negociar
 Joined your state|Город вошёл в государство|Ville rattachée à votre État|Ciudad incorporada al Estado|Città annessa allo Stato|Cidade integrada ao Estado
 Gift · 20|Дар · 20|Don · 20|Regalo · 20|Dono · 20|Oferta · 20
-Truce · 25|Мир · 25|Trêve · 25|Tregua · 25|Tregua · 25|Trégua · 25
+Accord · 25|Договор · 25|Accord · 25|Acuerdo · 25|Accordo · 25|Acordo · 25
+Accord   ·   25 gold|Договор · 25 золотых|Accord · 25 pièces d’or|Acuerdo · 25 monedas de oro|Accordo · 25 monete d’oro|Acordo · 25 moedas de ouro
+Restore trade · 25 coins|Возобновить торговлю · 25 монет|Reprendre les échanges · 25 pièces|Reanudar el comercio · 25 monedas|Riprendere gli scambi · 25 monete|Retomar o comércio · 25 moedas
+Check trade status|Проверить условия торговли|Vérifier l’état des échanges|Consultar el estado del comercio|Verifica lo stato degli scambi|Verificar o estado do comércio
+Trade restored|Торговля возобновлена|Échanges rétablis|Comercio restablecido|Scambi ripristinati|Comércio restabelecido
+Trade is not suspended|Торговля уже идёт|Les échanges sont déjà ouverts|El comercio ya está abierto|Gli scambi sono già aperti|O comércio já está aberto
+A trade accord costs 25 coins|Торговый договор стоит 25 монет|Un accord commercial coûte 25 pièces|Un acuerdo comercial cuesta 25 monedas|Un accordo commerciale costa 25 monete|Um acordo comercial custa 25 moedas
+Negotiate a trade accord first|Сначала заключи торговый договор|Conclus d’abord un accord commercial|Primero firma un acuerdo comercial|Prima concludi un accordo commerciale|Primeiro, firma um acordo comercial
 Trust|Доверие|Confiance|Confianza|Fiducia|Confiança
 peace|Мир|Paix|Paz|Pace|Paz
-war|Война|Guerre|Guerra|Guerra|Guerra
-truce|Перемирие|Trêve|Tregua|Tregua|Trégua
+suspension|Торговля приостановлена|Échanges suspendus|Comercio suspendido|Scambi sospesi|Comércio suspenso
+accord|Торговый договор|Accord commercial|Acuerdo comercial|Accordo commerciale|Acordo comercial
+Envoy|Посланник|Émissaire|Emisario|Emissario|Emissário
+Damage taken|Полученный урон|Dégâts subis|Daño recibido|Danni subiti|Dano recebido
+Wild animals can injure residents.|Дикие звери могут ранить жителей.|Les animaux sauvages peuvent blesser les habitants.|Los animales salvajes pueden herir a los habitantes.|Gli animali selvatici possono ferire gli abitanti.|Os animais selvagens podem ferir os moradores.
 alliance|Союз|Alliance|Alianza|Alleanza|Aliança
 union|Уния|Union|Unión|Unione|União
 Shipyard|Верфь|Chantier naval|Astillero|Cantiere navale|Estaleiro
 Forest Village|Лесная деревня|Village forestier|Aldea del bosque|Villaggio nel bosco|Aldeia da floresta
-Forge Fortress|Крепость кузнецов|Fort des forgerons|Fortaleza de los herreros|Fortezza dei fabbri|Fortaleza dos ferreiros
+Ironworks|Железные кузницы|Forges|Ferrerías|Ferriere|Ferrarias
 City of Keepers|Город хранителей|Cité des gardiens|Ciudad de los guardianes|Città dei custodi|Cidade dos guardiões
 Crystal Academy|Академия кристаллов|Académie du cristal|Academia del cristal|Accademia dei cristalli|Academia dos cristais
 Engineering City|Город инженеров|Cité des ingénieurs|Ciudad de ingenieros|Città degli ingegneri|Cidade dos engenheiros
-Raider Fortress|Крепость налётчиков|Fort des pillards|Fortaleza de los saqueadores|Fortezza dei predoni|Fortaleza dos saqueadores
+Highland Market|Горный рынок|Marché des hauteurs|Mercado de montaña|Mercato di montagna|Mercado da serra
 Depth Guild|Гильдия глубин|Guilde des profondeurs|Gremio de las profundidades|Gilda degli abissi|Guilda das profundezas
 Rowboat|Гребная лодка|Barque à rames|Bote de remos|Barca a remi|Barco a remos
 Sailing ship|Парусник|Voilier|Velero|Veliero|Veleiro
@@ -263,7 +273,7 @@ Hunter|Охотник|Chasseur|Cazador|Cacciatore|Caçador
 Mason|Каменщик|Maçon|Albañil|Muratore|Pedreiro
 Fisher|Рыбак|Pêcheur|Pescador|Pescatore|Pescador
 Engineer|Инженер|Ingénieur|Ingeniero|Ingegnere|Engenheiro
-Guard|Стражник|Garde|Guardia|Guardia|Guarda
+Road keeper|Дорожный смотритель|Cantonnier|Caminero|Cantoniere|Cantoneiro
 Ruler|Правитель|Souverain|Gobernante|Sovrano|Governante
 Send|Отправить|Envoyer|Enviar|Invia|Enviar
 Say something...|Напиши сообщение...|Écrivez un message…|Escribe un mensaje…|Scrivi un messaggio…|Escreva uma mensagem…
@@ -282,8 +292,6 @@ REALM|ДЕРЖАВА|ROYAUME|REINO|REGNO|REINO
 Choose a resident|Выбери жителя|Choisissez un habitant|Elige un habitante|Scegli un abitante|Escolha um morador
 Idle|Свободен|Libre|Libre|Libero|Livre
 Waiting|Ожидание|En attente|En espera|In attesa|Aguardando
-On guard|На страже|De garde|De guardia|Di guardia|De guarda
-On patrol|В дозоре|Patrouille|Patrulla|Pattuglia|Patrulha
 Travel|В пути|En route|En ruta|In viaggio|A caminho
 Sail|Под парусом|Navigation|Navegando|In mare|Navegando
 Sonar survey|Поиск сонаром|Sondage sonar|Sondeo|Scansione sonar|Varredura
@@ -368,7 +376,7 @@ Guide: Saves|Нажми Esc и сохрани мир. Чтобы вернуть�
 Skills|Навыки|Compétences|Habilidades|Abilità|Habilidades
 Balance|Равновесие|Équilibre|Equilibrio|Equilibrio|Equilíbrio
 Exploration|Исследования|Exploration|Exploración|Esplorazione|Exploração
-Defense|Оборона|Défense|Defensa|Difesa|Defesa
+Resilience|Стойкость|Résilience|Resiliencia|Resilienza|Resiliência
 Craft|Мастерство|Artisanat|Artesanía|Artigianato|Artesanato
 Benefits|Преимущества|Avantages|Ventajas|Vantaggi|Vantagens
 Drawbacks|Недостатки|Inconvénients|Desventajas|Svantaggi|Desvantagens
@@ -379,15 +387,15 @@ No specialist bonus.|Нет бонуса за специализацию.|Aucun 
 Our people travel quickly and accept the risks of the frontier.|Наши люди быстро ходят и не боятся опасностей пограничья.|Nos habitants voyagent vite et acceptent les risques de la frontière.|Nuestra gente viaja deprisa y acepta los peligros de la frontera.|La nostra gente viaggia veloce e accetta i rischi della frontiera.|Nosso povo viaja rápido e aceita os riscos da fronteira.
 12% faster on foot.|Пешком на 12% быстрее.|Déplacements à pied 12 % plus rapides.|Un 12 % más de velocidad a pie.|A piedi il 12% più veloci.|Deslocamento a pé 12% mais rápido.
 15% more incoming damage.|На 15% больше получаемого урона.|Dégâts subis augmentés de 15 %.|Recibes un 15 % más de daño.|Danni subiti aumentati del 15%.|Dano recebido 15% maior.
-Our people favor strong defenses and hard-hitting attacks over speed.|Мы предпочитаем крепкую оборону и мощные удары скорости.|Nos habitants préfèrent une défense solide et des coups puissants à la vitesse.|Nuestra gente prefiere una defensa firme y golpes potentes a la velocidad.|La nostra gente preferisce difese solide e colpi potenti alla velocità.|Nosso povo prefere defesas sólidas e golpes fortes à velocidade.
-Attack +20%; incoming damage -10%.|Сила атаки +20%, получаемый урон −10%.|Attaque +20 %, dégâts subis −10 %.|Ataque +20 %, daño recibido −10 %.|Attacco +20%, danni subiti −10%.|Ataque +20%, dano recebido −10%.
+Our people take their time and weather the dangers of the wild.|Наши люди не спешат и стойко переносят тяготы дикой природы.|Notre peuple avance sans hâte et résiste aux dangers de la nature.|Nuestra gente avanza sin prisa y resiste los peligros de la naturaleza.|La nostra gente procede senza fretta e resiste ai pericoli della natura.|O nosso povo avança sem pressa e resiste aos perigos da natureza.
+10% less incoming damage.|На 10% меньше получаемого урона.|Dégâts subis réduits de 10 %.|Recibes un 10 % menos de daño.|Danni subiti ridotti del 10%.|Dano recebido 10% menor.
 10% slower; gather time +15%.|Скорость −10%, время сбора +15%.|Vitesse −10 %, temps de récolte +15 %.|Velocidad −10 %, tiempo de recolección +15 %.|Velocità −10%, tempo di raccolta +15%.|Velocidade −10%, tempo de coleta +15%.
 Our state favors commerce and begins with a larger treasury.|Мы делаем ставку на торговлю. В начале игры в казне больше денег.|Notre État mise sur le commerce et dispose d’un trésor initial plus important.|Nuestro Estado apuesta por el comercio y empieza con más fondos.|Il nostro Stato punta sul commercio e parte con più fondi.|Nosso Estado aposta no comércio e começa com mais dinheiro em caixa.
 Sell prices +20%; state starts with 10 extra coins.|Цены продажи +20%. В казне на старте на 10 монет больше.|Prix de vente +20 %. Le trésor reçoit 10 pièces de plus au départ.|Precios de venta +20 %. Empiezas con 10 monedas más.|Prezzi di vendita +20%. Inizi con 10 monete in più.|Preços de venda +20%. O tesouro começa com mais 10 moedas.
-15% weaker attacks.|Сила атаки −15%.|Attaque −15 %.|Ataque −15 %.|Attacco −15%.|Ataque −15%.
+No travel or gathering bonus.|Нет бонуса к скорости передвижения и сбора.|Aucun bonus de déplacement ni de récolte.|Sin bonificación al viajar ni recolectar.|Nessun bonus di movimento o raccolta.|Sem bónus de deslocação ou recolha.
 Our people value skilled hands and careful gathering.|Мы ценим умелые руки и бережно собираем ресурсы.|Notre peuple apprécie le savoir-faire et le soin apporté à la récolte.|Nuestra gente valora la destreza y la recolección cuidadosa.|La nostra gente apprezza la manualità e la cura nella raccolta.|Nosso povo valoriza a habilidade manual e o cuidado na coleta.
 20% shorter gather time.|Время сбора −20%.|Temps de récolte −20 %.|Tiempo de recolección −20 %.|Tempo di raccolta −20%.|Tempo de coleta −20%.
-10% slower; 15% weaker attacks.|Скорость −10%, сила атаки −15%.|Vitesse −10 %, attaque −15 %.|Velocidad −10 %, ataque −15 %.|Velocità −10%, attacco −15%.|Velocidade −10%, ataque −15%.
+10% slower on foot.|Пешком на 10% медленнее.|Déplacements à pied 10 % plus lents.|Un 10 % más lento a pie.|A piedi il 10% più lenti.|Deslocamento a pé 10% mais lento.
 Move up|Вверх|Monter|Arriba|Su|Para cima
 Move down|Вниз|Descendre|Abajo|Giù|Para baixo
 Move left|Влево|Aller à gauche|Izquierda|Sinistra|Para a esquerda
@@ -395,7 +403,6 @@ Move right|Вправо|Aller à droite|Derecha|Destra|Para a direita
 Sprint|Бег|Courir|Correr|Corri|Correr
 Town hall|Ратуша|Hôtel de ville|Ayuntamiento|Municipio|Prefeitura
 Gather (hold)|Собирать (удерживать)|Récolter (maintenir)|Recolectar (mantener)|Raccogli (tieni premuto)|Coletar (manter pressionado)
-Attack|Атаковать|Attaquer|Atacar|Attacca|Atacar
 Crafting|Ремесло|Fabrication|Fabricación|Creazione|Fabricação
 Weapons|Оружие|Armes|Armas|Armi|Armas
 Outfits|Одежда|Tenues|Atuendos|Abiti|Trajes
@@ -453,7 +460,7 @@ Chart room|Картографическая|Salle des cartes|Sala de cartas|Sala
 Charts|Морские карты|Cartes marines|Cartas náuticas|Carte nautiche|Cartas náuticas
 Supply depot|Склад снабжения|Dépôt de provisions|Almacén de suministros|Deposito di provviste|Depósito de provisões
 Great shipyard|Большая верфь|Grand chantier naval|Gran astillero|Grande cantiere navale|Grande estaleiro
-Admiralty|Адмиралтейство|Amirauté|Almirantazgo|Ammiragliato|Almirantado
+Port authority|Управление порта|Capitainerie|Autoridad portuaria|Autorità portuale|Autoridade portuária
 Move reserves|Переставить суда|Déplacer les navires|Mover reservas|Sposta le riserve|Mover reservas
 Recall expeditions|Отозвать экспедиции|Rappeler les expéditions|Retirar expediciones|Richiama spedizioni|Chamar expedições de volta
 Northern crossing|Северный переход|Traversée du Nord|Travesía del norte|Traversata del nord|Travessia do norte
@@ -504,7 +511,7 @@ Fog signals|Туманные сигналы|Signaux de brume|Señales de niebla|
 Food reserve|Запас еды|Réserve alimentaire|Reserva de alimentos|Riserva di cibo|Reserva de comida
 Yard reserve|Запас верфи|Réserve du chantier|Reserva del astillero|Riserva del cantiere|Reserva do estaleiro
 Copy charts|Перепись карт|Copie des cartes|Copia de cartas|Copia delle carte|Cópia de cartas
-Delivered to the admiralty|Доставлено в адмиралтейство|Livré à l’Amirauté|Entregado al Almirantazgo|Consegnato all’Ammiragliato|Entregue ao Almirantado
+Delivered to the port authority|Доставлено в управление порта|Livré à la capitainerie|Entregado a la autoridad portuaria|Consegnato all’autorità portuale|Entregue à autoridade portuária
 Trust 2 · Meteorology · Trading · Survey · 4 iron. Bring the book home.|Доверие 2 · Метеорология · Торговля · Разведка · 4 железа. Доставь лоцию домой.|Confiance 2 · Météorologie · Commerce · Prospection · 4 fers. Rapportez le guide au port.|Confianza 2 · Meteorología · Comercio · Prospección · 4 de hierro. Trae el libro a casa.|Fiducia 2 · Meteorologia · Commercio · Prospezione · 4 ferro. Riporta il libro a casa.|Confiança 2 · Meteorologia · Comércio · Prospecção · 4 de ferro. Traga o livro para casa.
 Summit expedition|Горная экспедиция|Expédition en montagne|Expedición de montaña|Spedizione in montagna|Expedição de montanha
 inland|подъём|ascension|ascenso|salita|subida
@@ -707,7 +714,7 @@ Gathering|Собирательство|Cueillette|Recolección|Raccolta|Coleta
 Trading|Торговля|Commerce|Comercio|Commercio|Comércio
 Craftsmanship|Ремесло|Artisanat|Artesanía|Artigianato|Artesanato
 Tools|Инструменты|Outils|Herramientas|Attrezzi|Ferramentas
-Weaponsmithing|Оружейное дело|Armurerie|Armería|Armaioleria|Forja de armas
+Equipment crafting|Изготовление снаряжения|Fabrication d’équipement|Fabricación de equipo|Fabbricazione di equipaggiamento|Fabrico de equipamento
 Fishing|Рыболовство|Pêche|Pesca|Pesca|Pesca
 Seamanship|Мореходство|Navigation|Navegación|Navigazione|Navegação
 Herbalism|Травничество|Herboristerie|Herboristería|Erboristeria|Herbalismo
@@ -720,7 +727,8 @@ Craft items|Изделия|Objets fabriqués|Objetos creados|Oggetti creati|Iten
 Catch fish|Улов|Prises|Capturas|Pescato|Peixes pescados
 Town orders|Заказы городов|Commandes locales|Encargos locales|Ordini locali|Encomendas locais
 Apprenticeship|Ученичество|Apprentissage|Aprendizaje|Apprendistato|Aprendizagem
-Militia training|Подготовка ополчения|Formation de la milice|Instrucción de milicias|Addestramento milizia|Treino da milícia
+Field safety|Безопасность в походе|Sécurité en randonnée|Seguridad en ruta|Sicurezza in escursione|Segurança em viagem
+Reduce base wolf bite damage from 12 to 11|Снижает базовый урон от укуса волка с 12 до 11|Réduit les dégâts de base d’une morsure de loup de 12 à 11|Reduce el daño básico de una mordedura de lobo de 12 a 11|Riduce da 12 a 11 i danni base del morso di lupo|Reduz de 12 para 11 o dano base da mordida de lobo
 Commerce school|Школа торговли|École de commerce|Escuela de comercio|Scuola di commercio|Escola de comércio
 Navigation school|Школа навигации|École de navigation|Escuela de navegación|Scuola nautica|Escola de navegação
 Engineering school|Инженерная школа|École d’ingénieurs|Escuela de ingeniería|Scuola di ingegneria|Escola de engenharia
@@ -734,7 +742,7 @@ Pressure hulls|Прочные корпуса|Coques résistantes|Cascos resisten
 Crystal optics|Оптика кристаллов|Optique cristalline|Óptica de cristales|Ottica dei cristalli|Óptica de cristais
 Deep-sea harvesting|Глубоководная добыча|Collecte sous-marine|Extracción submarina|Raccolta subacquea|Coleta submarina
 Ancient machinery|Древние механизмы|Machines antiques|Máquinas antiguas|Macchine antiche|Máquinas antigas
-Stone fortifications|Каменные укрепления|Remparts de pierre|Murallas de piedra|Mura di pietra|Muralhas de pedra
+Stone masonry|Каменная кладка|Maçonnerie en pierre|Mampostería|Muratura in pietra|Alvenaria de pedra
 Medical care|Медицина|Soins médicaux|Atención médica|Cure mediche|Assistência médica
 Hospitals|Больницы|Hôpitaux|Hospitales|Ospedali|Hospitais
 recorded|учтено|enregistré|registrado|registrato|registrado
@@ -847,7 +855,6 @@ Harvest and deliver|Собрать и доставить|Récolter et livrer|Rec
 Move to town entrance|Идти ко входу в город|Aller à l’entrée de la ville|Ir a la entrada de la ciudad|Vai all’ingresso della città|Ir à entrada da cidade
 Return and unload cargo|Вернуться и разгрузиться|Rentrer et décharger|Volver y descargar|Torna e scarica|Voltar e descarregar
 Set resident's home here|Переселить жителя сюда|Installer l’habitant ici|Trasladar aquí al habitante|Trasferisci qui l’abitante|Transferir o morador para cá
-Claim defeated town|Присоединить город|Annexer la ville vaincue|Anexionar la ciudad vencida|Annetti la città sconfitta|Anexar a cidade vencida
 Plant tree here|Посадить здесь дерево|Planter un arbre ici|Plantar un árbol aquí|Pianta qui un albero|Plantar uma árvore aqui
 Plant berries here|Посадить здесь ягодный куст|Planter un arbuste ici|Plantar bayas aquí|Pianta qui un arbusto|Plantar bagas aqui
 Plant reeds here|Посадить здесь тростник|Planter des roseaux ici|Plantar juncos aquí|Pianta qui le canne|Plantar juncos aqui
@@ -860,15 +867,8 @@ Select a vessel in World|Выбери судно в разделе «Мир»|Ch
 Sail here|Плыть сюда|Naviguer ici|Navegar hasta aquí|Naviga fin qui|Navegar até aqui
 Land here|Высадиться здесь|Débarquer ici|Desembarcar aquí|Sbarca qui|Desembarcar aqui
 Open Fleet|Открыть флот|Voir la flotte|Ver flota|Apri flotta|Ver frota
-Patrol and return|Патрулировать и вернуться|Patrouiller et rentrer|Patrullar y volver|Pattuglia e torna|Patrulhar e voltar
-March company|Отправить отряд|Déplacer la troupe|Mover la compañía|Sposta la compagnia|Mover a companhia
-Attack selected target|Атаковать цель|Attaquer la cible|Atacar al objetivo|Attacca il bersaglio|Atacar o alvo
-Hold and strike · 2-4 guards|Удар с места · 2–4 стражника|Frappe sur place · 2–4 gardes|Ataque fijo · 2–4 guardias|Attacco da fermo · 2–4 guardie|Ataque fixo · 2–4 guardas
-Siege volley · 2 ammo|Осадный залп · 2 стрелы|Salve de siège · 2 flèches|Salva de asedio · 2 flechas|Salva d’assedio · 2 frecce|Salva de cerco · 2 flechas
 Blocked|Путь закрыт|Bloqué|Bloqueado|Bloccato|Bloqueado
 In reach|В пределах досягаемости|À portée|Al alcance|A portata|Ao alcance
-Select a trained, armed guard|Выбери обученного стражника с оружием|Choisis un garde formé et armé|Elige un guardia armado y entrenado|Scegli una guardia addestrata e armata|Escolhe um guarda treinado e armado
-Requires the Militia branch|Нужна ветка «Ополчение»|Branche Milice requise|Requiere la rama Milicia|Richiede il ramo Milizia|Requer o ramo Milícia
 Learn Gathering for free|Бесплатно изучить собирательство|Apprendre la cueillette gratuitement|Aprender recolección gratis|Impara la raccolta gratis|Aprender recolha gratuitamente
 Assign a repeating gathering or planting order|Назначить постоянный сбор или посадку|Confier une tâche régulière de récolte ou de plantation|Asignar una tarea continua de recolección o plantación|Assegna un lavoro continuo di raccolta o semina|Atribuir uma tarefa contínua de recolha ou plantação
 Talk to the selected resident|Поговорить с выбранным жителем|Parler à l’habitant choisi|Hablar con el habitante elegido|Parla con l’abitante selezionato|Falar com o morador escolhido
@@ -885,7 +885,6 @@ Northern tundra|Северная тундра|Toundra du Nord|Tundra del norte|T
 Sandy coast|Песчаный берег|Côte sablonneuse|Costa arenosa|Costa sabbiosa|Costa arenosa
 Open water|Открытая вода|Pleine mer|Aguas abiertas|Acque aperte|Águas abertas
 Wolf|Волк|Loup|Lobo|Lupo|Lobo
-Hostile guard|Враждебный стражник|Garde hostile|Guardia hostil|Guardia ostile|Guarda hostil
 HP|ОЗ|PV|PV|PS|PV
 Workbench|Верстак|Établi|Banco de trabajo|Banco da lavoro|Bancada
 Forge|Кузница|Forge|Forja|Fucina|Forja
@@ -1011,7 +1010,6 @@ dead|погиб|décédé|fallecido|deceduto|falecido
 captive|в плену|captif|cautivo|prigioniero|cativo
 dismissed|уволен|renvoyé|despedido|congedato|dispensado
 idle|без должности|sans poste|sin cargo|senza incarico|sem cargo
-guard|стражник|garde|guardia|guardia|guarda
 gatherer|собиратель|cueilleur|recolector|raccoglitore|coletor
 crafter|ремесленник|artisan|artesano|artigiano|artesão
 unarmed|без оружия|sans arme|sin arma|disarmato|desarmado
@@ -1245,7 +1243,7 @@ Oxygen module|Кислородный модуль|Module d’oxygène|Módulo de
 Repair kit|Ремкомплект|Kit de réparation|Kit de reparación|Kit di riparazione|Kit de reparação
 Steel x3|Сталь ×3|Acier ×3|Acero ×3|Acciaio ×3|Aço ×3
 Ancient blade|Древний клинок|Lame antique|Hoja antigua|Lama antica|Lâmina antiga
-Battle axe|Боевой топор|Hache de guerre|Hacha de guerra|Ascia da guerra|Machado de guerra
+Heavy axe|Тяжёлый топор|Hache lourde|Hacha pesada|Ascia pesante|Machado pesado
 Crossbow|Арбалет|Arbalète|Ballesta|Balestra|Besta
 Crystal blade|Хрустальный клинок|Lame de cristal|Hoja de cristal|Lama di cristallo|Lâmina de cristal
 Dagger|Кинжал|Dague|Daga|Pugnale|Adaga
@@ -1257,46 +1255,19 @@ Spear|Копьё|Lance|Lanza|Lancia|Lança
 Steel rapier|Стальная рапира|Rapière en acier|Estoque de acero|Stocco d’acciaio|Rapieira de aço
 Stone sword|Каменный меч|Épée de pierre|Espada de piedra|Spada di pietra|Espada de pedra
 Tidal spear|Копьё прилива|Lance des marées|Lanza de las mareas|Lancia delle maree|Lança das marés
-War hammer|Боевой молот|Marteau de guerre|Martillo de guerra|Martello da guerra|Martelo de guerra
+Heavy hammer|Тяжёлый молот|Marteau lourd|Martillo pesado|Martello pesante|Martelo pesado
 Artisan apron|Фартук ремесленника|Tablier d’artisan|Delantal de artesano|Grembiule da artigiano|Avental de artesão
 Diplomat mantle|Мантия дипломата|Cape de diplomate|Manto de diplomático|Mantello da diplomatico|Manto de diplomata
 Diver suit|Водолазный костюм|Scaphandre|Traje de buceo|Scafandro|Fato de mergulho
 Forager coat|Куртка собирателя|Veste de cueilleur|Chaqueta de recolector|Giacca da raccoglitore|Casaco de coletor
-Guard armor|Доспехи стражника|Armure de garde|Armadura de guardia|Armatura da guardia|Armadura de guarda
+Reinforced coat|Усиленное пальто|Manteau renforcé|Abrigo reforzado|Cappotto rinforzato|Casaco reforçado
 Hunter leathers|Кожаная одежда охотника|Tenue de chasse en cuir|Ropa de cuero de cazador|Completo da caccia in pelle|Traje de caça em couro
 Leather armor|Кожаные доспехи|Armure de cuir|Armadura de cuero|Armatura di cuoio|Armadura de couro
 Merchant coat|Кафтан купца|Manteau de marchand|Abrigo de mercader|Cappotto da mercante|Casaco de mercador
 Sailor jacket|Куртка моряка|Veste de marin|Chaqueta de marinero|Giacca da marinaio|Casaco de marinheiro
 Scholar robes|Мантия учёного|Robe d’érudit|Túnica de erudito|Veste da studioso|Túnica de estudioso
 Travel clothes|Дорожная одежда|Tenue de voyage|Ropa de viaje|Abiti da viaggio|Roupa de viagem
-# Target orders
-Militia|Ополчение|Milice|Milicia|Milizia|Milícia
-Guard company|Отряд стражи|Compagnie de gardes|Compañía de guardias|Compagnia di guardie|Companhia de guardas
-Select armed guards in this town. The current guard will command the formation.|Выбери вооружённых стражников в городе. Текущий стражник возглавит отряд.|Choisis des gardes armés en ville. Le garde actuel dirigera la troupe.|Elige guardias armados en la ciudad. El guardia actual dirigirá la formación.|Scegli guardie armate in città. La guardia attuale guiderà la formazione.|Escolhe guardas armados na cidade. O guarda atual comandará a formação.
-Select guards first|Сначала выбери стражников|Choisis d’abord les gardes|Elige primero a los guardias|Scegli prima le guardie|Escolhe primeiro os guardas
-Form unit|Собрать отряд|Former l’unité|Formar unidad|Crea unità|Formar unidade
-Disband|Распустить|Dissoudre|Disolver|Sciogli|Dissolver
-Patrol ended: guard requirements changed|Патруль завершён: стражник больше не соответствует требованиям|Patrouille terminée : conditions de garde modifiées|Patrulla terminada: cambiaron los requisitos de guardia|Pattuglia terminata: requisiti di guardia cambiati|Patrulha terminada: mudaram os requisitos de guarda
-Patrolling|Патрулирует|En patrouille|Patrullando|In pattuglia|Em patrulha
-Combat paused outside the active area|За пределами активной области бой приостановлен|Combat suspendu hors de la zone active|Combate en pausa fuera de la zona activa|Combattimento sospeso fuori dalla zona attiva|Combate suspenso fora da zona ativa
-Target defeated or unavailable|Цель побеждена или недоступна|Cible vaincue ou inaccessible|Objetivo derrotado o inaccesible|Bersaglio sconfitto o non disponibile|Alvo derrotado ou indisponível
-Combat requirements unavailable|Условия для боя не выполнены|Conditions de combat non remplies|Faltan requisitos de combate|Requisiti di combattimento non soddisfatti|Requisitos de combate não cumpridos
-Siege needs an archer, Engineering and a hostile garrison|Для осады нужны лучник, инженерное дело и вражеский гарнизон|Le siège exige un archer, l’ingénierie et une garnison hostile|El asedio requiere un arquero, ingeniería y una guarnición hostil|L’assedio richiede un arciere, ingegneria e una guarnigione ostile|O cerco requer um arqueiro, engenharia e uma guarnição hostil
-Out of ammunition; resupply this resident|Боеприпасы кончились. Пополни запас жителя|Munitions épuisées. Ravitailler cet habitant|Sin munición. Abastece al habitante|Munizioni esaurite. Rifornisci l’abitante|Sem munições. Reabastece o morador
-Preparing siege volley|Готовится к осадному залпу|Prépare une salve de siège|Prepara una salva de asedio|Prepara una salva d’assedio|Prepara uma salva de cerco
-Engaging selected target|Атакует выбранную цель|Attaque la cible choisie|Ataca al objetivo elegido|Attacca il bersaglio scelto|Ataca o alvo escolhido
-Holding position · target out of reach or obstructed|На позиции. Цель далеко или закрыта препятствием|En position. Cible trop loin ou masquée|En posición. Objetivo lejano u oculto|In posizione. Bersaglio lontano o coperto|Em posição. Alvo distante ou oculto
-No local approach to the target|Нет пути к цели поблизости|Aucun accès local à la cible|Sin acceso local al objetivo|Nessun accesso locale al bersaglio|Sem acesso local ao alvo
-Approaching selected target|Приближается к цели|Approche de la cible|Se acerca al objetivo|Si avvicina al bersaglio|Aproxima-se do alvo
-Patrol needs an armed Militia guard and two town posts at least 40 apart|Нужны вооружённый стражник ополчения и два городских поста на расстоянии от 40|Il faut un garde de milice armé et deux postes en ville distants d’au moins 40|Hace falta un guardia de milicia armado y dos puestos urbanos separados al menos 40|Servono una guardia armata della milizia e due posti in città distanti almeno 40|É preciso um guarda armado da milícia e dois postos na cidade separados por pelo menos 40
-Train and equip a guard with the complete Militia branch|Изучи всю ветку ополчения, обучи и вооружи стражника|Termine la branche Milice, forme et équipe un garde|Completa la rama Milicia, entrena y equipa a un guardia|Completa il ramo Milizia, addestra ed equipaggia una guardia|Conclui o ramo Milícia, treina e equipa um guarda
-This guard needs personal ammunition before attacking|Для атаки стражнику нужны свои боеприпасы|Ce garde doit avoir ses propres munitions|El guardia necesita munición propia para atacar|La guardia deve avere munizioni proprie per attaccare|O guarda precisa de munições próprias para atacar
-Choose a visible hostile guard or wolf in the active area|Выбери видимого вражеского стражника или волка в активной области|Choisis un garde hostile ou un loup visible dans la zone active|Elige un guardia hostil o un lobo visible en la zona activa|Scegli una guardia ostile o un lupo visibile nella zona attiva|Escolhe um guarda hostil ou um lobo visível na zona ativa
-Select an idle guard in the active area|Выбери свободного стражника в активной области|Choisis un garde libre dans la zone active|Elige un guardia libre en la zona activa|Scegli una guardia libera nella zona attiva|Escolhe um guarda livre na zona ativa
-Move into range with a clear line of fire first|Сначала подойди на расстояние выстрела без препятствий|Place-toi à portée avec une ligne de tir dégagée|Acércate hasta tener un tiro despejado y a tu alcance|Avvicinati fino ad avere la linea di tiro libera e il bersaglio a portata|Aproxima-te até teres o alvo ao alcance e a linha de tiro livre
-Siege needs Engineering and archers with 2 ammo each against a hostile garrison|Для осады вражеского гарнизона нужны инженерное дело и лучники с двумя стрелами у каждого|Contre une garnison hostile, il faut l’ingénierie et des archers avec 2 flèches chacun|Contra una guarnición hostil necesitas ingeniería y arqueros con 2 flechas cada uno|Contro una guarnigione ostile servono ingegneria e arcieri con 2 frecce ciascuno|Contra uma guarnição hostil é preciso engenharia e arqueiros com 2 flechas cada
 Unsupported resident command|Неизвестный приказ жителю|Ordre non pris en charge|Orden no admitida|Ordine non supportato|Ordem não suportada
-Need another idle guard from this town within 240 and in weapon range|Нужен ещё один свободный стражник города в пределах 240, способный достать цель|Il faut un autre garde libre de la ville à moins de 240 et à portée de tir|Necesitas otro guardia libre de esta ciudad a 240 o menos y con el objetivo a tiro|Serve un’altra guardia libera della città entro 240 e con il bersaglio a portata|É preciso outro guarda livre da cidade até 240 e com o alvo ao alcance
 # Construction catalogue
 Buildings|Здания|Bâtiments|Edificios|Edifici|Edifícios
 Build here|Построить здесь|Construire ici|Construir aquí|Costruisci qui|Construir aqui
